@@ -1,0 +1,522 @@
+import type { Score, ScoreNote } from '../music/score';
+
+export type Mode = 'wait' | 'play' | 'listen';
+export type HandChoice = 'R' | 'L' | 'both';
+
+export const PENDING = 0;
+export const HIT = 1;
+export const MISSED = 2;
+export const SKIPPED = 3;
+
+export interface Loop {
+  start: number;
+  end: number;
+}
+
+export interface SessionConfig {
+  mode: Mode;
+  hands: HandChoice;
+  /** Multiplier on the score's tempo. */
+  tempo: number;
+  loop: Loop | null;
+  /** The app plays the notes you are not practising. */
+  accompany: boolean;
+  /** Count one bar in before play mode starts. */
+  countIn: boolean;
+  /** Input latency subtracted when judging timing in play mode. */
+  latencyMs: number;
+}
+
+export const DEFAULT_CONFIG: SessionConfig = {
+  mode: 'wait',
+  hands: 'both',
+  tempo: 1,
+  loop: null,
+  accompany: true,
+  countIn: true,
+  latencyMs: 0,
+};
+
+/** Timing windows for play mode, in milliseconds either side of the note. */
+export const WINDOWS = { perfect: 70, good: 140, ok: 220 };
+
+export type JudgementKind = 'hit' | 'perfect' | 'good' | 'ok' | 'wrong' | 'miss';
+
+export interface Judgement {
+  kind: JudgementKind;
+  midi: number;
+  noteId?: number;
+  /** Positive when late. Play mode only. */
+  offsetMs?: number;
+}
+
+export interface Stats {
+  hit: number;
+  missed: number;
+  wrong: number;
+  perfect: number;
+  good: number;
+  ok: number;
+  offsetSum: number;
+}
+
+export interface RunResult {
+  mode: Mode;
+  hands: HandChoice;
+  tempo: number;
+  total: number;
+  hit: number;
+  missed: number;
+  wrong: number;
+  perfect: number;
+  good: number;
+  ok: number;
+  accuracy: number;
+  /** Mean signed timing offset in ms (play mode). */
+  meanOffsetMs: number;
+  stars: number;
+  /** The run covered the whole piece without seeking or looping. */
+  complete: boolean;
+  seconds: number;
+}
+
+export interface Step {
+  time: number;
+  ids: number[];
+}
+
+const EPS = 1e-6;
+const MAX_FRAME_MS = 100;
+
+function emptyStats(): Stats {
+  return { hit: 0, missed: 0, wrong: 0, perfect: 0, good: 0, ok: 0, offsetSum: 0 };
+}
+
+export function starsFor(accuracy: number): number {
+  if (accuracy >= 0.95) return 3;
+  if (accuracy >= 0.85) return 2;
+  if (accuracy >= 0.65) return 1;
+  return 0;
+}
+
+export function accuracyOf(mode: Mode, s: Stats): number {
+  if (mode === 'wait') {
+    const n = s.hit + s.wrong;
+    return n === 0 ? 0 : s.hit / n;
+  }
+  const total = s.hit + s.missed;
+  if (total === 0) return 0;
+  const points = s.perfect + s.good * 0.85 + s.ok * 0.6;
+  return Math.max(0, Math.min(1, points / (total + s.wrong * 0.5)));
+}
+
+/** Beat length of a metronome click for a time signature. */
+export function clickUnit(time: [number, number]): number {
+  const [num, den] = time;
+  if (den === 8) return num % 3 === 0 && num > 3 ? 1.5 : 0.5;
+  return 4 / den;
+}
+
+type Listener = (j: Judgement) => void;
+type FinishListener = (r: RunResult) => void;
+type PassListener = (pass: number, accuracy: number) => void;
+
+export class PracticeSession {
+  readonly score: Score;
+  config: SessionConfig;
+
+  pos = 0;
+  playing = false;
+  finished = false;
+  /** Beats of count-in still to go before the transport moves. */
+  countInLeft = 0;
+  countInTotal = 0;
+
+  status: Uint8Array;
+  isUser: boolean[] = [];
+  steps: Step[] = [];
+  stepIdx = 0;
+  readonly stepHit = new Set<number>();
+
+  stats: Stats = emptyStats();
+  runStart = 0;
+  runIntact = true;
+  passes = 0;
+  lastPassAccuracy: number | null = null;
+
+  private clock = 0;
+  private runSeconds = 0;
+  private missCursor = 0;
+  private judgeListeners = new Set<Listener>();
+  private finishListeners = new Set<FinishListener>();
+  private passListeners = new Set<PassListener>();
+
+  private readonly maxDur: number;
+
+  constructor(score: Score, config: Partial<SessionConfig> = {}) {
+    this.score = score;
+    this.maxDur = Math.max(0, ...score.notes.map((n) => n.dur));
+    this.config = { ...DEFAULT_CONFIG, ...config };
+    this.status = new Uint8Array(score.notes.length);
+    this.classify();
+  }
+
+  // Events -----------------------------------------------------------------
+
+  onJudgement(fn: Listener): () => void {
+    this.judgeListeners.add(fn);
+    return () => this.judgeListeners.delete(fn);
+  }
+
+  onFinish(fn: FinishListener): () => void {
+    this.finishListeners.add(fn);
+    return () => this.finishListeners.delete(fn);
+  }
+
+  onPass(fn: PassListener): () => void {
+    this.passListeners.add(fn);
+    return () => this.passListeners.delete(fn);
+  }
+
+  private emit(j: Judgement) {
+    this.judgeListeners.forEach((fn) => fn(j));
+  }
+
+  // Configuration --------------------------------------------------------------
+
+  get beatsPerSecond(): number {
+    return (this.score.bpm * this.config.tempo) / 60;
+  }
+
+  get secondsPerBeat(): number {
+    return 1 / this.beatsPerSecond;
+  }
+
+  /** Applies new settings. Changing mode, hands or loop starts a fresh run at the current bar. */
+  setConfig(patch: Partial<SessionConfig>) {
+    const prev = this.config;
+    this.config = { ...prev, ...patch };
+    const structural =
+      (patch.mode !== undefined && patch.mode !== prev.mode) ||
+      (patch.hands !== undefined && patch.hands !== prev.hands) ||
+      patch.loop !== undefined;
+    if (structural) {
+      this.classify();
+      const loop = this.config.loop;
+      const at = loop && (this.pos < loop.start || this.pos >= loop.end) ? loop.start : this.barStart(this.pos);
+      this.seek(at);
+    }
+  }
+
+  private classify() {
+    const { mode, hands } = this.config;
+    this.isUser = this.score.notes.map((n) => mode !== 'listen' && (hands === 'both' || n.hand === hands));
+    const steps: Step[] = [];
+    for (const n of this.score.notes) {
+      if (!this.isUser[n.id]) continue;
+      const last = steps[steps.length - 1];
+      if (last && Math.abs(last.time - n.start) < EPS) last.ids.push(n.id);
+      else steps.push({ time: n.start, ids: [n.id] });
+    }
+    this.steps = steps;
+  }
+
+  private barStart(beat: number): number {
+    let start = 0;
+    for (const m of this.score.measures) {
+      if (m.start <= beat + EPS) start = m.start;
+      else break;
+    }
+    return start;
+  }
+
+  isAuto(id: number): boolean {
+    return this.config.mode === 'listen' || (!this.isUser[id] && this.config.accompany);
+  }
+
+  // Transport ----------------------------------------------------------------------
+
+  get countingIn(): boolean {
+    return this.countInLeft > EPS;
+  }
+
+  /** In wait mode the transport stops at the next unplayed step. */
+  holdPoint(): number {
+    if (this.config.mode !== 'wait') return Infinity;
+    const step = this.steps[this.stepIdx];
+    return step ? step.time : Infinity;
+  }
+
+  get waiting(): boolean {
+    return this.playing && this.config.mode === 'wait' && Math.abs(this.pos - this.holdPoint()) < EPS;
+  }
+
+  play(now?: number) {
+    if (this.finished) this.restart();
+    if (now !== undefined) this.clock = now;
+    this.playing = true;
+    if (this.config.mode === 'play' && this.config.countIn) {
+      this.countInTotal = this.score.measureBeats;
+      this.countInLeft = this.countInTotal;
+    }
+  }
+
+  pause() {
+    this.playing = false;
+    this.countInLeft = 0;
+  }
+
+  restart() {
+    this.seek(this.config.loop ? this.config.loop.start : 0);
+  }
+
+  /** Moves the transport. Starts a new run: statistics reset. */
+  seek(beat: number) {
+    const b = Math.max(0, Math.min(beat, this.score.length));
+    this.pos = b;
+    this.finished = false;
+    this.countInLeft = 0;
+    for (const n of this.score.notes) {
+      this.status[n.id] = n.start >= b - EPS ? PENDING : this.status[n.id] === PENDING ? SKIPPED : this.status[n.id];
+    }
+    this.stepIdx = this.firstStepFrom(b);
+    this.stepHit.clear();
+    this.missCursor = this.lowerBound(b);
+    this.stats = emptyStats();
+    this.runStart = b;
+    this.runIntact = b < EPS && !this.config.loop;
+    this.runSeconds = 0;
+  }
+
+  private firstStepFrom(beat: number): number {
+    let i = 0;
+    while (i < this.steps.length && this.steps[i].time < beat - EPS) i++;
+    return i;
+  }
+
+  /** Advances the transport to clock time `now` (ms). */
+  update(now: number) {
+    const dtMs = Math.min(MAX_FRAME_MS, Math.max(0, now - this.clock));
+    this.clock = now;
+    if (!this.playing || this.finished) return;
+    let beats = (dtMs / 1000) * this.beatsPerSecond;
+    this.runSeconds += dtMs / 1000;
+
+    if (this.countInLeft > 0) {
+      const used = Math.min(this.countInLeft, beats);
+      this.countInLeft -= used;
+      beats -= used;
+      if (this.countInLeft <= EPS) this.countInLeft = 0;
+      if (beats <= 0) return;
+    }
+
+    let next = this.pos + beats;
+    const hold = this.holdPoint();
+    if (next > hold - EPS) next = Math.max(this.pos, hold);
+
+    const loop = this.config.loop;
+    if (loop && next >= loop.end - EPS) {
+      this.pos = loop.end;
+      this.judgeMisses(loop.end - EPS);
+      this.completePass(loop);
+      return;
+    }
+
+    // Play mode runs on a little past the end so a late final note still counts.
+    const tail = this.config.mode === 'play' ? this.windowBeats(WINDOWS.ok) + this.latencyBeats() : 0;
+    if (next >= this.score.length + tail - EPS && hold === Infinity) {
+      this.pos = Math.max(this.pos, this.score.length);
+      this.judgeMisses(Infinity);
+      this.finish();
+      return;
+    }
+
+    this.pos = next;
+    if (this.config.mode === 'play') this.judgeMisses(this.pos - this.latencyBeats() - this.windowBeats(WINDOWS.ok));
+  }
+
+  private latencyBeats(): number {
+    return (this.config.latencyMs / 1000) * this.beatsPerSecond;
+  }
+
+  private windowBeats(ms: number): number {
+    return (ms / 1000) * this.beatsPerSecond;
+  }
+
+  private judgeMisses(before: number) {
+    if (this.config.mode !== 'play') return;
+    const notes = this.score.notes;
+    while (this.missCursor < notes.length && notes[this.missCursor].start < before) {
+      const n = notes[this.missCursor];
+      if (this.isUser[n.id] && this.status[n.id] === PENDING) {
+        this.status[n.id] = MISSED;
+        this.stats.missed++;
+        this.emit({ kind: 'miss', midi: n.midi, noteId: n.id });
+      }
+      this.missCursor++;
+    }
+  }
+
+  private completePass(loop: Loop) {
+    if (this.config.mode !== 'listen') {
+      this.passes++;
+      this.lastPassAccuracy = accuracyOf(this.config.mode, this.stats);
+      const acc = this.lastPassAccuracy;
+      this.passListeners.forEach((fn) => fn(this.passes, acc));
+    }
+    const keepPlaying = this.playing;
+    this.seek(loop.start);
+    this.playing = keepPlaying;
+  }
+
+  private finish() {
+    this.playing = false;
+    this.finished = true;
+    if (this.config.mode === 'listen') return;
+    const result = this.result();
+    this.finishListeners.forEach((fn) => fn(result));
+  }
+
+  result(): RunResult {
+    const s = this.stats;
+    const accuracy = accuracyOf(this.config.mode, s);
+    return {
+      mode: this.config.mode,
+      hands: this.config.hands,
+      tempo: this.config.tempo,
+      total: s.hit + s.missed,
+      hit: s.hit,
+      missed: s.missed,
+      wrong: s.wrong,
+      perfect: s.perfect,
+      good: s.good,
+      ok: s.ok,
+      accuracy,
+      meanOffsetMs: s.hit > 0 && this.config.mode === 'play' ? s.offsetSum / s.hit : 0,
+      stars: starsFor(accuracy),
+      complete: this.runIntact && this.runStart < EPS,
+      seconds: this.runSeconds,
+    };
+  }
+
+  // Input ------------------------------------------------------------------------
+
+  /** Judges a key press. Returns null when the press is not judged (listen mode, paused, count-in). */
+  noteOn(midi: number, now?: number): Judgement | null {
+    const mode = this.config.mode;
+    if (mode === 'listen' || this.finished) return null;
+    if (mode === 'wait') return this.waitNoteOn(midi);
+    if (!this.playing || this.countingIn) return null;
+    const at = this.posAt(now) - this.latencyBeats();
+    return this.playNoteOn(midi, at);
+  }
+
+  private posAt(now?: number): number {
+    if (now === undefined || !this.playing) return this.pos;
+    const dt = Math.min(MAX_FRAME_MS, Math.max(0, now - this.clock));
+    return this.pos + (dt / 1000) * this.beatsPerSecond;
+  }
+
+  private waitNoteOn(midi: number): Judgement | null {
+    const step = this.steps[this.stepIdx];
+    if (!step) return null;
+    const matches = step.ids.filter((id) => this.score.notes[id].midi === midi && !this.stepHit.has(id));
+    if (matches.length === 0) {
+      if (step.ids.some((id) => this.score.notes[id].midi === midi)) return null;
+      this.stats.wrong++;
+      const j: Judgement = { kind: 'wrong', midi };
+      this.emit(j);
+      return j;
+    }
+    for (const id of matches) {
+      this.stepHit.add(id);
+      this.status[id] = HIT;
+      this.stats.hit++;
+    }
+    const j: Judgement = { kind: 'hit', midi, noteId: matches[0] };
+    if (this.stepHit.size === step.ids.length) {
+      if (this.pos < step.time) this.pos = step.time;
+      this.stepIdx++;
+      this.stepHit.clear();
+      if (!this.playing) this.playing = true;
+    }
+    this.emit(j);
+    return j;
+  }
+
+  private playNoteOn(midi: number, at: number): Judgement {
+    const notes = this.score.notes;
+    const win = this.windowBeats(WINDOWS.ok);
+    let best: ScoreNote | null = null;
+    let bestDelta = Infinity;
+    for (let i = this.lowerBound(at - win); i < notes.length && notes[i].start <= at + win; i++) {
+      const n = notes[i];
+      if (n.midi !== midi || !this.isUser[n.id] || this.status[n.id] !== PENDING) continue;
+      const delta = Math.abs(n.start - at);
+      if (delta < bestDelta) {
+        best = n;
+        bestDelta = delta;
+      }
+    }
+    if (!best) {
+      this.stats.wrong++;
+      const j: Judgement = { kind: 'wrong', midi };
+      this.emit(j);
+      return j;
+    }
+    const offsetMs = ((at - best.start) / this.beatsPerSecond) * 1000;
+    const abs = Math.abs(offsetMs);
+    const kind: JudgementKind = abs <= WINDOWS.perfect ? 'perfect' : abs <= WINDOWS.good ? 'good' : 'ok';
+    this.status[best.id] = HIT;
+    this.stats.hit++;
+    this.stats[kind]++;
+    this.stats.offsetSum += offsetMs;
+    const j: Judgement = { kind, midi, noteId: best.id, offsetMs };
+    this.emit(j);
+    return j;
+  }
+
+  // Queries for views and audio ------------------------------------------------------
+
+  currentStep(): Step | null {
+    return this.config.mode === 'wait' ? (this.steps[this.stepIdx] ?? null) : null;
+  }
+
+  /** Index of the first note starting at or after `beat`. */
+  lowerBound(beat: number): number {
+    const notes = this.score.notes;
+    let lo = 0;
+    let hi = notes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (notes[mid].start < beat - EPS) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /** Notes sounding at `beat` (start <= beat < end). */
+  notesAt(beat: number, filter?: (n: ScoreNote) => boolean): ScoreNote[] {
+    const out: ScoreNote[] = [];
+    const notes = this.score.notes;
+    for (let i = this.lowerBound(beat - this.maxDur); i < notes.length; i++) {
+      const n = notes[i];
+      if (n.start > beat + EPS) break;
+      if (n.start + n.dur > beat + EPS && (!filter || filter(n))) out.push(n);
+    }
+    return out;
+  }
+
+  /** Notes the app should play with onsets in [from, to). */
+  autoNotesIn(from: number, to: number): ScoreNote[] {
+    const out: ScoreNote[] = [];
+    if (to <= from) return out;
+    const notes = this.score.notes;
+    for (let i = this.lowerBound(from); i < notes.length; i++) {
+      const n = notes[i];
+      if (n.start >= to - EPS) break;
+      if (this.isAuto(n.id)) out.push(n);
+    }
+    return out;
+  }
+}
