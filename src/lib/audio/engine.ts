@@ -1,0 +1,89 @@
+// Shared AudioContext and master bus: voices -> bus -> compressor -> master -> speakers,
+// with a send from the bus into a generated room reverb.
+
+class AudioEngine {
+  ctx: AudioContext | null = null;
+  bus!: GainNode;
+  private master!: GainNode;
+  private reverbSend!: GainNode;
+  private volume = 0.8;
+  private reverbOn = true;
+
+  /** Creates the context on first use. Call from a user gesture so it may start. */
+  ensure(): AudioContext {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+      return this.ctx;
+    }
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    this.ctx = ctx;
+
+    this.master = ctx.createGain();
+    this.master.gain.value = this.volume;
+    this.master.connect(ctx.destination);
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 12;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.2;
+    comp.connect(this.master);
+
+    this.bus = ctx.createGain();
+    this.bus.gain.value = 0.9;
+    this.bus.connect(comp);
+
+    const reverb = ctx.createConvolver();
+    reverb.buffer = makeImpulse(ctx, 2.2);
+    this.reverbSend = ctx.createGain();
+    this.reverbSend.gain.value = this.reverbOn ? 0.22 : 0;
+    this.bus.connect(this.reverbSend);
+    this.reverbSend.connect(reverb);
+    reverb.connect(comp);
+
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  get now(): number {
+    return this.ctx ? this.ctx.currentTime : 0;
+  }
+
+  get running(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  setVolume(v: number) {
+    this.volume = v;
+    if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+  }
+
+  setReverb(on: boolean) {
+    this.reverbOn = on;
+    if (this.ctx) this.reverbSend.gain.setTargetAtTime(on ? 0.22 : 0, this.ctx.currentTime, 0.05);
+  }
+}
+
+/** Stereo noise with an exponential tail: a small, warm room. */
+function makeImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const len = Math.floor(seconds * rate);
+  const buf = ctx.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / rate;
+      const env = Math.exp(-t * 3.2) * (t < 0.012 ? t / 0.012 : 1);
+      // Gentle low-pass so the tail is darker than the attack.
+      const white = Math.random() * 2 - 1;
+      const k = 0.35 + 0.5 * Math.exp(-t * 2);
+      lp += k * (white - lp);
+      data[i] = lp * env;
+    }
+  }
+  return buf;
+}
+
+export const audio = new AudioEngine();

@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { renderPianoTone } from '../audio/piano';
+import { PitchDetector } from './pitch';
+
+const RATE = 44100;
+const FFT = 8192;
+const HOP = 735; // 60 frames a second
+
+const toneCache = new Map<number, Float32Array>();
+function tone(midi: number): Float32Array {
+  let t = toneCache.get(midi);
+  if (!t) {
+    t = renderPianoTone(midi, RATE);
+    toneCache.set(midi, t);
+  }
+  return t;
+}
+
+/** Mixes notes [midi, startSeconds, gain] over a little room noise. */
+function mix(seconds: number, notes: [number, number, number?][]): Float32Array {
+  const out = new Float32Array(Math.floor(seconds * RATE));
+  let seed = 7;
+  for (let i = 0; i < out.length; i++) {
+    seed = (seed * 16807) % 2147483647;
+    out[i] = ((seed / 2147483647) * 2 - 1) * 0.002;
+  }
+  for (const [midi, start, gain = 0.5] of notes) {
+    const t = tone(midi);
+    const off = Math.floor(start * RATE);
+    for (let i = 0; i < t.length && off + i < out.length; i++) out[off + i] += t[i] * gain;
+  }
+  return out;
+}
+
+function detect(signal: Float32Array, expected?: Set<number>) {
+  const d = new PitchDetector({ sampleRate: RATE, fftSize: FFT });
+  const onsets: { midi: number; t: number }[] = [];
+  for (let end = FFT; end <= signal.length; end += HOP) {
+    const { on } = d.process(signal.subarray(end - FFT, end), expected);
+    for (const midi of on) onsets.push({ midi, t: end / RATE });
+  }
+  return onsets;
+}
+
+const chord = (notes: number[], at = 0.3) => notes.map((m) => [m, at] as [number, number]);
+const keys = (found: { midi: number }[]) => found.map((f) => f.midi).sort((a, b) => a - b);
+
+describe('PitchDetector', () => {
+  it('hears every single key from C2 to C7, once and nothing else', () => {
+    const wrong: string[] = [];
+    for (let midi = 36; midi <= 96; midi++) {
+      const found = detect(mix(1, [[midi, 0.3]]));
+      if (found.length !== 1 || found[0].midi !== midi) wrong.push(`${midi}: ${found.map((f) => f.midi)}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('answers within about a tenth of a second', () => {
+    const found = detect(mix(1, [[60, 0.3]]));
+    expect(found[0].t - 0.3).toBeLessThan(0.12);
+  });
+
+  it('hears every note of common chords', () => {
+    for (const notes of [
+      [60, 64, 67],
+      [64, 67, 72],
+      [55, 59, 62],
+      [57, 60, 64],
+      [48, 64, 67],
+      [48, 55],
+      [48, 60],
+    ]) {
+      expect(keys(detect(mix(1, chord(notes))))).toEqual(notes);
+    }
+  });
+
+  it('sorts out close low chords and seconds when it knows what to expect', () => {
+    for (const notes of [
+      [48, 52, 55],
+      [64, 65],
+      [53, 69, 72],
+    ]) {
+      expect(keys(detect(mix(1, chord(notes)), new Set(notes)))).toEqual(notes);
+    }
+  });
+
+  it('follows a melody of overlapping notes', () => {
+    const melody = [60, 62, 64, 65, 67, 65, 64, 62, 60];
+    const found = detect(mix(3, melody.map((m, i) => [m, 0.3 + i * 0.25] as [number, number])));
+    expect(found.map((f) => f.midi)).toEqual(melody);
+  });
+
+  it('hears a repeated key as separate presses', () => {
+    const found = detect(mix(2, [0, 1, 2, 3].map((i) => [67, 0.3 + i * 0.3] as [number, number])));
+    expect(found.map((f) => f.midi)).toEqual([67, 67, 67, 67]);
+  });
+
+  it('does not hear a held bass note again when the melody moves', () => {
+    const found = detect(mix(3, [[48, 0.3], [64, 0.3], [62, 0.8], [60, 1.3], [43, 1.3], [62, 1.8]]));
+    expect(keys(found)).toEqual([43, 48, 60, 62, 62, 64]);
+  });
+
+  it('hears a soft note it is waiting for', () => {
+    const soft = mix(1.2, [[62, 0.3, 0.04]]);
+    expect(detect(soft, new Set([62])).map((f) => f.midi)).toEqual([62]);
+  });
+
+  it('stays quiet with only room noise', () => {
+    expect(detect(mix(1.2, []))).toEqual([]);
+  });
+});
