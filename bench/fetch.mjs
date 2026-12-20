@@ -6,7 +6,8 @@
 //   straight out of the 108 GB archive with byte-range requests.
 // - University of Iowa Musical Instrument Samples (free to use): single notes of a
 //   Steinway model B from C2 to C7, at pp, mf and ff.
-// - DEMAND (CC BY 4.0): five minutes of noise recorded in a living room.
+// - DEMAND (CC BY 4.0 on its Zenodo record, CC BY-SA 3.0 in its description): five
+//   minutes of noise recorded in a living room.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import zlib from 'node:zlib';

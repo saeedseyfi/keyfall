@@ -36,6 +36,7 @@ export const PRESETS: Record<string, Tuning> = {
     confirmFrames: 2,
     sureMargin: Infinity,
     sureFundamental: 0.1,
+    sureShare: 0,
     sensitivity: 0.5,
     legacyAccept: true,
   },
@@ -219,6 +220,8 @@ export interface ModeResult {
   wrongCaught: number;
   /** Wrong notes the session counted although the player played the right one. */
   falseWrong: number;
+  /** What those were (see FALSE_KINDS). */
+  falseKinds: Record<FalseKind, number>;
   /** What judging every heard key would give: wrong notes caught and false ones. */
   naiveCaught: number;
   naiveFalse: number;
@@ -226,6 +229,15 @@ export interface ModeResult {
   /** The same by how busy the music is around each note: onsets a second, over two seconds. */
   bins: Record<string, Bin>;
 }
+
+/**
+ * A false wrong note was a key played within a second of it: heard again after it was
+ * credited, or heard too late or too early to be credited. Otherwise it was a key no one
+ * played, at a partial of a recent note (12, 19, 24, 28 or 31 semitones away), beside one
+ * (1 or 2 semitones away), or elsewhere.
+ */
+export const FALSE_KINDS = ['again', 'late', 'early', 'partial', 'beside', 'other'] as const;
+export type FalseKind = (typeof FALSE_KINDS)[number];
 
 interface Bin {
   correct: number;
@@ -253,6 +265,7 @@ function emptyResult(): ModeResult {
     wrongCredited: 0,
     wrongCaught: 0,
     falseWrong: 0,
+    falseKinds: Object.fromEntries(FALSE_KINDS.map((k) => [k, 0])) as Record<FalseKind, number>,
     naiveCaught: 0,
     naiveFalse: 0,
     minutes: 0,
@@ -401,6 +414,17 @@ function tally(
   /** The wrong note a detection of `midi` reported at `at` stands for, if any. */
   const blame = (midi: number, at: number, key: 'caught' | 'naive') =>
     wrongs.find((w) => !w[key] && w.midi === midi && at > w.on - 0.1 && at - w.on < 0.6);
+  const falseKind = (midi: number, at: number): FalseKind => {
+    let near = -1;
+    items.forEach((it, id) => {
+      if (it.played === midi && Math.abs(at - it.on) < 1 && (near < 0 || Math.abs(at - it.on) < Math.abs(at - items[near].on))) near = id;
+    });
+    if (near >= 0) return isCredited(near) ? 'again' : at > items[near].on ? 'late' : 'early';
+    const gaps = items.filter((it) => it.on < at + 0.05 && it.on > at - 2).map((it) => Math.abs(midi - it.played));
+    if (gaps.some((d) => [12, 19, 24, 28, 31].includes(d))) return 'partial';
+    if (gaps.some((d) => d <= 2)) return 'beside';
+    return 'other';
+  };
   for (const { j, at } of judged) {
     if (j.kind !== 'wrong' || at > duration - TAIL + 0.6) continue;
     const w = blame(j.midi, at, 'caught');
@@ -411,6 +435,7 @@ function tally(
       r.naiveCaught++;
     } else {
       r.falseWrong++;
+      r.falseKinds[falseKind(j.midi, at)]++;
       r.naiveFalse++;
       r.bins[binOf(density(at))].falseWrong++;
     }
@@ -675,6 +700,7 @@ function sumModes(rs: ModeResult[]): ModeResult {
   for (const r of rs) {
     for (const k of Object.keys(t) as (keyof ModeResult)[]) {
       if (k === 'offsets') t.offsets.push(...r.offsets);
+      else if (k === 'falseKinds') for (const kind of FALSE_KINDS) t.falseKinds[kind] += r.falseKinds[kind];
       else if (k === 'bins') {
         for (const [name, b] of Object.entries(r.bins)) {
           const tb = t.bins[name];
@@ -703,6 +729,7 @@ function pieceReport(heading: string, pieces: MaestroResult[], lines: string[]):
         ` | false wrong notes ${(t.falseWrong / t.minutes).toFixed(2)}/min (${pct(t.falseWrong, t.correct)} of right notes)` +
         ` | judging every key: caught ${pct(t.naiveCaught, t.wrongPlayed)}, false ${(t.naiveFalse / t.minutes).toFixed(1)}/min`,
     );
+    if (t.falseWrong > 0) lines.push('      false wrong notes were: ' + FALSE_KINDS.map((k) => `${k} ${t.falseKinds[k]}`).join(', '));
     lines.push(
       '      by onsets a second: ' +
         BINS.map(([, , name]) => {

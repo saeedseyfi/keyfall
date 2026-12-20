@@ -7,8 +7,8 @@
 // 3. A key goes down when it is picked in two frames in a row, after an attack that
 //    made its score grow compared with the audio just before the attack.
 // 4. A key is reported as sure, so that it may count as a wrong note, only when it scored
-//    clear of its threshold, has its fundamental, and is not a partial of another key
-//    that is sounding or expected.
+//    clear of its threshold and close to the strongest key of its frame, has its
+//    fundamental, and is not a partial of another key that is sounding or expected.
 // Pure: no Web Audio, so it is unit tested with synthetic tones and benchmarked on real
 // recordings (bench/).
 import { midiToFreq } from '../music/theory';
@@ -73,19 +73,22 @@ export interface DetectorTuning {
   sureMargin: number;
   /** Least ratio of the fundamental to the strongest of partials 2 to 4 for a sure key. */
   sureFundamental: number;
+  /** Least share of the strongest key's score in its frame for a sure key. */
+  sureShare: number;
 }
 
 export const DEFAULT_TUNING: DetectorTuning = {
-  onsetRatio: 2,
+  onsetRatio: 1.5,
   onsetFloor: 1e-5,
-  onsetEmphasis: false,
+  onsetEmphasis: true,
   expectedBoost: 1.5,
   expectedEase: 0.6,
   expectedShare: 0.08,
-  strictNeighbours: false,
+  strictNeighbours: true,
   confirmFrames: 2,
   sureMargin: 1,
-  sureFundamental: 0.1,
+  sureFundamental: 0.3,
+  sureShare: 0.8,
 };
 
 export interface DetectorOptions {
@@ -136,9 +139,10 @@ export class PitchDetector {
   private absent: Uint8Array;
   private pending: Uint8Array;
   private lastOn: Float64Array;
-  /** When last picked: score over the threshold for unexpected keys, and fundamental over upper partials. */
+  /** When last picked: score over the threshold for unexpected keys, fundamental over upper partials, and score over the frame's strongest. */
   private margin: Float32Array;
   private fund: Float32Array;
+  private share: Float32Array;
   private frames = 0;
 
   constructor(opts: DetectorOptions) {
@@ -183,6 +187,7 @@ export class PitchDetector {
     this.lastOn = new Float64Array(n).fill(-1e9);
     this.margin = new Float32Array(n);
     this.fund = new Float32Array(n);
+    this.share = new Float32Array(n);
   }
 
   reset() {
@@ -367,6 +372,7 @@ export class PitchDetector {
         const take = () => {
           this.margin[i] = s / (tOn * Math.max(this.floor[i], 1e-9));
           this.fund[i] = fundamental / Math.max(upper, 1e-12);
+          this.share[i] = first === 0 ? 1 : s / first;
           return 1;
         };
         if (first === 0) return take();
@@ -438,9 +444,10 @@ export class PitchDetector {
     return { on, off, sure };
   }
 
-  /** Whether key i scored clear of its threshold, has its fundamental, and is no partial of a key sounding or expected. */
+  /** Whether key i scored clear of its threshold and near the frame's strongest, has its fundamental, and is no partial of a key sounding or expected. */
   private isSure(i: number, selected: ReadonlyMap<number, number>, expected?: ReadonlySet<number>): boolean {
-    if (this.margin[i] < this.tuning.sureMargin || this.fund[i] < this.tuning.sureFundamental) return false;
+    const { sureMargin, sureFundamental, sureShare } = this.tuning;
+    if (this.margin[i] < sureMargin || this.fund[i] < sureFundamental || this.share[i] < sureShare) return false;
     const midi = this.cands[i].midi;
     for (let j = 0; j < this.cands.length; j++) {
       if (j !== i && (this.active[j] || selected.has(j)) && related(midi, this.cands[j].midi)) return false;
