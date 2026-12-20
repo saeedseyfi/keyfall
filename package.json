@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Learn piano in the browser: falling notes, scrolling sheet music, wait mode, lessons and a note-reading trainer.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

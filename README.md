@@ -71,4 +71,4 @@ Songs are `SongDef` objects in `src/content/songs.ts`. Each hand is a string of 
 
 ## Licences
 
-The music is in the public domain; the arrangements were written for Keyfall. The notation glyphs come from the Bravura font, under the SIL Open Font License (`licenses/Bravura-OFL.txt`). The Fraunces and Figtree typefaces are under the SIL Open Font License. `npm run build` writes the Bravura licence and the licences of the bundled packages (React, React DOM, Scheduler and the two typefaces) to `dist/licenses/`.
+Keyfall is under the MIT License (`LICENSE`), except the notation glyphs in `src/lib/notation/glyphs.ts`, which come from the Bravura font and stay under the SIL Open Font License (`licenses/Bravura-OFL.txt`). The music is in the public domain; the arrangements were written for Keyfall. The Fraunces and Figtree typefaces are under the SIL Open Font License. `npm run build` writes the Bravura licence and the licences of the bundled packages (React, React DOM, Scheduler and the two typefaces) to `dist/licenses/`.
