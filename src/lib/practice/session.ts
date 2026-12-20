@@ -411,9 +411,10 @@ export class PracticeSession {
     return this.playNoteOn(midi, at);
   }
 
+  /** Transport position at clock time `now`, which may lie a little in the past (a detector's delay). */
   private posAt(now?: number): number {
     if (now === undefined || !this.playing) return this.pos;
-    const dt = Math.min(MAX_FRAME_MS, Math.max(0, now - this.clock));
+    const dt = Math.min(MAX_FRAME_MS, Math.max(-500, now - this.clock));
     return this.pos + (dt / 1000) * this.beatsPerSecond;
   }
 

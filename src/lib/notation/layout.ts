@@ -29,27 +29,41 @@ const VALUES: { d: number; value: NoteValue; dots: number }[] = [
   { d: 0.125, value: 't', dots: 0 },
 ];
 
-/** Splits a duration into written values, breaking at bar lines. Pieces are joined by ties. */
-export function splitDuration(start: number, dur: number, measures: Measure[]): Segment[] {
+/**
+ * Splits a duration into written values, breaking at bar lines. Pieces are joined by ties.
+ * A length that no single value can show, starting off the beat, first fills up to the beat.
+ */
+export function splitDuration(start: number, dur: number, measures: Measure[], beat = 1): Segment[] {
   const out: Segment[] = [];
   let t = start;
   let left = dur;
   while (left > EPS) {
-    const m = measures[measureAt({ measures } as Score, t)];
+    const mi = measureAt({ measures } as Score, t);
+    const m = measures[mi];
     const barEnd = m ? m.start + m.length : t + left;
     let chunk = Math.min(left, Math.max(barEnd - t, 0.125));
     left -= chunk;
+    // A pickup bar is the end of a full bar, so its beats count back from the bar line.
+    const full = m && mi === 0 && measures.length > 1 && m.length < measures[1].length - EPS ? measures[1].length : (m?.length ?? chunk);
+    const origin = barEnd - full;
+    const single = VALUES.some((v) => Math.abs(v.d - chunk) < EPS);
     while (chunk > EPS) {
-      const v = VALUES.find((x) => x.d <= chunk + EPS) ?? VALUES[VALUES.length - 1];
-      const d = Math.min(v.d, chunk);
-      out.push({ start: t, dur: d, value: v.value, dots: v.dots });
-      t += d;
-      chunk -= d;
-      if (chunk < 0.125 - EPS) {
-        // Leftovers too short to write (should not happen with standard values).
-        out[out.length - 1].dur += chunk;
-        t += chunk;
-        chunk = 0;
+      let span = chunk;
+      const off = (((t - origin) % beat) + beat) % beat;
+      if (!single && off > EPS && beat - off > EPS && chunk > beat - off + EPS) span = beat - off;
+      chunk -= span;
+      while (span > EPS) {
+        const v = VALUES.find((x) => x.d <= span + EPS) ?? VALUES[VALUES.length - 1];
+        const d = Math.min(v.d, span);
+        out.push({ start: t, dur: d, value: v.value, dots: v.dots });
+        t += d;
+        span -= d;
+        if (span > EPS && span < 0.125 - EPS) {
+          // Leftovers too short to write (should not happen with standard values).
+          out[out.length - 1].dur += span;
+          t += span;
+          span = 0;
+        }
       }
     }
   }
@@ -145,7 +159,7 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
     const ps = score.notes.filter((n) => n.hand === h).map((n) => staffPos(n, clefOf(h)));
     return { hi: Math.max(8, ...ps), lo: Math.min(0, ...ps) };
   });
-  const fingerRoom = opts.showFingers ? 1.6 : 0;
+  const fingerRoom = opts.showFingers ? 2.4 : 0;
   const above = (p: number) => Math.max(0, p - 8) / 2;
   const below = (p: number) => Math.max(0, -p) / 2;
 
@@ -240,7 +254,8 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
       items.push({ t: 'line', x1: bx, y1: sysTop, x2: bx, y2: sysBottom, w: barW, cls: 'bar' });
     }
     if (m.number > 0) {
-      items.push({ t: 'text', x: xOf(m.start) - 0.9 * sp, y: sysTop - 1.4 * sp, text: String(m.number), cls: 'mnum' });
+      // In the free band at the top of the sheet, above ledger lines and fingering.
+      items.push({ t: 'text', x: xOf(m.start) - 0.9 * sp, y: 1.3 * sp, text: String(m.number), cls: 'mnum' });
     }
   });
   const endX = xOf(score.length) + 0.6 * sp;
@@ -260,7 +275,7 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
   }
   for (const notes of groups.values()) {
     const n0 = notes[0];
-    const parts = splitDuration(n0.start, n0.dur, score.measures);
+    const parts = splitDuration(n0.start, n0.dur, score.measures, unit);
     parts.forEach((seg, i) => {
       segs.push({ hand: n0.hand, voice: n0.voice, notes, seg, first: i === 0, tieNext: i < parts.length - 1, stemUp: true, beam: -1 });
     });
@@ -516,19 +531,32 @@ function layoutRest(
   g: { sp: number; xOf: (b: number) => number; posY: (st: StaffLayout, p: number) => number; multi: boolean },
 ) {
   const { sp, xOf, posY } = g;
-  const shift = g.multi ? (r.voice === 0 ? 4 : -4) : 0;
+  // With two voices on a staff, the upper voice's rests go above the other voice's
+  // notes and the lower voice's rests below them.
+  const others = g.multi
+    ? score.notes
+        .filter((n) => n.hand === r.hand && n.voice !== r.voice && n.start < r.start + r.dur - EPS && n.start + n.dur > r.start + EPS)
+        .map((n) => staffPos(n, st.clef))
+    : [];
+  const place = (name: GlyphName, base: number) => {
+    if (!g.multi) return base;
+    // Glyph boxes run downwards: [x0, top, x1, bottom] in staff spaces from the origin.
+    const [, top, , bottom] = GLYPHS[name].box;
+    if (r.voice === 0) return Math.max(base + 4, others.length ? Math.ceil(Math.max(...others) + 1.2 + 2 * bottom) : -Infinity);
+    return Math.min(base - 4, others.length ? Math.floor(Math.min(...others) - 1.2 + 2 * top) : Infinity);
+  };
   const m = score.measures[measureAt(score, r.start)];
   if (m && Math.abs(r.start - m.start) < EPS && Math.abs(r.dur - m.length) < EPS && m.length >= 2) {
     const cx = (xOf(m.start) + xOf(m.start + m.length)) / 2 - 0.9 * sp;
-    items.push({ t: 'glyph', name: 'restWhole', x: cx - (GLYPHS.restWhole.w * sp) / 2, y: posY(st, 6 + shift) });
+    items.push({ t: 'glyph', name: 'restWhole', x: cx - (GLYPHS.restWhole.w * sp) / 2, y: posY(st, place('restWhole', 6)) });
     return;
   }
-  for (const seg of splitDuration(r.start, r.dur, score.measures)) {
+  for (const seg of splitDuration(r.start, r.dur, score.measures, beamUnit(score.time))) {
     const name: GlyphName =
       seg.value === 'w' ? 'restWhole' : seg.value === 'h' ? 'restHalf' : seg.value === 'q' ? 'restQuarter' : seg.value === 'e' ? 'rest8th' : 'rest16th';
-    const p = (seg.value === 'w' ? 6 : 4) + shift;
+    const p = place(name, seg.value === 'w' ? 6 : 4);
     const x = xOf(seg.start) - (GLYPHS[name].w * sp) / 2;
     items.push({ t: 'glyph', name, x, y: posY(st, p) });
-    if (seg.dots) items.push({ t: 'glyph', name: 'augmentationDot', x: x + GLYPHS[name].w * sp + 0.3 * sp, y: posY(st, 5 + shift) });
+    if (seg.dots) items.push({ t: 'glyph', name: 'augmentationDot', x: x + GLYPHS[name].w * sp + 0.3 * sp, y: posY(st, p % 2 === 0 ? p + 1 : p) });
   }
 }

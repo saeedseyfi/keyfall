@@ -24,6 +24,15 @@ describe('splitDuration', () => {
       ['e', 0.5],
     ]);
   });
+
+  it('fills up to the beat before an off-beat length that no single value shows', () => {
+    expect(splitDuration(0.25, 1.75, fourFour).map((s) => [s.start, s.value, s.dots])).toEqual([
+      [0.25, 'e', 1],
+      [1, 'q', 0],
+    ]);
+    // A syncopated quarter keeps its single value.
+    expect(splitDuration(0.5, 1, fourFour).map((s) => [s.value, s.dots])).toEqual([['q', 0]]);
+  });
 });
 
 describe('staff positions', () => {

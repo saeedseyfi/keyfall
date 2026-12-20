@@ -83,9 +83,32 @@ function typing(target: EventTarget | null): boolean {
 }
 
 class ComputerKeyboard {
-  base = 48;
+  private value = 48;
+  private listeners = new Set<() => void>();
   private down = new Map<string, number>();
   private started = false;
+
+  /** The note that Z plays. */
+  get base(): number {
+    return this.value;
+  }
+  set base(b: number) {
+    if (b === this.value) return;
+    this.value = b;
+    this.listeners.forEach((fn) => fn());
+  }
+
+  /** Moves the layout up or down, keeping Z between C1 and C6. */
+  shift(semitones: number) {
+    this.base = Math.max(24, Math.min(84, this.value + semitones));
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
 
   start() {
     if (this.started || typeof window === 'undefined') return;
