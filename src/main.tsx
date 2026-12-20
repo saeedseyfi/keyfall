@@ -5,12 +5,14 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { computerKeys } from './lib/input/keyboard';
 import { midi } from './lib/input/midi';
+import { pwa } from './lib/pwa';
 import { startSound } from './lib/sound';
 import { startPracticeClock } from './lib/store';
 
 startSound();
 computerKeys.start();
 startPracticeClock();
+pwa.start();
 
 // Reconnect a MIDI keyboard without asking when the browser already allows it.
 if (midi.supported && navigator.permissions) {

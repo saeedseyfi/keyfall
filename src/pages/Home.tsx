@@ -9,6 +9,7 @@ import { FallingNotes } from '../ui/FallingNotes';
 import { FrameBus, FrameContext } from '../ui/frame';
 import { rangeFor } from '../ui/geometry';
 import { FreezeIcon, PlayIcon } from '../ui/Icons';
+import { InstallCard } from '../ui/Install';
 import { Keyboard } from '../ui/Keyboard';
 import { SongCard } from './Songs';
 
@@ -230,6 +231,8 @@ export function Home() {
           <span className="stat-value">{stars}</span>
         </div>
       </section>
+
+      <InstallCard />
 
       <section className="card">
         <h2>Minutes this week</h2>

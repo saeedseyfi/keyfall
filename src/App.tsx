@@ -10,6 +10,7 @@ import { PlayPage } from './pages/PlayPage';
 import { Songs } from './pages/Songs';
 import { Trainer } from './pages/Trainer';
 import { CourseIcon, FreeIcon, HomeIcon, OptionsIcon, SongsIcon, TrainerIcon } from './ui/Icons';
+import { UpdateNotice } from './ui/Install';
 
 interface NavItem {
   hash: string;
@@ -129,6 +130,7 @@ export function App() {
       <main className="main" ref={main} tabIndex={-1}>
         {pageFor(route)}
       </main>
+      <UpdateNotice />
     </div>
   );
 }

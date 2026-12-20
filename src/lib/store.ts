@@ -24,6 +24,8 @@ export interface Settings {
   view: ViewChoice;
   /** Minutes a day. */
   dailyGoal: number;
+  /** Home offers to install Keyfall as an app until the player says not now. */
+  installCard: boolean;
 }
 
 export interface SongProgress {
@@ -73,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   latencyMs: 0,
   view: 'both',
   dailyGoal: 10,
+  installCard: true,
 };
 
 const EMPTY_PROGRESS: Progress = {
