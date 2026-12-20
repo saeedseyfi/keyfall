@@ -63,3 +63,4 @@ src/lib/audio/engine.ts owns the shared AudioContext, created on first use from 
 ## Build and deploy
 - vite.config.ts sets `base: './'`, so dist/ works from any folder, and the build writes the Bravura licence and the bundled packages' licences to dist/licenses/.
 - Every push to `main` runs .github/workflows/deploy.yml: `npm ci`, `npm test`, `npm run build`, then a deploy of dist/ to GitHub Pages.
+- Every pull request runs .github/workflows/checks.yml: `npm ci`, `npm test` and `npm run build`.

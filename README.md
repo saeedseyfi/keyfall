@@ -44,6 +44,8 @@ The build uses relative paths, so `dist/` can be served from any folder of any s
 
 Every push to `main` runs the tests, builds the app and deploys `dist/` to GitHub Pages through `.github/workflows/deploy.yml`. It can also be started by hand from the Actions tab. Before the first run, set Settings > Pages > Build and deployment > Source to GitHub Actions. A Pages site is public; on the free plan, Pages needs a public repository.
 
+Every pull request runs the same tests and build through `.github/workflows/checks.yml`.
+
 ## Code layout
 
 | Folder | Contents |
