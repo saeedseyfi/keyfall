@@ -1,6 +1,6 @@
 // Settings and progress, kept in localStorage when the page is allowed to use it.
 import { useSyncExternalStore } from 'react';
-import type { HandChoice, RunResult } from './practice/session';
+import type { HandChoice, RunResult, SessionConfig } from './practice/session';
 
 export type LabelStyle = 'none' | 'letters' | 'solfege';
 export type ViewChoice = 'both' | 'notes' | 'sheet';
@@ -8,6 +8,10 @@ export type ViewChoice = 'both' | 'notes' | 'sheet';
 export interface Settings {
   labels: LabelStyle;
   fingers: boolean;
+  /** Light up the keys to play next. */
+  lightKeys: boolean;
+  /** In the sheet-and-notes view, the falling notes fade as the player earns stars on a piece. */
+  fadeNotes: boolean;
   keyHints: boolean;
   volume: number;
   reverb: boolean;
@@ -36,6 +40,9 @@ export interface LessonProgress {
   at: string;
 }
 
+/** The practice setup a library song keeps between visits. */
+export type PracticeSetup = Pick<SessionConfig, 'mode' | 'hands' | 'tempo' | 'loop' | 'accompany' | 'countIn'>;
+
 export interface Progress {
   songs: Record<string, SongProgress>;
   lessons: Record<string, LessonProgress>;
@@ -43,6 +50,7 @@ export interface Progress {
   days: Record<string, number>;
   trainer: { best: number; answered: number; correct: number };
   lastSong?: string;
+  setups: Record<string, PracticeSetup>;
 }
 
 interface State {
@@ -53,6 +61,8 @@ interface State {
 export const DEFAULT_SETTINGS: Settings = {
   labels: 'letters',
   fingers: true,
+  lightKeys: true,
+  fadeNotes: true,
   keyHints: true,
   volume: 0.8,
   reverb: true,
@@ -70,6 +80,7 @@ const EMPTY_PROGRESS: Progress = {
   lessons: {},
   days: {},
   trainer: { best: 0, answered: 0, correct: 0 },
+  setups: {},
 };
 
 const KEY = 'keyfall:v1';
@@ -156,17 +167,53 @@ export function lastDays(n: number): string[] {
   return out;
 }
 
-/** Days in a row with at least a minute of practice, ending today (or yesterday). */
-export function streakOf(p: Progress): number {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  if ((p.days[dayKey(d)] ?? 0) < 60) d.setDate(d.getDate() - 1);
-  let n = 0;
-  while ((p.days[dayKey(d)] ?? 0) >= 60) {
-    n++;
-    d.setDate(d.getDate() - 1);
+/** Streak freezes: how many a player starts with, the most they can hold, and the practice days that earn one more. */
+export const FREEZES = { start: 2, max: 3, earnEvery: 7 };
+
+export interface Streak {
+  /** Days practised in the current streak. */
+  days: number;
+  /** Freezes left. */
+  freezes: number;
+  /** Missed days in the current streak that a freeze covered. */
+  frozen: string[];
+}
+
+/**
+ * Days in a row with at least a minute of practice, ending today (or yesterday, until
+ * today is practised). A missed day spends a freeze instead of ending the streak.
+ */
+export function streakOf(p: Progress, now = new Date()): Streak {
+  const practised = (key: string) => (p.days[key] ?? 0) >= 60;
+  const today = dayKey(now);
+  let days = 0;
+  let freezes = FREEZES.start;
+  let frozen: string[] = [];
+  const count = () => {
+    days++;
+    if (days % FREEZES.earnEvery === 0) freezes = Math.min(FREEZES.max, freezes + 1);
+  };
+  const first = Object.keys(p.days).filter(practised).sort()[0];
+  if (first) {
+    for (const d = new Date(`${first}T12:00:00`); dayKey(d) < today; d.setDate(d.getDate() + 1)) {
+      const key = dayKey(d);
+      if (practised(key)) count();
+      else if (days > 0 && freezes > 0) {
+        freezes--;
+        frozen.push(key);
+      } else {
+        days = 0;
+        frozen = [];
+      }
+    }
   }
-  return n;
+  if (practised(today)) count();
+  return { days, freezes, frozen };
+}
+
+/** Lessons finished with at least a star: the ones that count as done. */
+export function lessonsDone(p: Progress): Record<string, LessonProgress> {
+  return Object.fromEntries(Object.entries(p.lessons).filter(([, l]) => l.stars > 0));
 }
 
 // Recording ---------------------------------------------------------------------------
@@ -192,6 +239,10 @@ export function recordLesson(id: string, stars: number) {
     const old = p.lessons[id];
     return { ...p, lessons: { ...p.lessons, [id]: { stars: Math.max(old?.stars ?? 0, stars), at: new Date().toISOString() } } };
   });
+}
+
+export function saveSetup(id: string, setup: PracticeSetup) {
+  store.updateProgress((p) => ({ ...p, setups: { ...p.setups, [id]: setup } }));
 }
 
 export function recordTrainer(answered: number, correct: number, streak: number) {

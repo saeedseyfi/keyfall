@@ -4,11 +4,11 @@ import { SONGS, songById } from '../content/songs';
 import { scoreOf } from '../lib/music/parse';
 import type { Hand, SongDef } from '../lib/music/score';
 import { PracticeSession } from '../lib/practice/session';
-import { dayKey, lastDays, streakOf, useProgress, useSettings } from '../lib/store';
+import { FREEZES, dayKey, lastDays, lessonsDone, streakOf, useProgress, useSettings } from '../lib/store';
 import { FallingNotes } from '../ui/FallingNotes';
 import { FrameBus, FrameContext } from '../ui/frame';
 import { rangeFor } from '../ui/geometry';
-import { PlayIcon } from '../ui/Icons';
+import { FreezeIcon, PlayIcon } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { SongCard } from './Songs';
 
@@ -75,6 +75,8 @@ interface Day {
   key: string;
   label: string;
   minutes: number;
+  /** A streak freeze covered the day. */
+  frozen: boolean;
 }
 
 function WeekChart({ days, goal }: { days: Day[]; goal: number }) {
@@ -97,7 +99,7 @@ function WeekChart({ days, goal }: { days: Day[]; goal: number }) {
             {days.map((d) => (
               <tr key={d.key}>
                 <td>{d.label}</td>
-                <td>{Math.round(d.minutes)}</td>
+                <td>{d.frozen ? 'Streak freeze' : Math.round(d.minutes)}</td>
               </tr>
             ))}
           </tbody>
@@ -120,13 +122,18 @@ function WeekChart({ days, goal }: { days: Day[]; goal: number }) {
             key={d.key}
             className={`week-col ${i === today ? 'today' : ''}`}
             tabIndex={0}
-            aria-label={`${d.label}: ${Math.round(d.minutes)} minutes`}
+            aria-label={d.frozen ? `${d.label}: streak freeze` : `${d.label}: ${Math.round(d.minutes)} minutes`}
             onPointerEnter={() => setHover(i)}
             onPointerLeave={() => setHover((h) => (h === i ? null : h))}
             onFocus={() => setHover(i)}
             onBlur={() => setHover((h) => (h === i ? null : h))}
           >
             {d.minutes > 0 && <i style={{ height: `${(d.minutes / top) * 100}%` }} />}
+            {d.frozen && (
+              <span className="week-freeze">
+                <FreezeIcon />
+              </span>
+            )}
             {i === today && d.minutes > 0 && hover !== i && (
               <span className="week-value" style={{ bottom: `${(d.minutes / top) * 100}%` }}>
                 {Math.round(d.minutes)}
@@ -134,7 +141,7 @@ function WeekChart({ days, goal }: { days: Day[]; goal: number }) {
             )}
             {hover === i && (
               <span className="week-tip" style={{ bottom: `${Math.min(80, (d.minutes / top) * 100)}%` }}>
-                <b>{Math.round(d.minutes)} min</b>
+                <b>{d.frozen ? 'Streak freeze' : `${Math.round(d.minutes)} min`}</b>
                 <span>{d.label}</span>
               </span>
             )}
@@ -158,18 +165,21 @@ function WeekChart({ days, goal }: { days: Day[]; goal: number }) {
 export function Home() {
   const progress = useProgress();
   const settings = useSettings();
-  const next = nextLesson(progress.lessons);
-  const lessonsDone = LESSONS.filter((l) => progress.lessons[l.id]).length;
+  const done = lessonsDone(progress);
+  const next = nextLesson(done);
+  const lessonCount = LESSONS.filter((l) => done[l.id]).length;
 
   const featured = (progress.lastSong && songById(progress.lastSong)) || SONGS.find((s) => s.id === 'ode-to-joy-theme') || SONGS[0];
   const minutes = Math.floor((progress.days[dayKey()] ?? 0) / 60);
   const streak = streakOf(progress);
+  const frozen = new Set(streak.frozen);
   const stars = Object.values(progress.songs).reduce((n, s) => n + s.stars, 0);
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
   const week: Day[] = lastDays(7).map((key) => ({
     key,
     label: weekday.format(new Date(`${key}T12:00:00`)),
     minutes: (progress.days[key] ?? 0) / 60,
+    frozen: frozen.has(key),
   }));
   const toTry = SONGS.filter((s) => !progress.songs[s.id] && s.id !== featured.id).slice(0, 3);
 
@@ -187,7 +197,7 @@ export function Home() {
             </a>
             {next && (
               <a className="btn" href={`#lesson-${next.id}`}>
-                {lessonsDone === 0 ? 'Start the course' : `Next lesson: ${next.title}`}
+                {lessonCount === 0 ? 'Start the course' : `Next lesson: ${next.title}`}
               </a>
             )}
           </div>
@@ -203,13 +213,16 @@ export function Home() {
         <div className="stat">
           <span className="stat-label">Streak</span>
           <span className="stat-value">
-            {streak} {streak === 1 ? 'day' : 'days'}
+            {streak.days} {streak.days === 1 ? 'day' : 'days'}
+          </span>
+          <span className="muted stat-note" title={`A freeze keeps your streak when you miss a day. Every ${FREEZES.earnEvery} days of practice earn one, up to ${FREEZES.max}.`}>
+            <FreezeIcon /> {streak.freezes} {streak.freezes === 1 ? 'freeze' : 'freezes'} left
           </span>
         </div>
         <div className="stat">
           <span className="stat-label">Lessons done</span>
           <span className="stat-value">
-            {lessonsDone} <small>of {LESSONS.length}</small>
+            {lessonCount} <small>of {LESSONS.length}</small>
           </span>
         </div>
         <div className="stat">

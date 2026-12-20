@@ -1,11 +1,12 @@
 import { LESSONS, UNITS, nextLesson } from '../content/course';
-import { useProgress } from '../lib/store';
+import { lessonsDone, useProgress } from '../lib/store';
 import { CheckIcon, Stars } from '../ui/Icons';
 
 export function Courses() {
   const progress = useProgress();
-  const next = nextLesson(progress.lessons);
-  const done = LESSONS.filter((l) => progress.lessons[l.id]).length;
+  const finished = lessonsDone(progress);
+  const next = nextLesson(finished);
+  const done = LESSONS.filter((l) => finished[l.id]).length;
 
   return (
     <div className="page">
@@ -33,7 +34,7 @@ export function Courses() {
           </h2>
           <ol className="lesson-list">
             {u.lessons.map((l) => {
-              const p = progress.lessons[l.id];
+              const p = finished[l.id];
               return (
                 <li key={l.id}>
                   <a className={`lesson-row ${p ? 'done' : ''} ${next?.id === l.id ? 'next' : ''}`} href={`#lesson-${l.id}`}>
@@ -44,7 +45,7 @@ export function Courses() {
                       <span className="lesson-title">{l.title}</span>
                       <span className="muted">{l.summary}</span>
                     </span>
-                    {p && p.stars > 0 && <Stars value={p.stars} />}
+                    {p && <Stars value={p.stars} />}
                     {p && <span className="sr-only">Done</span>}
                   </a>
                 </li>

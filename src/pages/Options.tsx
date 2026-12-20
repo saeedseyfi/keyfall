@@ -79,6 +79,14 @@ export function Options() {
           ]}
         />
         <label className="check">
+          <input type="checkbox" checked={s.lightKeys} onChange={(e) => set({ lightKeys: e.target.checked })} />
+          Light up the keys to play
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={s.fadeNotes} onChange={(e) => set({ fadeNotes: e.target.checked })} />
+          Fade the falling notes under the sheet as you earn stars on a piece
+        </label>
+        <label className="check">
           <input type="checkbox" checked={s.fingers} onChange={(e) => set({ fingers: e.target.checked })} />
           Fingering numbers
         </label>

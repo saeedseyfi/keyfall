@@ -8,18 +8,20 @@ import { input } from '../lib/input/hub';
 import { computerKeys, fitBase } from '../lib/input/keyboard';
 import { mic } from '../lib/input/mic';
 import { measureAt, scoreOf } from '../lib/music/parse';
-import type { Hand, SongDef } from '../lib/music/score';
+import type { Hand, Score, SongDef } from '../lib/music/score';
 import { micAccepts, micExpected } from '../lib/practice/listening';
 import {
   PracticeSession,
+  SONG_GOAL,
   clickUnit,
+  type Goal,
   type HandChoice,
   type Loop,
   type Mode,
   type RunResult,
   type SessionConfig,
 } from '../lib/practice/session';
-import { markActivity, store, useSettings, type LabelStyle, type ViewChoice } from '../lib/store';
+import { markActivity, store, useSettings, type LabelStyle, type Settings, type ViewChoice } from '../lib/store';
 import { FallingNotes } from './FallingNotes';
 import { FrameBus, FrameContext, useFrame } from './frame';
 import { rangeFor } from './geometry';
@@ -27,6 +29,7 @@ import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, Resta
 import { InputButton, useKeysBase } from './InputPanel';
 import { Keyboard } from './Keyboard';
 import { SheetView } from './SheetView';
+import { TimingChart } from './TimingChart';
 
 export interface PracticeProps {
   def: SongDef;
@@ -38,8 +41,27 @@ export interface PracticeProps {
   onContinue?: () => void;
   /** Starting settings, read once. */
   initial?: Partial<SessionConfig>;
+  /** Called with the settings whenever the player changes them. */
+  onConfig?: (config: SessionConfig) => void;
+  /** Stars already earned on this piece. */
+  stars?: number;
+  /** The setup stars are counted against, read once. */
+  goal?: Goal;
   /** Extra buttons for the top bar. */
   actions?: ReactNode;
+}
+
+/**
+ * Opacity of the falling notes under the sheet, by stars earned on the piece: the more
+ * of it the player has learned, the more they read from the sheet.
+ */
+const NOTE_FADE = [1, 0.7, 0.45, 0.25];
+
+/** Drops a saved loop that no longer fits the piece. */
+function fitLoop(config: Partial<SessionConfig> | undefined, length: number): Partial<SessionConfig> | undefined {
+  const loop = config?.loop;
+  if (!loop || (loop.start >= 0 && loop.start < loop.end && loop.end <= length + 1e-6)) return config;
+  return { ...config, loop: null };
 }
 
 /** Elements where Space and the arrow keys already mean something. */
@@ -133,16 +155,22 @@ function ProgressBar({ session, loop, onSeek }: { session: PracticeSession; loop
   );
 }
 
-export function Practice({ def, title, subtitle, onBack, onResult, onContinue, initial, actions }: PracticeProps) {
+export function Practice({ def, title, subtitle, onBack, onResult, onContinue, initial, onConfig, stars = 0, goal, actions }: PracticeProps) {
   const settings = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const onResultRef = useRef(onResult);
   onResultRef.current = onResult;
+  const onConfigRef = useRef(onConfig);
+  onConfigRef.current = onConfig;
   const initialRef = useRef(initial);
+  const goalRef = useRef(goal ?? SONG_GOAL);
 
   const score = useMemo(() => scoreOf(def), [def]);
-  const session = useMemo(() => new PracticeSession(score, { ...initialRef.current, latencyMs: store.settings.latencyMs }), [score]);
+  const session = useMemo(
+    () => new PracticeSession(score, { ...fitLoop(initialRef.current, score.length), latencyMs: store.settings.latencyMs }, goalRef.current),
+    [score],
+  );
   const scheduler = useMemo(
     () =>
       new Scheduler(session, {
@@ -179,6 +207,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
       scheduler.reset();
       setConfigState({ ...session.config });
       setResult(null);
+      onConfigRef.current?.(session.config);
     },
     [session, scheduler],
   );
@@ -362,6 +391,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
       cancelAnimationFrame(raf);
       session.pause();
       piano.cancelScheduled();
+      mic.setExpected([]);
     };
   }, [session, scheduler, bus, score]);
 
@@ -399,7 +429,9 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
 
   const hint =
     config.mode === 'wait'
-      ? 'Play the highlighted keys to begin. The music waits for each note.'
+      ? settings.lightKeys
+        ? 'Play the highlighted keys to begin. The music waits for each note.'
+        : 'Play the first notes to begin. The music waits for each note.'
       : config.mode === 'play'
         ? config.countIn
           ? 'Press play. After a bar of clicks the music keeps time, so play each note as it reaches the keys.'
@@ -441,7 +473,15 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
               }}
             />
           )}
-          {view !== 'sheet' && <FallingNotes session={session} lo={lo} hi={hi} labels={settings.labels} />}
+          {view !== 'sheet' && (
+            <FallingNotes
+              session={session}
+              lo={lo}
+              hi={hi}
+              labels={settings.labels}
+              fade={view === 'both' && settings.fadeNotes ? NOTE_FADE[Math.max(0, Math.min(3, stars))] : 1}
+            />
+          )}
           {countIn > 0 && (
             <div className="count-in" aria-live="assertive">
               {countIn}
@@ -458,8 +498,8 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
         <Keyboard
           lo={lo}
           hi={hi}
-          expected={expected.keys}
-          fingers={settings.fingers ? expected.fingers : undefined}
+          expected={settings.lightKeys ? expected.keys : undefined}
+          fingers={settings.fingers && settings.lightKeys ? expected.fingers : undefined}
           flash={flash}
           labels={settings.labels}
           keyFifths={score.keyFifths}
@@ -533,7 +573,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
                 />
               </Popover>
               <Popover label="More options" icon={<MoreIcon />}>
-                <MoreOptions config={config} apply={apply} view={view} labels={settings.labels} fingers={settings.fingers} hasHands={score.hands.length > 1} />
+                <MoreOptions config={config} apply={apply} settings={settings} hasHands={score.hands.length > 1} />
               </Popover>
             </div>
           </div>
@@ -542,6 +582,8 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
         {result && (
           <Results
             result={result}
+            score={score}
+            goal={goalRef.current}
             onAgain={() => {
               restart();
               audio.ensure();
@@ -618,16 +660,12 @@ function LoopEditor({
 function MoreOptions({
   config,
   apply,
-  view,
-  labels,
-  fingers,
+  settings,
   hasHands,
 }: {
   config: SessionConfig;
   apply: (p: Partial<SessionConfig>) => void;
-  view: ViewChoice;
-  labels: LabelStyle;
-  fingers: boolean;
+  settings: Settings;
   hasHands: boolean;
 }) {
   return (
@@ -635,7 +673,7 @@ function MoreOptions({
       <span className="pop-label">Show</span>
       <Segmented<ViewChoice>
         label="Show"
-        value={view}
+        value={settings.view}
         onChange={(v) => store.setSettings({ view: v })}
         options={[
           { value: 'both', label: 'Both' },
@@ -646,7 +684,7 @@ function MoreOptions({
       <span className="pop-label">Note names</span>
       <Segmented<LabelStyle>
         label="Note names"
-        value={labels}
+        value={settings.labels}
         onChange={(v) => store.setSettings({ labels: v })}
         options={[
           { value: 'letters', label: 'C D E' },
@@ -655,9 +693,19 @@ function MoreOptions({
         ]}
       />
       <label className="check">
-        <input type="checkbox" checked={fingers} onChange={(e) => store.setSettings({ fingers: e.target.checked })} />
+        <input type="checkbox" checked={settings.lightKeys} onChange={(e) => store.setSettings({ lightKeys: e.target.checked })} />
+        Light up the keys to play
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={settings.fingers} onChange={(e) => store.setSettings({ fingers: e.target.checked })} />
         Fingering
       </label>
+      {settings.view === 'both' && (
+        <label className="check">
+          <input type="checkbox" checked={settings.fadeNotes} onChange={(e) => store.setSettings({ fadeNotes: e.target.checked })} />
+          Fade the falling notes as you earn stars
+        </label>
+      )}
       <label className="check">
         <input type="checkbox" checked={config.countIn} onChange={(e) => apply({ countIn: e.target.checked })} />
         Count in before Play mode
@@ -672,7 +720,35 @@ function MoreOptions({
   );
 }
 
-function Results({ result, onAgain, onContinue, onBack }: { result: RunResult; onAgain: () => void; onContinue?: () => void; onBack?: () => void }) {
+/** How to earn the stars a run's setup held back. */
+function capTip(result: RunResult, goal: Goal): string | null {
+  switch (result.capped) {
+    case 'mode':
+      return 'Wait mode earns one star. Play it in time for all three.';
+    case 'tempo':
+      return goal.tempo >= 1 ? 'Play it at full tempo for all three stars.' : `Play it at ${Math.round(goal.tempo * 100)}% tempo or faster for all three stars.`;
+    case 'hands':
+      return goal.hands === 'both' ? 'Play it with both hands for all three stars.' : `Play it with the ${goal.hands === 'R' ? 'right' : 'left'} hand for all three stars.`;
+    default:
+      return null;
+  }
+}
+
+function Results({
+  result,
+  score,
+  goal,
+  onAgain,
+  onContinue,
+  onBack,
+}: {
+  result: RunResult;
+  score: Score;
+  goal: Goal;
+  onAgain: () => void;
+  onContinue?: () => void;
+  onBack?: () => void;
+}) {
   const pct = Math.round(result.accuracy * 100);
   const heading = !result.complete
     ? 'Section done'
@@ -692,7 +768,8 @@ function Results({ result, onAgain, onContinue, onBack }: { result: RunResult; o
           : `You played about ${Math.round(-result.meanOffsetMs)} ms early on average.`
       : null;
   const tip =
-    result.stars < 2
+    capTip(result, goal) ??
+    (result.stars < 2
       ? result.mode === 'play'
         ? 'Try Wait mode or a slower tempo, and loop the bars that trip you up.'
         : 'Slow the tempo down and loop the bars that trip you up.'
@@ -700,7 +777,7 @@ function Results({ result, onAgain, onContinue, onBack }: { result: RunResult; o
         ? 'Ready for Play mode, where the music keeps going without you.'
         : result.tempo < 1
           ? 'Try it a little faster next time.'
-          : null;
+          : null);
   return (
     <div className="results" role="dialog" aria-modal="true" aria-labelledby="results-title">
       <div className="results-card">
@@ -728,6 +805,7 @@ function Results({ result, onAgain, onContinue, onBack }: { result: RunResult; o
           </div>
         </dl>
         {timing && <p>{timing}</p>}
+        {result.mode === 'play' && result.timing.length > 1 && <TimingChart timing={result.timing} score={score} />}
         {tip && <p className="muted">{tip}</p>}
         <div className="row">
           <button className="btn" onClick={onAgain} autoFocus>
