@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">
+  <style>
+    .bg { fill: #18171c; }
+    .r { fill: #e8553a; }
+    .l { fill: #6c78e0; }
+    .line { stroke: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #f1eff3; }
+      .r { fill: #f2694d; }
+      .l { fill: #7e89f2; }
+      .line { stroke: #141317; }
+    }
+  </style>
+  <rect x="1" y="1" width="26" height="26" rx="7" class="bg" />
+  <rect x="7" y="6" width="4" height="10" rx="2" class="r" />
+  <rect x="17" y="9" width="4" height="7" rx="2" class="l" />
+  <path d="M5 19.5h18" class="line" stroke-width="2" stroke-linecap="round" />
+</svg>

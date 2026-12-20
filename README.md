@@ -12,6 +12,7 @@ A piano learning app for the browser. Notes fall onto an on-screen keyboard whil
 - **Note trainer**: name notes on the treble or bass staff by playing the key or picking the letter.
 - **Free play**: shows the notes and chord you play, with a metronome and the sustain pedal.
 - **Progress**: stars, practice minutes, a daily goal and a streak, saved in the browser. A missed day spends a streak freeze instead of ending the streak: you start with two and earn one for every seven days in a row, up to three.
+- **Install and offline**: Keyfall installs as an app from the browser (on iPhone and iPad through Share > Add to Home Screen, in Safari on a Mac through File > Add to Dock) and runs offline once it has loaded. A new version downloads in the background and starts when you choose Update, or the next time you open Keyfall.
 
 ## Playing along
 
@@ -35,10 +36,11 @@ npm install
 npm run dev      # development server
 npm test         # unit tests
 npm run build    # static site in dist/
+npm run preview  # serves dist/, where the service worker runs
 npm run bench:fetch && npm run bench   # microphone benchmark, see bench/README.md
 ```
 
-The build uses relative paths, so `dist/` can be served from any folder of any static host. MIDI and the microphone need the page to be served over HTTPS or from localhost, and opened at its own address: a site that embeds Keyfall in a frame has to allow both.
+The build uses relative paths, so `dist/` can be served from any folder of any static host. It includes a service worker, `sw.js`, that keeps the app's files for offline use; `npm run dev` doesn't register it. MIDI, the microphone and the service worker need the page to be served over HTTPS or from localhost. MIDI and the microphone also need it opened at its own address: a site that embeds Keyfall in a frame has to allow both.
 
 ## Deploying
 
@@ -48,7 +50,7 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 
 ## Code layout
 
-| Folder | Contents |
+| Path | Contents |
 | --- | --- |
 | `src/lib/music` | Pitch spelling, the text notation parser and the score model |
 | `src/lib/notation` | Sheet music layout and the Bravura glyph outlines |
@@ -58,6 +60,8 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 | `src/content` | The song library and the course |
 | `src/ui` | Keyboard, falling notes, sheet view and the practice screen |
 | `src/pages` | One component per page |
+| `src/sw.js` | The service worker that keeps the app offline |
+| `public` | The web app manifest, the icons and the install dialog's screenshots |
 | `bench` | The microphone benchmark: real piano recordings run through the detector and the practice rules |
 
 ## Writing songs

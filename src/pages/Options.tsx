@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { store, useSettings, type LabelStyle, type ViewChoice } from '../lib/store';
 import { InputPanel } from '../ui/InputPanel';
+import { InstallPanel } from '../ui/Install';
 import { Segmented } from '../ui/Practice';
 
 export function Options() {
@@ -130,6 +131,8 @@ export function Options() {
           </button>
         )}
       </section>
+
+      <InstallPanel />
 
       <section className="panel">
         <h2>About</h2>

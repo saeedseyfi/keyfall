@@ -13,8 +13,9 @@ npm run dev                                       # development server
 npm test                                          # all unit tests, once
 npx vitest run src/lib/practice/session.test.ts   # one test file
 npx vitest run -t "wait mode"                     # tests whose name matches
-npm run typecheck                                 # tsc for src/ and for vite.config.ts
+npm run typecheck                                 # tsc for src/, vite.config.ts and the service worker
 npm run build                                     # typecheck, then build dist/
+npm run preview                                   # serve dist/, where the service worker runs
 npm run glyphs                                    # regenerate src/lib/notation/glyphs.ts
 npm run bench:fetch                               # download the microphone benchmark's recordings, once
 npm run bench -- --set tune --only songs          # microphone benchmark (bench/README.md)
@@ -45,8 +46,13 @@ src/ui/Practice.tsx creates one session, one audio `Scheduler` and one `FrameBus
 ### Audio
 src/lib/audio/engine.ts owns the shared AudioContext, created on first use from a user gesture through `audio.ensure()`. piano.ts is a synthesised piano. scheduler.ts schedules accompaniment and metronome clicks 120 ms ahead on the AudioContext clock.
 
+### Installing and offline
+- public/manifest.webmanifest makes Keyfall installable; its paths are relative, like the build's. The PNGs in public/icons are renders of the logo in public/favicon.svg, full-bleed for the maskable and Apple icons.
+- src/sw.js is the service worker. The `serviceWorker` plugin in vite.config.ts writes it to dist/sw.js with the build's files and a hash of them, so every build is a new version; public/screenshots stay out, as they only serve the install dialog. It answers from its cache, so the app runs offline, and a new version waits until the player chooses Update or the app next starts, so the code never changes under a practice run. tsconfig.sw.json typechecks it.
+- src/lib/pwa.ts registers the worker in the build only, keeps Chromium's install prompt and knows the menu steps that install from Safari. src/ui/Install.tsx offers them on Home (until Not now clears the `installCard` setting) and in Options, and shows the update notice on the list pages.
+
 ### State and routing
-- Shared state lives in module singletons: `store`, `input`, `midi`, `mic`, `computerKeys`, `audio` and `piano`. Components read the ones they display through `useSyncExternalStore` hooks such as `useSettings`, `useProgress` and `useKeysBase`.
+- Shared state lives in module singletons: `store`, `input`, `midi`, `mic`, `computerKeys`, `audio`, `piano` and `pwa`. Components read the ones they display through `useSyncExternalStore` hooks such as `useSettings`, `useProgress` and `useKeysBase`.
 - src/lib/store.ts saves settings and progress under one localStorage key and merges saved settings over `DEFAULT_SETTINGS`, so a new setting needs a default there. Storage errors are swallowed, so the app also runs where storage is blocked.
 - Progress keeps each library song's practice setup (`setups`). `streakOf` works out the streak and its freezes from the practised days, and `lessonsDone` keeps the lessons finished with a star.
 - Routes are plain hashes: `#songs`, `#play-<song id>`, `#lesson-<lesson id>`. A new page needs a `Route` case and a `parseHash` entry in src/lib/router.ts, and an entry in `pageFor`, `TITLES` and, for list pages, `NAV` in src/App.tsx.

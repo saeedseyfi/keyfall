@@ -1,0 +1,41 @@
+{
+  "name": "Keyfall",
+  "short_name": "Keyfall",
+  "description": "Learn piano: falling notes, scrolling sheet music, wait mode, lessons and a note-reading trainer.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "categories": ["education", "music"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Songs", "url": "./#songs", "icons": [{ "src": "icons/shortcut-songs.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Course", "url": "./#courses", "icons": [{ "src": "icons/shortcut-course.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Note trainer", "url": "./#trainer", "icons": [{ "src": "icons/shortcut-trainer.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Free play", "url": "./#free-play", "icons": [{ "src": "icons/shortcut-free.png", "sizes": "96x96", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/wide.jpg",
+      "sizes": "1280x800",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Minuet in G: the sheet music scrolls above the falling notes of each hand"
+    },
+    {
+      "src": "screenshots/narrow.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Minuet in G on a phone: the sheet music above the falling notes"
+    }
+  ]
+}
