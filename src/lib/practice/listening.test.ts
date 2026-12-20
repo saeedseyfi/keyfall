@@ -44,4 +44,15 @@ describe('microphone rules', () => {
     expect(micAccepts(s, 61, false, 0)).toBe(false);
     expect(micAccepts(s, 61, true, 0)).toBe(true);
   });
+
+  it('takes a sure key far from the player’s notes for noise, not a wrong note', () => {
+    const s = session({ mode: 'wait', hands: 'R' }); // the right hand plays C4 to C5
+    s.play(0);
+    expect(micAccepts(s, 48, true, 0)).toBe(true); // an octave below C4
+    expect(micAccepts(s, 47, true, 0)).toBe(false);
+    expect(micAccepts(s, 84, true, 0)).toBe(true); // an octave above C5
+    expect(micAccepts(s, 38, true, 0)).toBe(false); // the D2 a key's thump passed for
+    s.setConfig({ hands: 'both' }); // the left hand reaches down to G2
+    expect(micAccepts(s, 38, true, 0)).toBe(true);
+  });
 });

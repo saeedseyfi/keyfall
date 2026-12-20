@@ -136,6 +136,22 @@ describe('play mode', () => {
     const t = run(s, 0, 1150);
     expect(s.noteOn(62, t)?.kind).toBe('perfect');
   });
+
+  it('keeps a note open until a late report of it can arrive', () => {
+    // C4 struck 180 ms late, reported 95 ms after that and dated back to the strike.
+    const late = setup({ mode: 'play', hands: 'R', countIn: false });
+    late.s.play(0);
+    run(late.s, 0, 280);
+    expect(late.s.noteOn(60, 180)?.kind).toBe('wrong');
+    expect(late.s.stats.missed).toBe(1);
+
+    const open = setup({ mode: 'play', hands: 'R', countIn: false, inputDelayMs: 120 });
+    open.s.play(0);
+    run(open.s, 0, 280);
+    expect(open.s.noteOn(60, 180)?.kind).toBe('ok');
+    run(open.s, 290, 1400);
+    expect(open.s.stats).toMatchObject({ hit: 1, missed: 1 }); // D4 went by unplayed
+  });
 });
 
 describe('stars against a goal', () => {

@@ -25,6 +25,8 @@ export interface SessionConfig {
   countIn: boolean;
   /** Input latency subtracted when judging timing in play mode. */
   latencyMs: number;
+  /** How long after a press an input in use reports it: play mode keeps each note open this much longer before it counts as missed. */
+  inputDelayMs: number;
 }
 
 export const DEFAULT_CONFIG: SessionConfig = {
@@ -35,6 +37,7 @@ export const DEFAULT_CONFIG: SessionConfig = {
   accompany: true,
   countIn: true,
   latencyMs: 0,
+  inputDelayMs: 0,
 };
 
 /** Timing windows for play mode, in milliseconds either side of the note. */
@@ -171,6 +174,8 @@ export class PracticeSession {
 
   status: Uint8Array;
   isUser: boolean[] = [];
+  /** Lowest and highest key of the player's notes; null when they have none. */
+  userRange: [number, number] | null = null;
   steps: Step[] = [];
   stepIdx = 0;
   readonly stepHit = new Set<number>();
@@ -250,6 +255,8 @@ export class PracticeSession {
   private classify() {
     const { mode, hands } = this.config;
     this.isUser = this.score.notes.map((n) => mode !== 'listen' && (hands === 'both' || n.hand === hands));
+    const keys = this.score.notes.filter((n) => this.isUser[n.id]).map((n) => n.midi);
+    this.userRange = keys.length ? [Math.min(...keys), Math.max(...keys)] : null;
     const steps: Step[] = [];
     for (const n of this.score.notes) {
       if (!this.isUser[n.id]) continue;
@@ -363,7 +370,7 @@ export class PracticeSession {
     }
 
     // Play mode runs on a little past the end so a late final note still counts.
-    const tail = this.config.mode === 'play' ? this.windowBeats(WINDOWS.ok) + this.latencyBeats() : 0;
+    const tail = this.config.mode === 'play' ? this.missLag() : 0;
     if (next >= this.score.length + tail - EPS && hold === Infinity) {
       this.pos = Math.max(this.pos, this.score.length);
       this.judgeMisses(Infinity);
@@ -372,11 +379,16 @@ export class PracticeSession {
     }
 
     this.pos = next;
-    if (this.config.mode === 'play') this.judgeMisses(this.pos - this.latencyBeats() - this.windowBeats(WINDOWS.ok));
+    if (this.config.mode === 'play') this.judgeMisses(this.pos - this.missLag());
   }
 
   private latencyBeats(): number {
     return (this.config.latencyMs / 1000) * this.beatsPerSecond;
+  }
+
+  /** How far behind the transport a note counts as missed: its timing window, and the time an input may take to report it. */
+  private missLag(): number {
+    return this.latencyBeats() + this.windowBeats(WINDOWS.ok + this.config.inputDelayMs);
   }
 
   private windowBeats(ms: number): number {
