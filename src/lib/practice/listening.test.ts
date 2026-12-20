@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { buildScore } from '../music/parse';
+import type { SongDef } from '../music/score';
+import { micAccepts, micExpected } from './listening';
+import { PracticeSession, type SessionConfig } from './session';
+
+const def: SongDef = {
+  id: 'test',
+  title: 'Test',
+  composer: 'Test',
+  level: 1,
+  bpm: 60,
+  time: [4, 4],
+  rh: 'C4q D4 E4 F4 | G4+B4h C5h',
+  lh: 'C3w | G2h C3h',
+};
+
+function session(config: Partial<SessionConfig>) {
+  const { score, errors } = buildScore(def);
+  expect(errors).toEqual([]);
+  return new PracticeSession(score, config);
+}
+
+describe('microphone rules', () => {
+  it('in wait mode, listens for the keys of the current step that are still to play', () => {
+    const s = session({ mode: 'wait', hands: 'both' });
+    s.play(0);
+    expect(micExpected(s).sort()).toEqual([48, 60]);
+    s.noteOn(60);
+    expect(micExpected(s)).toEqual([48]);
+  });
+
+  it('in play mode, listens for the player’s notes due in the next beat', () => {
+    const s = session({ mode: 'play', hands: 'R', countIn: false });
+    s.play(0);
+    for (let t = 0; t <= 800; t += 10) s.update(t);
+    expect(micExpected(s)).toEqual([62]);
+  });
+
+  it('judges a key it is unsure of only when that key would be credited', () => {
+    const s = session({ mode: 'wait', hands: 'R' });
+    s.play(0);
+    expect(micAccepts(s, 60, false, 0)).toBe(true);
+    expect(micAccepts(s, 61, false, 0)).toBe(false);
+    expect(micAccepts(s, 61, true, 0)).toBe(true);
+  });
+});

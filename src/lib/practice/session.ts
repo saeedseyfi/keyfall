@@ -40,6 +40,19 @@ export const DEFAULT_CONFIG: SessionConfig = {
 /** Timing windows for play mode, in milliseconds either side of the note. */
 export const WINDOWS = { perfect: 70, good: 140, ok: 220 };
 
+/** The setup a piece is meant to be played with. A run with an easier one earns fewer stars. */
+export interface Goal {
+  mode: Mode;
+  hands: HandChoice;
+  tempo: number;
+}
+
+/** A library song's goal: in time, with both hands, at full tempo. */
+export const SONG_GOAL: Goal = { mode: 'play', hands: 'both', tempo: 1 };
+
+/** What kept a run from more stars: Wait mode instead of Play mode, a slower tempo, or not all of the hands. */
+export type StarCap = 'mode' | 'tempo' | 'hands';
+
 export type JudgementKind = 'hit' | 'perfect' | 'good' | 'ok' | 'wrong' | 'miss';
 
 export interface Judgement {
@@ -74,10 +87,20 @@ export interface RunResult {
   accuracy: number;
   /** Mean signed timing offset in ms (play mode). */
   meanOffsetMs: number;
+  /** Each note played in time, in score order (play mode). */
+  timing: NoteTiming[];
   stars: number;
+  /** Why the run earned fewer stars than its accuracy alone would. */
+  capped: StarCap | null;
   /** The run covered the whole piece without seeking or looping. */
   complete: boolean;
   seconds: number;
+}
+
+export interface NoteTiming {
+  id: number;
+  /** Positive when late. */
+  offsetMs: number;
 }
 
 export interface Step {
@@ -97,6 +120,18 @@ export function starsFor(accuracy: number): number {
   if (accuracy >= 0.85) return 2;
   if (accuracy >= 0.65) return 1;
   return 0;
+}
+
+/**
+ * The most stars a run can earn against a goal. Wait mode, where the goal is Play mode,
+ * earns one; a slower tempo earns two (one below three quarters of the goal's); playing
+ * fewer of the goal's hands earns two.
+ */
+export function starCap(run: Goal, goal: Goal, handCount: number): { max: number; reason: StarCap | null } {
+  if (goal.mode === 'play' && run.mode !== 'play') return { max: 1, reason: 'mode' };
+  if (run.tempo < goal.tempo - EPS) return { max: run.tempo >= 0.75 * goal.tempo - EPS ? 2 : 1, reason: 'tempo' };
+  if (handCount > 1 && run.hands !== 'both' && run.hands !== goal.hands) return { max: 2, reason: 'hands' };
+  return { max: 3, reason: null };
 }
 
 export function accuracyOf(mode: Mode, s: Stats): number {
@@ -124,6 +159,8 @@ type PassListener = (pass: number, accuracy: number) => void;
 export class PracticeSession {
   readonly score: Score;
   config: SessionConfig;
+  /** The setup stars are counted against; null counts accuracy alone. */
+  goal: Goal | null;
 
   pos = 0;
   playing = false;
@@ -146,6 +183,7 @@ export class PracticeSession {
 
   private clock = 0;
   private runSeconds = 0;
+  private timing: NoteTiming[] = [];
   private missCursor = 0;
   private judgeListeners = new Set<Listener>();
   private finishListeners = new Set<FinishListener>();
@@ -153,8 +191,9 @@ export class PracticeSession {
 
   private readonly maxDur: number;
 
-  constructor(score: Score, config: Partial<SessionConfig> = {}) {
+  constructor(score: Score, config: Partial<SessionConfig> = {}, goal: Goal | null = null) {
     this.score = score;
+    this.goal = goal;
     this.maxDur = Math.max(0, ...score.notes.map((n) => n.dur));
     this.config = { ...DEFAULT_CONFIG, ...config };
     this.status = new Uint8Array(score.notes.length);
@@ -283,6 +322,7 @@ export class PracticeSession {
     this.stepHit.clear();
     this.missCursor = this.lowerBound(b);
     this.stats = emptyStats();
+    this.timing = [];
     this.runStart = b;
     this.runIntact = b < EPS && !this.config.loop;
     this.runSeconds = 0;
@@ -380,6 +420,8 @@ export class PracticeSession {
   result(): RunResult {
     const s = this.stats;
     const accuracy = accuracyOf(this.config.mode, s);
+    const earned = starsFor(accuracy);
+    const cap = this.goal ? starCap(this.config, this.goal, this.score.hands.length) : { max: 3, reason: null };
     return {
       mode: this.config.mode,
       hands: this.config.hands,
@@ -393,7 +435,9 @@ export class PracticeSession {
       ok: s.ok,
       accuracy,
       meanOffsetMs: s.hit > 0 && this.config.mode === 'play' ? s.offsetSum / s.hit : 0,
-      stars: starsFor(accuracy),
+      timing: this.timing.slice().sort((a, b) => a.id - b.id),
+      stars: Math.min(earned, cap.max),
+      capped: earned > cap.max ? cap.reason : null,
       complete: this.runIntact && this.runStart < EPS,
       seconds: this.runSeconds,
     };
@@ -445,7 +489,20 @@ export class PracticeSession {
     return j;
   }
 
-  private playNoteOn(midi: number, at: number): Judgement {
+  /** Whether a press of `midi` at clock time `now` would be credited to a note. Changes nothing. */
+  wouldCredit(midi: number, now?: number): boolean {
+    const mode = this.config.mode;
+    if (mode === 'listen' || this.finished) return false;
+    if (mode === 'wait') {
+      const step = this.steps[this.stepIdx];
+      return !!step && step.ids.some((id) => this.score.notes[id].midi === midi && !this.stepHit.has(id));
+    }
+    if (!this.playing || this.countingIn) return false;
+    return this.pendingMatch(midi, this.posAt(now) - this.latencyBeats()) !== null;
+  }
+
+  /** The player's pending note of `midi` nearest to beat `at`, within the widest timing window. */
+  private pendingMatch(midi: number, at: number): ScoreNote | null {
     const notes = this.score.notes;
     const win = this.windowBeats(WINDOWS.ok);
     let best: ScoreNote | null = null;
@@ -459,6 +516,11 @@ export class PracticeSession {
         bestDelta = delta;
       }
     }
+    return best;
+  }
+
+  private playNoteOn(midi: number, at: number): Judgement {
+    const best = this.pendingMatch(midi, at);
     if (!best) {
       this.stats.wrong++;
       const j: Judgement = { kind: 'wrong', midi };
@@ -472,6 +534,7 @@ export class PracticeSession {
     this.stats.hit++;
     this.stats[kind]++;
     this.stats.offsetSum += offsetMs;
+    this.timing.push({ id: best.id, offsetMs });
     const j: Judgement = { kind, midi, noteId: best.id, offsetMs };
     this.emit(j);
     return j;

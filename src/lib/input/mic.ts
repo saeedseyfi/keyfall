@@ -4,7 +4,7 @@
 import { audio } from '../audio/engine';
 import { piano } from '../audio/piano';
 import { input } from './hub';
-import { PitchDetector } from './pitch';
+import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector } from './pitch';
 import { policyAllows, refusedByFrame } from './policy';
 
 export type MicState = 'off' | 'starting' | 'on' | 'denied' | 'blocked' | 'insecure' | 'unsupported' | 'error';
@@ -17,9 +17,6 @@ function startingState(): MicState {
   return policyAllows('microphone') === false ? 'blocked' : 'off';
 }
 
-const FFT_SIZE = 8192;
-/** About how long after a key is struck the detector reports it. */
-const DETECTION_DELAY_MS = 95;
 /** Keys the app itself played this recently are not taken for the player's. */
 const ECHO_MS = 400;
 
@@ -96,12 +93,12 @@ class Microphone {
     for (let i = this.frame.length - 2048; i < this.frame.length; i++) sum += this.frame[i] * this.frame[i];
     this.level = Math.min(1, Math.sqrt(sum / 2048) * 4);
     const now = performance.now();
-    const { on, off } = this.detector.process(this.frame, this.expected, now);
+    const { on, off, sure } = this.detector.process(this.frame, this.expected, now);
     const at = now - DETECTION_DELAY_MS;
     for (const midi of off) input.noteOff(midi, 'mic', at);
     for (const midi of on) {
       if (piano.startedWithin(midi, ECHO_MS)) continue;
-      input.noteOn(midi, 0.7, 'mic', at);
+      input.noteOn(midi, 0.7, 'mic', at, sure.includes(midi));
     }
     this.listeners.forEach((fn) => fn());
     this.raf = requestAnimationFrame(this.loop);

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { LESSONS, lessonById, type Lesson, type Step, type Unit } from '../content/course';
 import { input } from '../lib/input/hub';
+import { DEFAULT_CONFIG } from '../lib/practice/session';
 import { back } from '../lib/router';
-import { recordLesson, useSettings } from '../lib/store';
+import { recordLesson, useProgress, useSettings } from '../lib/store';
 import { rangeFor } from '../ui/geometry';
 import { CheckIcon, CloseIcon, Stars } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
@@ -28,6 +29,7 @@ export function LessonPage({ id }: { id: string }) {
 }
 
 function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; index: number }) {
+  const earlier = useProgress().lessons[lesson.id]?.stars ?? 0;
   const [at, setAt] = useState(0);
   const [stepDone, setStepDone] = useState(false);
   const [finished, setFinished] = useState<number | null>(null);
@@ -49,17 +51,31 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
 
   if (finished !== null) {
     const following = LESSONS[index + 1];
+    // A lesson finished with a star before stays complete.
+    const complete = finished > 0 || earlier > 0;
+    const again = () => {
+      stars.current.clear();
+      setAt(0);
+      setStepDone(false);
+      setFinished(null);
+    };
     return (
       <div className="lesson">
         <div className="lesson-done">
           <Stars value={finished} />
-          <h1>Lesson complete</h1>
-          <p className="muted">{lesson.title}</p>
+          <h1>{complete ? 'Lesson complete' : 'Not complete yet'}</h1>
+          <p className="muted">{complete ? lesson.title : 'Earn at least one star on every piece in the lesson to complete it.'}</p>
           <div className="row">
-            {following && (
-              <a className="btn primary" href={`#lesson-${following.id}`}>
-                Next: {following.title}
-              </a>
+            {complete ? (
+              following && (
+                <a className="btn primary" href={`#lesson-${following.id}`}>
+                  Next: {following.title}
+                </a>
+              )
+            ) : (
+              <button className="btn primary" onClick={again}>
+                Try the lesson again
+              </button>
             )}
             <a className="btn" href="#courses">
               Back to the course
@@ -78,6 +94,8 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
         title={step.title}
         subtitle={`${lesson.title} · step ${at + 1} of ${steps.length}`}
         initial={step.config}
+        goal={{ mode: step.config?.mode ?? DEFAULT_CONFIG.mode, hands: step.config?.hands ?? DEFAULT_CONFIG.hands, tempo: step.config?.tempo ?? DEFAULT_CONFIG.tempo }}
+        stars={earlier}
         onBack={() => back('courses')}
         onResult={(r) => stars.current.set(at, Math.max(stars.current.get(at) ?? 0, r.complete ? r.stars : 0))}
         onContinue={next}

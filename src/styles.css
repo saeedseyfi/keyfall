@@ -646,6 +646,16 @@ input[type='range'] {
   font-size: 15px;
   font-weight: 500;
 }
+.stat-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.stat-note .icon,
+.week-freeze .icon {
+  color: var(--peri);
+}
 .meter-goal {
   display: flex;
   flex-direction: column;
@@ -715,6 +725,13 @@ input[type='range'] {
   width: min(24px, 56%);
   border-radius: 4px 4px 0 0;
   background: var(--coral);
+}
+.week-freeze {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  display: flex;
+  transform: translateX(-50%);
 }
 .week-value {
   position: absolute;
@@ -1973,6 +1990,127 @@ input[type='range'] {
 .results-card .row {
   justify-content: center;
   margin-top: 14px;
+}
+
+/* Timing of each note, in the results */
+.timing {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 6px 0 4px;
+}
+.timing-sum {
+  color: var(--muted);
+  font-size: 14px;
+}
+.timing-sum b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.timing-plot {
+  position: relative;
+}
+.timing-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.timing-band {
+  fill: var(--surface);
+}
+.timing-zero {
+  stroke: var(--line-strong);
+  stroke-dasharray: 3 3;
+}
+.timing-axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.timing-dot {
+  stroke: var(--raised);
+  stroke-width: 2;
+}
+.timing-dot.hR,
+.timing-legend i.hR {
+  fill: var(--coral);
+  background: var(--coral);
+}
+.timing-dot.hL,
+.timing-legend i.hL {
+  fill: var(--peri);
+  background: var(--peri);
+}
+.timing-hit {
+  fill: transparent;
+}
+.timing-tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  transform: translate(-50%, calc(-100% - 10px));
+  pointer-events: none;
+}
+.timing-tip span {
+  color: var(--muted);
+}
+.timing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.timing-legend {
+  display: flex;
+  gap: 12px;
+  color: var(--muted);
+}
+.timing-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.timing-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.timing-table {
+  max-height: 168px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.timing-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.timing-table th,
+.timing-table td {
+  padding: 4px 10px;
+  text-align: left;
+}
+.timing-table th {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+  color: var(--muted);
+  font-weight: 600;
 }
 
 /* Narrow practice screens: tighter controls. */

@@ -34,10 +34,10 @@ function mix(seconds: number, notes: [number, number, number?][]): Float32Array 
 
 function detect(signal: Float32Array, expected?: Set<number>) {
   const d = new PitchDetector({ sampleRate: RATE, fftSize: FFT });
-  const onsets: { midi: number; t: number }[] = [];
+  const onsets: { midi: number; t: number; sure: boolean }[] = [];
   for (let end = FFT; end <= signal.length; end += HOP) {
-    const { on } = d.process(signal.subarray(end - FFT, end), expected);
-    for (const midi of on) onsets.push({ midi, t: end / RATE });
+    const { on, sure } = d.process(signal.subarray(end - FFT, end), expected);
+    for (const midi of on) onsets.push({ midi, t: end / RATE, sure: sure.includes(midi) });
   }
   return onsets;
 }
@@ -103,6 +103,19 @@ describe('PitchDetector', () => {
   it('hears a soft note it is waiting for', () => {
     const soft = mix(1.2, [[62, 0.3, 0.04]]);
     expect(detect(soft, new Set([62])).map((f) => f.midi)).toEqual([62]);
+  });
+
+  it('is sure of a key played on its own, so that it can count as a wrong note', () => {
+    expect(detect(mix(1, [[64, 0.3]]))).toMatchObject([{ midi: 64, sure: true }]);
+    expect(detect(mix(1, [[65, 0.3]]), new Set([64]))).toMatchObject([{ midi: 65, sure: true }]);
+    expect(detect(mix(1, [[62, 0.3]]), new Set([64]))).toMatchObject([{ midi: 62, sure: true }]);
+  });
+
+  it('is never sure of a key an octave from the one it expects, which may be its partial', () => {
+    for (const midi of [48, 72]) {
+      const found = detect(mix(1, [[midi, 0.3]]), new Set([60]));
+      expect(found.filter((f) => f.sure)).toEqual([]);
+    }
   });
 
   it('stays quiet with only room noise', () => {

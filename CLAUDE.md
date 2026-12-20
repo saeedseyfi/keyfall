@@ -16,6 +16,8 @@ npx vitest run -t "wait mode"                     # tests whose name matches
 npm run typecheck                                 # tsc for src/ and for vite.config.ts
 npm run build                                     # typecheck, then build dist/
 npm run glyphs                                    # regenerate src/lib/notation/glyphs.ts
+npm run bench:fetch                               # download the microphone benchmark's recordings, once
+npm run bench -- --set tune --only songs          # microphone benchmark (bench/README.md)
 ```
 
 - Tests run in Node (`src/**/*.test.ts`), so a module they import must not touch browser globals when it loads.
@@ -26,6 +28,7 @@ npm run glyphs                                    # regenerate src/lib/notation/
 ### From text to score
 - A song is a `SongDef` (src/lib/music/score.ts) in Keyfall's text notation, one string per hand and voice. `scoreOf` in src/lib/music/parse.ts turns it into a `Score`; `buildScore` also returns the parse errors and warnings. Notes are sorted by start, then pitch, a note's `id` is its index, and all times are in quarter-note beats.
 - `PracticeSession` (src/lib/practice/session.ts) is the practice engine: the transport in beats, the Wait, Play and Listen modes, which notes are the player's and which are accompaniment (`isUser`), judging, loops and results. It never reads the clock: callers pass the time to `update(now)` and `noteOn(midi, time)`, which is how session.test.ts drives it.
+- A session can take a `Goal`, the setup a piece is meant for: `SONG_GOAL` for library songs, a lesson step's preset for lessons. `starCap` limits the stars of a run with an easier setup, and the result says which (`capped`).
 - `layoutSheet` (src/lib/notation/layout.ts) places a Score on a grand staff with x proportional to time, so the sheet scrolls under a fixed cursor. glyphs.ts is generated from the Bravura font by scripts/extract-glyphs.mjs: change the script and run `npm run glyphs` instead of editing it.
 
 ### The practice screen
@@ -35,6 +38,8 @@ src/ui/Practice.tsx creates one session, one audio `Scheduler` and one `FrameBus
 - MIDI, computer keys, on-screen keys and the microphone all report to the `input` hub (src/lib/input/hub.ts) as `NoteEvent`s timed with `performance.now()`.
 - src/lib/sound.ts plays the synth for the player's own presses: never for the microphone, and for MIDI only when the `midiSound` setting is on. The practice screen, lessons, trainer, free play and the on-screen keyboard subscribe to the hub for their own logic.
 - The pitch detector (src/lib/input/pitch.ts) is pure and is tested with synthetic tones. mic.ts feeds it live audio, tells it which notes are expected next and drops keys the app itself just played.
+- The detector marks the keys it is sure of. src/lib/practice/listening.ts holds the microphone rules the practice screen and the benchmark share: which keys to expect, and which heard keys are judged (a key that would be credited, or a sure one, which then counts as a wrong note).
+- bench/ runs the detector and those rules on real piano recordings, and on the library songs and course exercises played from piano samples, so content changes shift its songs set. `DEFAULT_TUNING` in pitch.ts was chosen on its tune set: change it only with a benchmark run that shows why, and report the test set.
 - mic.ts and midi.ts have a state for each reason a device can't be used (not https, no browser support, blocked by the embedding page's permissions policy, refused), and src/ui/InputPanel.tsx turns each into a message.
 
 ### Audio
@@ -43,6 +48,7 @@ src/lib/audio/engine.ts owns the shared AudioContext, created on first use from 
 ### State and routing
 - Shared state lives in module singletons: `store`, `input`, `midi`, `mic`, `computerKeys`, `audio` and `piano`. Components read the ones they display through `useSyncExternalStore` hooks such as `useSettings`, `useProgress` and `useKeysBase`.
 - src/lib/store.ts saves settings and progress under one localStorage key and merges saved settings over `DEFAULT_SETTINGS`, so a new setting needs a default there. Storage errors are swallowed, so the app also runs where storage is blocked.
+- Progress keeps each library song's practice setup (`setups`). `streakOf` works out the streak and its freezes from the practised days, and `lessonsDone` keeps the lessons finished with a star.
 - Routes are plain hashes: `#songs`, `#play-<song id>`, `#lesson-<lesson id>`. A new page needs a `Route` case and a `parseHash` entry in src/lib/router.ts, and an entry in `pageFor`, `TITLES` and, for list pages, `NAV` in src/App.tsx.
 
 ### Content
@@ -57,3 +63,4 @@ src/lib/audio/engine.ts owns the shared AudioContext, created on first use from 
 ## Build and deploy
 - vite.config.ts sets `base: './'`, so dist/ works from any folder, and the build writes the Bravura licence and the bundled packages' licences to dist/licenses/.
 - Every push to `main` runs .github/workflows/deploy.yml: `npm ci`, `npm test`, `npm run build`, then a deploy of dist/ to GitHub Pages.
+- Every pull request runs .github/workflows/checks.yml: `npm ci`, `npm test` and `npm run build`.

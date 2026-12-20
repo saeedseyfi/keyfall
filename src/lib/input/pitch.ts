@@ -6,9 +6,18 @@
 //    notes) and repeat. This iterative estimation removes octave and overtone ghosts.
 // 3. A key goes down when it is picked in two frames in a row, after an attack that
 //    made its score grow compared with the audio just before the attack.
-// Pure: no Web Audio, so it is unit tested with synthetic tones.
+// 4. A key is reported as sure, so that it may count as a wrong note, only when it scored
+//    clear of its threshold and close to the strongest key of its frame, has its
+//    fundamental, and is not a partial of another key that is sounding or expected.
+// Pure: no Web Audio, so it is unit tested with synthetic tones and benchmarked on real
+// recordings (bench/).
 import { midiToFreq } from '../music/theory';
 import { SpectrumAnalyzer } from './fft';
+
+/** Samples per analysis frame. */
+export const FFT_SIZE = 8192;
+/** About how long after a key is struck the detector reports it. */
+export const DETECTION_DELAY_MS = 95;
 
 /** Partials scored per key: more for low keys, whose partials are closely spaced. */
 const MIN_HARMONICS = 6;
@@ -18,15 +27,19 @@ const MAX_PARTIALS = 24;
 const MAX_FREQ = 6000;
 const MAX_NOTES = 6;
 const BLOCK = 256;
-/** Energy jump that marks an attack. */
-const ONSET_RATIO = 2;
-const ONSET_MIN_ENERGY = 1e-5;
 /** Shortest stretch after an attack worth analysing. */
 const MIN_LENGTH = 2048;
 const REFRACTORY_MS = 200;
 const RELEASE_FRAMES = 4;
 /** How much an attack must raise a key's score to count as a press. */
 const RISE = 1.6;
+/** Semitones above a sounding key where its partials fall, and below it where they pass for a fundamental. */
+const OVERTONES = [12, 19, 24, 28, 31, 34, 36];
+const UNDERTONES = [12, 19, 24];
+
+function related(midi: number, other: number): boolean {
+  return OVERTONES.includes(midi - other) || UNDERTONES.includes(other - midi);
+}
 
 interface Candidate {
   midi: number;
@@ -40,16 +53,57 @@ interface Candidate {
   bins: [number, number][];
 }
 
+/** The detector's settings that the microphone benchmark (bench/) tunes on real recordings. */
+export interface DetectorTuning {
+  /** Energy jump, after over before, that marks an attack. */
+  onsetRatio: number;
+  /** Least energy (mean square) of the audio after an attack. */
+  onsetFloor: number;
+  /** Look for attacks in the differentiated signal, where a new note stands out over held ones. */
+  onsetEmphasis: boolean;
+  /** How far ahead expected keys are ranked, how much lower their threshold is, and the least share of the strongest key's score they need. */
+  expectedBoost: number;
+  expectedEase: number;
+  expectedShare: number;
+  /** An expected key beside a stronger unexpected key, or among its partials, faces the tests other keys do. */
+  strictNeighbours: boolean;
+  /** Frames in a row a key that is not expected must be picked before it goes down. */
+  confirmFrames: number;
+  /** How far over the threshold for unexpected keys a key must score to be sure. */
+  sureMargin: number;
+  /** Least ratio of the fundamental to the strongest of partials 2 to 4 for a sure key. */
+  sureFundamental: number;
+  /** Least share of the strongest key's score in its frame for a sure key. */
+  sureShare: number;
+}
+
+export const DEFAULT_TUNING: DetectorTuning = {
+  onsetRatio: 1.5,
+  onsetFloor: 1e-5,
+  onsetEmphasis: true,
+  expectedBoost: 1.5,
+  expectedEase: 0.6,
+  expectedShare: 0.08,
+  strictNeighbours: true,
+  confirmFrames: 2,
+  sureMargin: 1,
+  sureFundamental: 0.3,
+  sureShare: 0.8,
+};
+
 export interface DetectorOptions {
   sampleRate: number;
   fftSize?: number;
   lo?: number;
   hi?: number;
+  tuning?: Partial<DetectorTuning>;
 }
 
 export interface Detection {
   on: number[];
   off: number[];
+  /** Keys in `on` heard clearly enough to count even when they were not expected. */
+  sure: number[];
 }
 
 /** Rough piano string inharmonicity, as in the synth. */
@@ -61,6 +115,7 @@ export class PitchDetector {
   readonly lo: number;
   readonly hi: number;
   readonly fftSize: number;
+  readonly tuning: DetectorTuning;
   /** 0 (strict) to 1 (eager). */
   sensitivity = 0.5;
   private fft: SpectrumAnalyzer;
@@ -70,6 +125,8 @@ export class PitchDetector {
   private before: Float32Array;
   private residual: Float32Array;
   private energy: Float32Array;
+  /** Block energies attacks are looked for in. */
+  private onsetEnergy: Float32Array;
   /** Half-width of a spectral peak in bins, for the current analysis length. */
   private lobe = 4;
   private partialAmps = new Float32Array(PART_STRIDE);
@@ -82,12 +139,17 @@ export class PitchDetector {
   private absent: Uint8Array;
   private pending: Uint8Array;
   private lastOn: Float64Array;
+  /** When last picked: score over the threshold for unexpected keys, fundamental over upper partials, and score over the frame's strongest. */
+  private margin: Float32Array;
+  private fund: Float32Array;
+  private share: Float32Array;
   private frames = 0;
 
   constructor(opts: DetectorOptions) {
     this.lo = opts.lo ?? 36;
     this.hi = opts.hi ?? 96;
-    this.fftSize = opts.fftSize ?? 8192;
+    this.fftSize = opts.fftSize ?? FFT_SIZE;
+    this.tuning = { ...DEFAULT_TUNING, ...opts.tuning };
     this.fft = new SpectrumAnalyzer(this.fftSize);
     const binHz = opts.sampleRate / this.fftSize;
     this.maxBin = Math.min(this.fftSize / 2 - 1, Math.ceil((MAX_FREQ * 1.1) / binHz));
@@ -113,6 +175,7 @@ export class PitchDetector {
     this.before = new Float32Array(this.maxBin + 1);
     this.residual = new Float32Array(this.maxBin + 1);
     this.energy = new Float32Array(this.fftSize / BLOCK);
+    this.onsetEnergy = new Float32Array(this.fftSize / BLOCK);
     this.rawParts = new Float32Array(n * PART_STRIDE);
     this.raw = new Float32Array(n);
     this.beforeRaw = new Float32Array(n);
@@ -122,6 +185,9 @@ export class PitchDetector {
     this.absent = new Uint8Array(n);
     this.pending = new Uint8Array(n);
     this.lastOn = new Float64Array(n).fill(-1e9);
+    this.margin = new Float32Array(n);
+    this.fund = new Float32Array(n);
+    this.share = new Float32Array(n);
   }
 
   reset() {
@@ -140,15 +206,24 @@ export class PitchDetector {
    */
   private attackStart(frame: Float32Array): number {
     const e = this.energy;
+    const d = this.onsetEnergy;
+    const emphasis = this.tuning.onsetEmphasis;
     for (let b = 0; b < e.length; b++) {
       let sum = 0;
-      for (let i = b * BLOCK; i < (b + 1) * BLOCK; i++) sum += frame[i] * frame[i];
+      let diff = 0;
+      for (let i = b * BLOCK; i < (b + 1) * BLOCK; i++) {
+        sum += frame[i] * frame[i];
+        if (emphasis && i > 0) diff += (frame[i] - frame[i - 1]) * (frame[i] - frame[i - 1]);
+      }
       e[b] = sum / BLOCK;
+      d[b] = emphasis ? diff / BLOCK : e[b];
     }
-    for (let b = e.length - 2; b >= 4; b--) {
-      const after = (e[b] + e[b + 1]) / 2;
-      const before = (e[b - 1] + e[b - 2] + e[b - 3] + e[b - 4]) / 4;
-      if (after > ONSET_RATIO * before + ONSET_MIN_ENERGY) return (b + 1) * BLOCK;
+    const { onsetRatio, onsetFloor } = this.tuning;
+    for (let b = d.length - 2; b >= 4; b--) {
+      const after = (d[b] + d[b + 1]) / 2;
+      const before = (d[b - 1] + d[b - 2] + d[b - 3] + d[b - 4]) / 4;
+      const attack = emphasis ? after > onsetRatio * before && (e[b] + e[b + 1]) / 2 > onsetFloor : after > onsetRatio * before + onsetFloor;
+      if (attack) return (b + 1) * BLOCK;
     }
     return -1;
   }
@@ -237,12 +312,13 @@ export class PitchDetector {
     this.frames++;
     const on: number[] = [];
     const off: number[] = [];
+    const sure: number[] = [];
 
     const attack = this.attackStart(frame);
     const start = Math.max(0, attack);
     const length = N - start;
     // Too little of a new attack to analyse yet: leave every key as it is for now.
-    if (length < MIN_LENGTH) return { on, off };
+    if (length < MIN_LENGTH) return { on, off, sure };
 
     // Scores just before the attack, from a window of the same length where possible.
     const beforeLength = Math.min(length, start);
@@ -275,28 +351,43 @@ export class PitchDetector {
       this.residual.set(this.mags);
       let first = 0;
       /** 1: take it, 0: skip it and look further down, -1: stop looking. */
+      const { expectedBoost, expectedEase, expectedShare, strictNeighbours } = this.tuning;
       const judge = (i: number, s: number): number => {
-        const isExpected = expected?.has(this.cands[i].midi) ?? false;
-        const threshold = this.active[i] ? tOn * 0.4 : isExpected ? tOn * 0.6 : tOn;
+        const c = this.cands[i];
+        let isExpected = expected?.has(c.midi) ?? false;
+        // A key beside a stronger key the player was not asked for, or among its partials,
+        // is most likely an echo of it: no favours.
+        if (isExpected && strictNeighbours) {
+          for (const [j, sj] of selected) {
+            const m = this.cands[j].midi;
+            if (sj > s && !expected?.has(m) && (Math.abs(m - c.midi) <= 2 || related(c.midi, m))) isExpected = false;
+          }
+        }
+        const threshold = this.active[i] ? tOn * 0.4 : isExpected ? tOn * expectedEase : tOn;
         if (s < threshold * Math.max(this.floor[i], 1e-9)) return first === 0 ? -1 : 0;
         // A key whose fundamental is missing is most likely made of other notes' partials.
-        const c = this.cands[i];
         const fundamental = this.contrast(this.residual, c, 1);
         const upper = Math.max(this.contrast(this.residual, c, 2), this.contrast(this.residual, c, 3), this.contrast(this.residual, c, 4));
         if (!isExpected && fundamental < 0.1 * upper) return 0;
-        if (first === 0) return 1;
-        if (s < (isExpected ? 0.08 : 0.25) * first) return 0;
-        if (isExpected || this.active[i]) return 1;
+        const take = () => {
+          this.margin[i] = s / (tOn * Math.max(this.floor[i], 1e-9));
+          this.fund[i] = fundamental / Math.max(upper, 1e-12);
+          this.share[i] = first === 0 ? 1 : s / first;
+          return 1;
+        };
+        if (first === 0) return take();
+        if (s < (isExpected ? expectedShare : 0.25) * first) return 0;
+        if (isExpected || this.active[i]) return take();
         // Overtones of a stronger note lose most of their score once it is cancelled.
         if (s < 0.35 * this.raw[i]) return 0;
         // So do the edges of a stronger neighbour's peaks.
         for (const [j, sj] of selected) {
           if (Math.abs(this.cands[j].midi - this.cands[i].midi) <= 2 && s < 0.5 * sj) return 0;
         }
-        return 1;
+        return take();
       };
       // Keys the player is expected to play are tried first among similar scores.
-      const rank = (i: number) => this.sal[i] * (expected?.has(this.cands[i].midi) ? 1.5 : 1);
+      const rank = (i: number) => this.sal[i] * (expected?.has(this.cands[i].midi) ? expectedBoost : 1);
       const order: number[] = [];
       for (let iter = 0; iter < MAX_NOTES; iter++) {
         this.salience(this.residual, this.sal);
@@ -327,16 +418,19 @@ export class PitchDetector {
         this.absent[i] = 0;
         if (!this.active[i]) {
           this.pending[i] = rising ? this.pending[i] + 1 : 0;
-          if (this.pending[i] >= 2 && length >= this.cands[i].minLength) {
+          const frames = expected?.has(midi) ? 2 : this.tuning.confirmFrames;
+          if (this.pending[i] >= frames && length >= this.cands[i].minLength) {
             this.pending[i] = 0;
             this.active[i] = 1;
             this.lastOn[i] = t;
             on.push(midi);
+            if (this.isSure(i, selected, expected)) sure.push(midi);
           }
         } else if (rising && t - this.lastOn[i] > REFRACTORY_MS) {
           this.lastOn[i] = t;
           off.push(midi);
           on.push(midi);
+          if (this.isSure(i, selected, expected)) sure.push(midi);
         }
       } else {
         this.pending[i] = 0;
@@ -347,6 +441,18 @@ export class PitchDetector {
         }
       }
     }
-    return { on, off };
+    return { on, off, sure };
+  }
+
+  /** Whether key i scored clear of its threshold and near the frame's strongest, has its fundamental, and is no partial of a key sounding or expected. */
+  private isSure(i: number, selected: ReadonlyMap<number, number>, expected?: ReadonlySet<number>): boolean {
+    const { sureMargin, sureFundamental, sureShare } = this.tuning;
+    if (this.margin[i] < sureMargin || this.fund[i] < sureFundamental || this.share[i] < sureShare) return false;
+    const midi = this.cands[i].midi;
+    for (let j = 0; j < this.cands.length; j++) {
+      if (j !== i && (this.active[j] || selected.has(j)) && related(midi, this.cands[j].midi)) return false;
+    }
+    if (expected) for (const e of expected) if (related(midi, e)) return false;
+    return true;
   }
 }

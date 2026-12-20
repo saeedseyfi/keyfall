@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildScore } from '../music/parse';
 import type { SongDef } from '../music/score';
-import { HIT, MISSED, PENDING, PracticeSession, SKIPPED, clickUnit, starsFor, type Judgement, type RunResult } from './session';
+import { HIT, MISSED, PENDING, PracticeSession, SKIPPED, SONG_GOAL, clickUnit, starCap, starsFor, type Judgement, type RunResult } from './session';
 
 const def: SongDef = {
   id: 'test',
@@ -135,6 +135,95 @@ describe('play mode', () => {
     s.play(0);
     const t = run(s, 0, 1150);
     expect(s.noteOn(62, t)?.kind).toBe('perfect');
+  });
+});
+
+describe('stars against a goal', () => {
+  it('caps the stars of an easier setup than the goal', () => {
+    const full = { mode: 'play', hands: 'both', tempo: 1 } as const;
+    expect(starCap(full, SONG_GOAL, 2)).toEqual({ max: 3, reason: null });
+    expect(starCap({ ...full, mode: 'wait' }, SONG_GOAL, 2)).toEqual({ max: 1, reason: 'mode' });
+    expect(starCap({ ...full, tempo: 0.8 }, SONG_GOAL, 2)).toEqual({ max: 2, reason: 'tempo' });
+    expect(starCap({ ...full, tempo: 0.7 }, SONG_GOAL, 2)).toEqual({ max: 1, reason: 'tempo' });
+    expect(starCap({ ...full, hands: 'R' }, SONG_GOAL, 2)).toEqual({ max: 2, reason: 'hands' });
+    expect(starCap({ ...full, hands: 'R' }, SONG_GOAL, 1)).toEqual({ max: 3, reason: null });
+  });
+
+  it('takes a lesson step’s preset as its goal', () => {
+    const step = { mode: 'wait', hands: 'R', tempo: 0.7 } as const;
+    expect(starCap(step, step, 2)).toEqual({ max: 3, reason: null });
+    expect(starCap({ ...step, mode: 'play', tempo: 1, hands: 'both' }, step, 2)).toEqual({ max: 3, reason: null });
+    expect(starCap({ ...step, hands: 'L' }, step, 2)).toEqual({ max: 2, reason: 'hands' });
+    expect(starCap({ ...step, tempo: 0.5 }, step, 2)).toEqual({ max: 1, reason: 'tempo' });
+  });
+
+  it('reports the cap in the result', () => {
+    const { score } = setup();
+    const s = new PracticeSession(score, { mode: 'wait', hands: 'R' }, SONG_GOAL);
+    const finished: RunResult[] = [];
+    s.onFinish((r) => finished.push(r));
+    s.play(0);
+    let t = 0;
+    for (const m of [60, 62, 64, 65, 67, 71, 72]) {
+      s.noteOn(m);
+      t = run(s, t, t + 2500);
+    }
+    expect(finished[0].accuracy).toBe(1);
+    expect(finished[0].stars).toBe(1);
+    expect(finished[0].capped).toBe('mode');
+  });
+});
+
+describe('timing', () => {
+  it('keeps the offset of each note played in time, in score order', () => {
+    const { s, finished } = setup({ mode: 'play', hands: 'R', countIn: false });
+    s.play(0);
+    s.noteOn(60, 0);
+    run(s, 0, 4030);
+    s.noteOn(71, 4030);
+    s.noteOn(67, 4060);
+    run(s, 4060, 9000);
+    const { timing } = finished[0];
+    expect(timing.map((x) => x.id)).toEqual([1, 6, 7]);
+    expect(timing.map((x) => Math.round(x.offsetMs))).toEqual([0, 60, 30]);
+  });
+
+  it('keeps none in wait mode', () => {
+    const { s } = setup({ mode: 'wait', hands: 'R' });
+    s.play(0);
+    s.noteOn(60);
+    expect(s.result().timing).toEqual([]);
+  });
+});
+
+describe('wouldCredit', () => {
+  it('in wait mode, answers for the keys of the current step', () => {
+    const { s } = setup({ mode: 'wait', hands: 'R' });
+    s.play(0);
+    expect([60, 62, 48].map((m) => s.wouldCredit(m))).toEqual([true, false, false]);
+    s.noteOn(60);
+    expect([60, 62].map((m) => s.wouldCredit(m))).toEqual([false, true]);
+    expect(s.stats.wrong).toBe(0);
+  });
+
+  it('in play mode, answers for pending notes within the timing window, without judging', () => {
+    const { s } = setup({ mode: 'play', hands: 'R', countIn: false });
+    s.play(0);
+    const t = run(s, 0, 900);
+    expect(s.wouldCredit(62, t)).toBe(true); // 100 ms early
+    expect(s.wouldCredit(62, t - 400)).toBe(false); // 500 ms early
+    expect(s.wouldCredit(64, t)).toBe(false); // a beat and more away
+    expect(s.wouldCredit(60, t)).toBe(false); // already missed
+    expect(s.stats.wrong).toBe(0);
+    expect(s.noteOn(62, t)?.kind).toBe('good');
+    expect(s.wouldCredit(62, t)).toBe(false);
+  });
+
+  it('answers no while counting in or listening', () => {
+    const counting = setup({ mode: 'play', hands: 'R', countIn: true }).s;
+    counting.play(0);
+    expect(counting.wouldCredit(60, 0)).toBe(false);
+    expect(setup({ mode: 'listen' }).s.wouldCredit(60)).toBe(false);
   });
 });
 

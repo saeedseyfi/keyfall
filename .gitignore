@@ -4,3 +4,6 @@ coverage
 *.log
 .DS_Store
 .vite
+
+# Benchmark recordings, fetched by bench/fetch.mjs
+bench/data
