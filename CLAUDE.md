@@ -1,0 +1,59 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Keyfall is a piano learning web app built with React 19, TypeScript and Vite. It is a static site: everything runs in the browser and progress is saved in localStorage. README.md describes the features, the song notation and deployment.
+
+## Commands
+
+Node 20.19 or later.
+
+```sh
+npm run dev                                       # development server
+npm test                                          # all unit tests, once
+npx vitest run src/lib/practice/session.test.ts   # one test file
+npx vitest run -t "wait mode"                     # tests whose name matches
+npm run typecheck                                 # tsc for src/ and for vite.config.ts
+npm run build                                     # typecheck, then build dist/
+npm run glyphs                                    # regenerate src/lib/notation/glyphs.ts
+```
+
+- Tests run in Node (`src/**/*.test.ts`), so a module they import must not touch browser globals when it loads.
+- `noUnusedLocals` and `noUnusedParameters` are on, so unused code fails the typecheck and the build.
+
+## Architecture
+
+### From text to score
+- A song is a `SongDef` (src/lib/music/score.ts) in Keyfall's text notation, one string per hand and voice. `scoreOf` in src/lib/music/parse.ts turns it into a `Score`; `buildScore` also returns the parse errors and warnings. Notes are sorted by start, then pitch, a note's `id` is its index, and all times are in quarter-note beats.
+- `PracticeSession` (src/lib/practice/session.ts) is the practice engine: the transport in beats, the Wait, Play and Listen modes, which notes are the player's and which are accompaniment (`isUser`), judging, loops and results. It never reads the clock: callers pass the time to `update(now)` and `noteOn(midi, time)`, which is how session.test.ts drives it.
+- `layoutSheet` (src/lib/notation/layout.ts) places a Score on a grand staff with x proportional to time, so the sheet scrolls under a fixed cursor. glyphs.ts is generated from the Bravura font by scripts/extract-glyphs.mjs: change the script and run `npm run glyphs` instead of editing it.
+
+### The practice screen
+src/ui/Practice.tsx creates one session, one audio `Scheduler` and one `FrameBus` (src/ui/frame.ts) for a song or lesson exercise. Each animation frame runs `session.update(now)`, then `scheduler.tick()`, then every view registered with `useFrame`: FallingNotes draws on a canvas and SheetView scrolls an SVG. React state changes only when a value derived in the loop changes.
+
+### Inputs
+- MIDI, computer keys, on-screen keys and the microphone all report to the `input` hub (src/lib/input/hub.ts) as `NoteEvent`s timed with `performance.now()`.
+- src/lib/sound.ts plays the synth for the player's own presses: never for the microphone, and for MIDI only when the `midiSound` setting is on. The practice screen, lessons, trainer, free play and the on-screen keyboard subscribe to the hub for their own logic.
+- The pitch detector (src/lib/input/pitch.ts) is pure and is tested with synthetic tones. mic.ts feeds it live audio, tells it which notes are expected next and drops keys the app itself just played.
+- mic.ts and midi.ts have a state for each reason a device can't be used (not https, no browser support, blocked by the embedding page's permissions policy, refused), and src/ui/InputPanel.tsx turns each into a message.
+
+### Audio
+src/lib/audio/engine.ts owns the shared AudioContext, created on first use from a user gesture through `audio.ensure()`. piano.ts is a synthesised piano. scheduler.ts schedules accompaniment and metronome clicks 120 ms ahead on the AudioContext clock.
+
+### State and routing
+- Shared state lives in module singletons: `store`, `input`, `midi`, `mic`, `computerKeys`, `audio` and `piano`. Components read the ones they display through `useSyncExternalStore` hooks such as `useSettings`, `useProgress` and `useKeysBase`.
+- src/lib/store.ts saves settings and progress under one localStorage key and merges saved settings over `DEFAULT_SETTINGS`, so a new setting needs a default there. Storage errors are swallowed, so the app also runs where storage is blocked.
+- Routes are plain hashes: `#songs`, `#play-<song id>`, `#lesson-<lesson id>`. A new page needs a `Route` case and a `parseHash` entry in src/lib/router.ts, and an entry in `pageFor`, `TITLES` and, for list pages, `NAV` in src/App.tsx.
+
+### Content
+- src/content/songs.ts is the song library. Songs are public-domain melodies in Keyfall's own arrangements, without lyrics.
+- src/content/course.ts is the course: units of lessons made of `read`, `find`, `quiz` and `play` steps. A `play` step opens the practice screen with an exercise or a library song.
+- The content tests require every song and exercise to parse without errors or warnings and every song to lay out on the sheet.
+
+## Conventions
+- Colours are CSS custom properties defined with `light-dark()` in the `:root` of src/styles.css: the right hand is `--coral`, the left hand `--peri` and mistakes `--bad`. FallingNotes reads its canvas colours from hidden swatch elements, so they follow the theme.
+- UI copy uses British spelling (colour, practise as the verb, licence) and typographic apostrophes (’).
+
+## Build and deploy
+- vite.config.ts sets `base: './'`, so dist/ works from any folder, and the build writes the Bravura licence and the bundled packages' licences to dist/licenses/.
+- Every push to `main` runs .github/workflows/deploy.yml: `npm ci`, `npm test`, `npm run build`, then a deploy of dist/ to GitHub Pages.

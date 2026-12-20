@@ -1,0 +1,33 @@
+{
+  "name": "keyfall",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Learn piano in the browser: falling notes, scrolling sheet music, wait mode, lessons and a note-reading trainer.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "glyphs": "node scripts/extract-glyphs.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vexflow-fonts/bravura": "^1.0.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "opentype.js": "^2.0.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
