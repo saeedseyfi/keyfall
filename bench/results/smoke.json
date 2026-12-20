@@ -1,0 +1,52 @@
+{
+  "label": "smoke",
+  "split": "validation",
+  "tuning": {},
+  "summary": {
+    "clean": {
+      "play": {
+        "correct": 4417,
+        "credited": 1545,
+        "wrongPlayed": 471,
+        "wrongCredited": 33,
+        "wrongCaught": 32,
+        "falseWrong": 188,
+        "naiveCaught": 110,
+        "naiveFalse": 539,
+        "minutes": 8,
+        "offsetMedian": -6.896612811787328,
+        "offsetP10": -36.83333333033545,
+        "offsetP90": 27.21797052328867,
+        "withinPerfect": 0.9339805825242719,
+        "withinGood": 0.970873786407767
+      },
+      "wait": {
+        "correct": 4417,
+        "credited": 1393,
+        "wrongPlayed": 471,
+        "wrongCredited": 15,
+        "wrongCaught": 0,
+        "falseWrong": 0,
+        "naiveCaught": 116,
+        "naiveFalse": 379,
+        "minutes": 8,
+        "offsetMedian": null,
+        "offsetP10": null,
+        "offsetP90": null,
+        "withinPerfect": 0,
+        "withinGood": 0
+      },
+      "transcription": {
+        "est": 1613,
+        "refRange": 4888,
+        "matchRange": 1039,
+        "refAll": 5065,
+        "precision": 0.6441413515189088,
+        "recallRange": 0.21256137479541734,
+        "recallAll": 0.20513326752221125,
+        "f1Range": 0.3196431318258729,
+        "f1All": 0.3111710092842168
+      }
+    }
+  }
+}
