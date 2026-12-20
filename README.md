@@ -36,7 +36,11 @@ npm test         # unit tests
 npm run build    # static site in dist/
 ```
 
-The build uses relative paths, so `dist/` can be served from any folder of any static host. MIDI and the microphone need the page to be served over HTTPS or from localhost.
+The build uses relative paths, so `dist/` can be served from any folder of any static host. MIDI and the microphone need the page to be served over HTTPS or from localhost, and opened at its own address: a site that embeds Keyfall in a frame has to allow both.
+
+## Deploying
+
+Every push to `main` runs the tests, builds the app and deploys `dist/` to GitHub Pages through `.github/workflows/deploy.yml`. It can also be started by hand from the Actions tab. Before the first run, set Settings > Pages > Build and deployment > Source to GitHub Actions. A Pages site is public; on the free plan, Pages needs a public repository.
 
 ## Code layout
 

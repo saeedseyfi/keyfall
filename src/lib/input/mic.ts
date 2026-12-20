@@ -1,12 +1,21 @@
 // Microphone input: runs the pitch detector on the live signal and sends what it hears
-// to the input hub. Needs a page allowed to use the microphone; in a sandboxed frame
-// the request fails and the state says so.
+// to the input hub. Needs a page allowed to use the microphone: inside a frame that
+// doesn't allow it, the state is 'blocked'.
 import { audio } from '../audio/engine';
 import { piano } from '../audio/piano';
 import { input } from './hub';
 import { PitchDetector } from './pitch';
+import { policyAllows, refusedByFrame } from './policy';
 
-export type MicState = 'off' | 'starting' | 'on' | 'denied' | 'unsupported' | 'error';
+export type MicState = 'off' | 'starting' | 'on' | 'denied' | 'blocked' | 'insecure' | 'unsupported' | 'error';
+
+/** 'off' when the microphone can be asked for, else the reason it can't. */
+function startingState(): MicState {
+  if (typeof window === 'undefined') return 'unsupported';
+  if (!window.isSecureContext) return 'insecure';
+  if (!navigator.mediaDevices?.getUserMedia) return 'unsupported';
+  return policyAllows('microphone') === false ? 'blocked' : 'off';
+}
 
 const FFT_SIZE = 8192;
 /** About how long after a key is struck the detector reports it. */
@@ -15,7 +24,7 @@ const DETECTION_DELAY_MS = 95;
 const ECHO_MS = 400;
 
 class Microphone {
-  state: MicState = 'off';
+  state: MicState = startingState();
   /** Signal level, 0 to 1, for a meter. */
   level = 0;
   private listeners = new Set<() => void>();
@@ -27,10 +36,6 @@ class Microphone {
   private raf = 0;
   private expected: ReadonlySet<number> = new Set();
   private sensitivity = 0.5;
-
-  get supported(): boolean {
-    return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-  }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -50,8 +55,9 @@ class Microphone {
 
   async start() {
     if (this.state === 'on' || this.state === 'starting') return;
-    if (!this.supported) {
-      this.setState('unsupported');
+    const allowed = startingState();
+    if (allowed !== 'off') {
+      this.setState(allowed);
       return;
     }
     this.setState('starting');
@@ -73,7 +79,8 @@ class Microphone {
     } catch (err) {
       this.teardown();
       const name = err instanceof DOMException ? err.name : '';
-      this.setState(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'error');
+      const refused = name === 'NotAllowedError' || name === 'SecurityError';
+      this.setState(refused ? (refusedByFrame('microphone') ? 'blocked' : 'denied') : 'error');
     }
   }
 

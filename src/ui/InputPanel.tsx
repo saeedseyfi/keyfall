@@ -44,18 +44,25 @@ export function InputPanel() {
         : 'No MIDI keyboard found. Plug one in by USB or Bluetooth.'
       : status.state === 'denied'
         ? 'MIDI access was blocked. Allow it in the browser’s site settings, then try again.'
-        : status.state === 'unsupported'
-          ? 'This browser can’t reach MIDI devices here. Chrome and Edge can, on a page opened from its own address.'
-          : 'Play on a digital piano or keyboard connected to this device.';
+        : status.state === 'blocked'
+          ? 'The page that embeds Keyfall doesn’t allow MIDI. Open Keyfall at its own web address to connect a keyboard.'
+          : status.state === 'insecure'
+            ? 'MIDI needs Keyfall to be opened from a secure (https) address.'
+            : status.state === 'unsupported'
+              ? 'This browser can’t connect to MIDI devices. Chrome and Edge can.'
+              : 'Play on a digital piano or keyboard connected to this device.';
 
   const micText = {
     off: 'Play an acoustic piano and Keyfall listens. Use headphones so the app’s own sound isn’t heard as your playing.',
     starting: 'Asking for the microphone…',
     on: 'Listening.',
     denied: 'Microphone access was blocked. Allow it in the browser’s site settings, then try again.',
-    unsupported: 'This page can’t use a microphone. Open Keyfall from its own address to play with an acoustic piano.',
-    error: 'The microphone could not be started here. Open Keyfall from its own address to play with an acoustic piano.',
+    blocked: 'The page that embeds Keyfall doesn’t allow the microphone. Open Keyfall at its own web address to play an acoustic piano.',
+    insecure: 'The microphone needs Keyfall to be opened from a secure (https) address.',
+    unsupported: 'This browser can’t use the microphone. Current versions of Chrome, Edge, Firefox and Safari can.',
+    error: 'The microphone could not be started. Check that one is connected and that no other app is using it.',
   }[m.state];
+  const canAskMic = m.state === 'off' || m.state === 'starting' || m.state === 'denied' || m.state === 'error';
 
   return (
     <div className="inputs">
@@ -64,7 +71,7 @@ export function InputPanel() {
           <CableIcon /> MIDI keyboard
         </h3>
         <p>{midiText}</p>
-        {status.state !== 'ready' && status.state !== 'unsupported' && (
+        {(status.state === 'idle' || status.state === 'denied') && (
           <button
             className="btn"
             onClick={() => {
@@ -113,7 +120,7 @@ export function InputPanel() {
             </button>
           </>
         ) : (
-          m.state !== 'unsupported' && (
+          canAskMic && (
             <button
               className="btn"
               disabled={m.state === 'starting'}

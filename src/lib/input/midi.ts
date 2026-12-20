@@ -1,7 +1,16 @@
 // Web MIDI: listens to every connected input. Note on/off and the sustain pedal (CC 64).
 import { input } from './hub';
+import { policyAllows, refusedByFrame } from './policy';
 
-export type MidiState = 'idle' | 'ready' | 'denied' | 'unsupported';
+export type MidiState = 'idle' | 'ready' | 'denied' | 'blocked' | 'insecure' | 'unsupported';
+
+/** 'idle' when MIDI access can be asked for, else the reason it can't. */
+function startingState(): MidiState {
+  if (typeof window === 'undefined') return 'unsupported';
+  if (!window.isSecureContext) return 'insecure';
+  if (!('requestMIDIAccess' in navigator)) return 'unsupported';
+  return policyAllows('midi') === false ? 'blocked' : 'idle';
+}
 
 export interface MidiStatus {
   state: MidiState;
@@ -11,7 +20,7 @@ export interface MidiStatus {
 type Listener = (s: MidiStatus) => void;
 
 class MidiInput {
-  status: MidiStatus = { state: 'idle', devices: [] };
+  status: MidiStatus = { state: startingState(), devices: [] };
   private access: MIDIAccess | null = null;
   private listeners = new Set<Listener>();
   private starting: Promise<MidiStatus> | null = null;
@@ -32,8 +41,9 @@ class MidiInput {
 
   start(): Promise<MidiStatus> {
     if (this.starting) return this.starting;
-    if (!this.supported) {
-      this.set({ state: 'unsupported', devices: [] });
+    const allowed = startingState();
+    if (allowed !== 'idle') {
+      this.set({ state: allowed, devices: [] });
       return Promise.resolve(this.status);
     }
     this.starting = navigator
@@ -45,7 +55,7 @@ class MidiInput {
         return this.status;
       })
       .catch(() => {
-        this.set({ state: 'denied', devices: [] });
+        this.set({ state: refusedByFrame('midi') ? 'blocked' : 'denied', devices: [] });
         this.starting = null;
         return this.status;
       });
