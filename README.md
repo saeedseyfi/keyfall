@@ -5,19 +5,20 @@ A piano learning app for the browser. Notes fall onto an on-screen keyboard whil
 ## Features
 
 - **Songs**: 20 public-domain pieces in four levels, in Keyfall's own arrangements with fingering. Level 1 is right hand only; level 4 has Für Elise and Bach's Prelude in C.
-- **Practice modes**: Wait (the music waits for each note), Play (the music keeps time and your timing is scored) and Listen. Practise each hand alone or both together, at 25% to 150% tempo, with loops, a metronome and a count-in. Results give an accuracy score and up to three stars.
-- **Views**: falling notes, sheet music, or both. Played notes turn the hand's colour on the sheet and missed ones turn red. Note names (letters or solfège) and fingering can be shown on the keys.
-- **Course**: 8 units of 3 lessons, from finding C to playing with both hands, sharps and flats, chords and a final piece. Lessons mix short explanations, find-the-key tasks, quizzes and guided exercises.
+- **Practice modes**: Wait (the music waits for each note), Play (the music keeps time and your timing is scored) and Listen. Practise each hand alone or both together, at 25% to 150% tempo, with loops, a metronome and a count-in. Each song keeps its setup between visits.
+- **Results**: an accuracy score, a chart of how early or late each note came in Play mode, and up to three stars. A song's three stars take Play mode with both hands at full tempo; a lesson piece's take the setup the lesson gives it.
+- **Views**: falling notes, sheet music, or both. Played notes turn the hand's colour on the sheet and missed ones turn red. Note names (letters or solfège) and fingering can be shown on the keys. The keys to play light up, which can be turned off, and in the sheet-and-notes view the falling notes fade as you earn stars on a piece.
+- **Course**: 8 units of 3 lessons, from finding C to playing with both hands, sharps and flats, chords and a final piece. Lessons mix short explanations, find-the-key tasks, quizzes and exercises, most of them played in time below full tempo. A lesson counts as done once every piece in it has earned a star.
 - **Note trainer**: name notes on the treble or bass staff by playing the key or picking the letter.
 - **Free play**: shows the notes and chord you play, with a metronome and the sustain pedal.
-- **Progress**: stars, practice minutes, a daily goal and a streak, saved in the browser.
+- **Progress**: stars, practice minutes, a daily goal and a streak, saved in the browser. A missed day spends a streak freeze instead of ending the streak: you start with two and earn one for every seven days in a row, up to three.
 
 ## Playing along
 
 | Input | How |
 | --- | --- |
 | MIDI keyboard | Connect by USB or Bluetooth and press Connect MIDI. Needs a browser with Web MIDI, such as Chrome or Edge. |
-| Acoustic piano | Keyfall listens through the microphone. Use headphones so the app's own sound is not heard as your playing. |
+| Acoustic piano | Keyfall listens through the microphone. Use headphones so the app's own sound is not heard as your playing. A key it hears clearly that the music does not ask for counts as a wrong note. `bench/README.md` has its accuracy on real recordings. |
 | Computer keys | Z to / play the white keys from C3, with the row above for the black keys. Q to ] carry on an octave higher. |
 | Touch or mouse | Press the keys on screen. |
 
@@ -34,6 +35,7 @@ npm install
 npm run dev      # development server
 npm test         # unit tests
 npm run build    # static site in dist/
+npm run bench:fetch && npm run bench   # microphone benchmark, see bench/README.md
 ```
 
 The build uses relative paths, so `dist/` can be served from any folder of any static host. MIDI and the microphone need the page to be served over HTTPS or from localhost, and opened at its own address: a site that embeds Keyfall in a frame has to allow both.
@@ -54,6 +56,7 @@ Every push to `main` runs the tests, builds the app and deploys `dist/` to GitHu
 | `src/content` | The song library and the course |
 | `src/ui` | Keyboard, falling notes, sheet view and the practice screen |
 | `src/pages` | One component per page |
+| `bench` | The microphone benchmark: real piano recordings run through the detector and the practice rules |
 
 ## Writing songs
 
