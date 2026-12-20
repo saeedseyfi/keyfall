@@ -445,7 +445,20 @@ export class PracticeSession {
     return j;
   }
 
-  private playNoteOn(midi: number, at: number): Judgement {
+  /** Whether a press of `midi` at clock time `now` would be credited to a note. Changes nothing. */
+  wouldCredit(midi: number, now?: number): boolean {
+    const mode = this.config.mode;
+    if (mode === 'listen' || this.finished) return false;
+    if (mode === 'wait') {
+      const step = this.steps[this.stepIdx];
+      return !!step && step.ids.some((id) => this.score.notes[id].midi === midi && !this.stepHit.has(id));
+    }
+    if (!this.playing || this.countingIn) return false;
+    return this.pendingMatch(midi, this.posAt(now) - this.latencyBeats()) !== null;
+  }
+
+  /** The player's pending note of `midi` nearest to beat `at`, within the widest timing window. */
+  private pendingMatch(midi: number, at: number): ScoreNote | null {
     const notes = this.score.notes;
     const win = this.windowBeats(WINDOWS.ok);
     let best: ScoreNote | null = null;
@@ -459,6 +472,11 @@ export class PracticeSession {
         bestDelta = delta;
       }
     }
+    return best;
+  }
+
+  private playNoteOn(midi: number, at: number): Judgement {
+    const best = this.pendingMatch(midi, at);
     if (!best) {
       this.stats.wrong++;
       const j: Judgement = { kind: 'wrong', midi };

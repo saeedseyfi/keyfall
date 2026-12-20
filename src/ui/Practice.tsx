@@ -4,13 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { audio } from '../lib/audio/engine';
 import { piano } from '../lib/audio/piano';
 import { Scheduler } from '../lib/audio/scheduler';
-import { input, type NoteEvent } from '../lib/input/hub';
+import { input } from '../lib/input/hub';
 import { computerKeys, fitBase } from '../lib/input/keyboard';
 import { mic } from '../lib/input/mic';
 import { measureAt, scoreOf } from '../lib/music/parse';
-import type { Hand, ScoreNote, SongDef } from '../lib/music/score';
+import type { Hand, SongDef } from '../lib/music/score';
+import { micAccepts, micExpected } from '../lib/practice/listening';
 import {
-  PENDING,
   PracticeSession,
   clickUnit,
   type HandChoice,
@@ -47,17 +47,6 @@ function ownsKeys(target: EventTarget | null) {
   const el = target as HTMLElement | null;
   if (!el?.tagName) return false;
   return ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A', 'SUMMARY'].includes(el.tagName) || el.isContentEditable;
-}
-
-/** Notes the player still has to play with onsets in [from, to]. */
-function pendingUserNotes(s: PracticeSession, from: number, to: number): ScoreNote[] {
-  const out: ScoreNote[] = [];
-  const notes = s.score.notes;
-  for (let i = s.lowerBound(from); i < notes.length && notes[i].start <= to; i++) {
-    const n = notes[i];
-    if (s.isUser[n.id] && s.status[n.id] === PENDING) out.push(n);
-  }
-  return out;
 }
 
 interface Option<T> {
@@ -270,16 +259,8 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
 
   // Player input.
   useEffect(() => {
-    const accepts = (e: NoteEvent) => {
-      if (e.source !== 'mic') return true;
-      // The microphone only counts notes the music asks for, so a stray detection is not a mistake.
-      const step = session.currentStep();
-      if (step) return step.ids.some((id) => score.notes[id].midi === e.midi && !session.stepHit.has(id));
-      const win = Math.max(0.4, 0.35 * session.beatsPerSecond);
-      return pendingUserNotes(session, session.pos - win, session.pos + win).some((n) => n.midi === e.midi);
-    };
     return input.subscribe((e) => {
-      if (!e.on || !accepts(e)) return;
+      if (!e.on || (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time))) return;
       const before = session.playing;
       session.noteOn(e.midi, e.time);
       if (!before && session.playing) {
@@ -287,7 +268,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
         setResult(null);
       }
     });
-  }, [session, score]);
+  }, [session]);
 
   // Keyboard shortcuts.
   useEffect(() => {
@@ -351,9 +332,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
       }
 
       if (mic.state === 'on') {
-        const want = step
-          ? step.ids.filter((id) => !session.stepHit.has(id)).map((id) => score.notes[id].midi)
-          : pendingUserNotes(session, session.pos - 0.25, session.pos + 0.75).map((n) => n.midi);
+        const want = micExpected(session);
         const m = want.join();
         if (m !== micSig) {
           micSig = m;
