@@ -242,7 +242,7 @@ for (const n of notes) {
   const level = Math.min((REF * Math.pow(10, (LEVELS[n.dyn].db + tiltOf(n.m)) / 20)) / n.rms, 1 / peak);
   loudest = Math.max(loudest, level * peak);
   const name = `${n.dyn}-${n.m}`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-ar', '32000', '-c:a', 'libmp3lame', '-q:a', '5', new URL(`${name}.mp3`, OUT).pathname], {
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-q:a', '2', new URL(`${name}.mp3`, OUT).pathname], {
     input: Buffer.from(clip.buffer, clip.byteOffset, clip.byteLength),
   });
   table[name] = { cents: Math.round((targetOf(n.m) - readingOf(n)) * 10) / 10, gain: Number((level / scale).toPrecision(4)) };

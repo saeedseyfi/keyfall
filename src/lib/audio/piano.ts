@@ -231,11 +231,11 @@ class Piano {
     }
   }
 
-  /** Decodes at the recordings' own rate, which keeps them small, without waiting for the playing context. */
+  /** Decodes at the recordings' own rate, without waiting for the playing context. */
   private decoderContext(): BaseAudioContext {
     if (!this.decoder) {
       try {
-        this.decoder = new OfflineAudioContext(1, 1, 32000);
+        this.decoder = new OfflineAudioContext(1, 1, 44100);
       } catch {
         this.decoder = audio.ensure();
       }
