@@ -15,7 +15,8 @@
     "glyphs": "node scripts/extract-glyphs.mjs",
     "piano": "node scripts/piano-samples.mjs",
     "bench:fetch": "node bench/fetch.mjs",
-    "bench": "node bench/run.mjs"
+    "bench": "node bench/run.mjs",
+    "bench:takes": "node bench/run-takes.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",

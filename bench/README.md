@@ -94,3 +94,26 @@ The settings were chosen on the tune set: the MAESTRO validation split (8 perfor
 | Room noise alone, waiting for middle C: middle C heard a minute | 0.00, 5.20 | 0.00, 1.20 | 0.40, 0.40 |
 
 The test set's songs hold 1043 right notes and 120 wrong ones over 11 minutes, its MAESTRO performances 16 minutes and its room noise 2.5 minutes. `bench/results/` holds these three runs, `test-baseline`, `test-v1` and `test-tuned`, and the same three on the tune set.
+
+## Takes
+
+`npm run bench:takes` measures the other listener, `src/lib/takes`, which reads a finished recording against the score. It plays the 74 songs and exercises from the Iowa notes, as a phone would record them (half the rate, 16 bits), in the four conditions, and takes about half a minute:
+
+- **Faultless**: every note right, close to the written tempo.
+- **Learner**: 4% of the notes left out and 6% on a neighbouring key, at 80% of the tempo and wandering, with one stop of one to three seconds and one going back of up to seven chords.
+- **Flat**: the exercises with dynamics or articulation marks, played at one level, with slurs broken and staccato held.
+
+| | clean, quiet room, noisy room, far |
+| --- | --- |
+| Faultless: right notes read as right | 94.9%, 97.8%, 97.3%, 97.8% |
+| Faultless: read as missed or wrong | 2.3%, 0.4%, 1.0%, 0.4% |
+| Faultless: accuracy of the worst-read piece | 84.8%, 96.9%, 90.0%, 96.9% |
+| Learner: right notes read as missed or wrong | 1.0%, 0.6%, 1.0%, 0.7% |
+| Learner: notes left out, read as right | 9.7%, 10.8%, 8.6%, 8.6% |
+| Learner: wrong keys, read as right | 13.0%, 10.7%, 8.4%, 10.7% |
+| Learner: wrong keys named | 55.0%, 61.1%, 58.0%, 61.1% |
+| Learner: stops found, of 74 | 64, 64, 62, 64 |
+| Marks played as written, read so: dynamics, accents, staccato, legato (all conditions) | 100%, 100%, 97.9%, 100% |
+| Marks ignored, read as played: dynamics, accents, staccato, legato (all conditions) | 22.2%, 50.0%, 0.0%, 1.1% |
+
+The rest of the right notes are unsure: the recording can't tell them from another note struck with them, such as an octave, and they count neither way. Loudness was checked on the MAESTRO performances: over passages of ten attacks, a change of 8 or more in key velocity shows as a change in level the right way in 97% or more, at about 3 dB for every 10.

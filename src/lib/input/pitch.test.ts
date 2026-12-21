@@ -53,7 +53,8 @@ describe('PitchDetector', () => {
       if (found.length !== 1 || found[0].midi !== midi) wrong.push(`${midi}: ${found.map((f) => f.midi)}`);
     }
     expect(wrong).toEqual([]);
-  });
+    // A minute of audio: more than the default time on a busy machine.
+  }, 30_000);
 
   it('answers within about a tenth of a second', () => {
     const found = detect(mix(1, [[60, 0.3]]));
