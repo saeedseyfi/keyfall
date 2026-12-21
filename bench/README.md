@@ -36,7 +36,7 @@ A run uses every core, prints a report and writes `bench/results/<label>.json`. 
 
 Four sources:
 
-- **Keyfall's songs**: the 20 library songs and the course's 15 exercises, at their written tempo, built from the Iowa piano's mf notes. Each chord is struck about 20 ms off the beat, each note between 6 dB softer and 3 dB louder, and the damper falls just before the note's written end.
+- **Keyfall's songs**: the 20 library songs and the course's 54 exercises, at their written tempo, built from the Iowa piano's mf notes. Each chord is struck about 20 ms off the beat, each note between 6 dB softer and 3 dB louder, and the damper falls just before the note's written end.
 - **MAESTRO performances**: concert repertoire, far denser than anything in the course.
 - **Iowa single notes**: each key at each dynamic on its own.
 - **Room noise alone**: the living-room noise with nothing played, at 75 dB and 45 dB below full scale, as a phone's microphone hears a quiet room and a noisy one.
@@ -70,17 +70,17 @@ The settings were chosen on the tune set: the MAESTRO validation split (8 perfor
 
 | Test set | `baseline` | `v1` | `now` |
 | --- | --- | --- | --- |
-| Songs, Play mode: right notes credited | 85.9%, 86.3%, 85.2%, 12.7% | 89.1%, 89.7%, 85.5%, 23.7% | 85.9%, 89.7%, 85.1%, 89.7% |
-| Songs, Play mode, 150 ms late: right notes credited | 4.6%, 5.1%, 4.6%, 0.1% | 3.4%, 3.8%, 3.9%, 0.1% | 81.2%, 85.1%, 79.1%, 85.1% |
-| Songs, Wait mode: right notes credited | 86.6%, 87.2%, 87.0%, 13.7% | 90.1%, 90.5%, 86.9%, 24.8% | 87.7%, 90.5%, 86.5%, 90.5% |
-| Songs, Play mode: wrong notes credited | 17.6%, 18.7%, 19.8%, 1.1% | 11.0%, 9.9%, 11.0%, 4.4% | 11.0%, 9.9%, 11.0%, 9.9% |
-| Songs, Wait mode: wrong notes credited | 20.9%, 23.1%, 22.0%, 1.1% | 12.1%, 11.0%, 12.1%, 4.4% | 12.1%, 11.0%, 12.1%, 11.0% |
-| Songs, Play mode: wrong notes caught | 1.1%, 1.1%, 2.2%, 0.0% | 51.6%, 48.4%, 45.1%, 12.1% | 49.5%, 48.4%, 45.1%, 48.4% |
-| Songs, Wait mode: wrong notes caught | 0.0%, 0.0%, 0.0%, 0.0% | 54.9%, 50.5%, 48.4%, 13.2% | 52.7%, 50.5%, 48.4%, 50.5% |
-| Songs, Play mode: false wrong notes a minute | 2.01, 2.29, 2.44, 0.00 | 0.86, 0.86, 0.43, 0.29 | 0.86, 0.86, 0.43, 0.86 |
-| Songs, Play mode, 150 ms late: false wrong notes a minute | 6.73, 7.16, 6.59, 0.57 | 53.58, 54.30, 50.15, 13.04 | 1.86, 2.01, 1.86, 2.01 |
-| Songs, Wait mode: false wrong notes a minute | 0.00, 0.00, 0.00, 0.00 | 0.72, 0.86, 1.00, 0.14 | 0.72, 0.86, 1.00, 0.86 |
-| Songs, free play: transcription F1 | 80.5, 81.1, 78.6, 17.8 | 82.3, 82.8, 78.1, 31.6 | 81.0, 82.8, 77.7, 82.8 |
+| Songs, Play mode: right notes credited | 86.7%, 88.2%, 87.2%, 13.8% | 88.5%, 90.0%, 85.9%, 25.2% | 84.6%, 90.0%, 85.7%, 90.0% |
+| Songs, Play mode, 150 ms late: right notes credited | 3.2%, 3.5%, 3.5%, 0.1% | 2.2%, 2.5%, 2.5%, 0.1% | 79.9%, 85.2%, 79.7%, 85.2% |
+| Songs, Wait mode: right notes credited | 87.7%, 89.4%, 89.2%, 14.4% | 89.9%, 91.4%, 87.6%, 26.2% | 86.4%, 91.4%, 87.4%, 91.4% |
+| Songs, Play mode: wrong notes credited | 15.0%, 16.7%, 15.0%, 1.7% | 10.8%, 11.7%, 10.0%, 5.0% | 10.8%, 11.7%, 10.0%, 11.7% |
+| Songs, Wait mode: wrong notes credited | 19.2%, 21.7%, 20.0%, 1.7% | 12.5%, 13.3%, 11.7%, 4.2% | 12.5%, 13.3%, 11.7%, 13.3% |
+| Songs, Play mode: wrong notes caught | 0.8%, 0.8%, 1.7%, 0.0% | 55.8%, 54.2%, 52.5%, 16.7% | 53.3%, 54.2%, 52.5%, 54.2% |
+| Songs, Wait mode: wrong notes caught | 0.0%, 0.0%, 0.0%, 0.0% | 59.2%, 55.8%, 55.8%, 17.5% | 56.7%, 55.8%, 55.8%, 55.8% |
+| Songs, Play mode: false wrong notes a minute | 2.54, 2.63, 2.82, 0.19 | 1.32, 1.41, 0.94, 0.56 | 1.03, 1.03, 0.38, 1.03 |
+| Songs, Play mode, 150 ms late: false wrong notes a minute | 7.14, 7.24, 6.86, 0.66 | 53.10, 53.85, 50.28, 13.82 | 2.44, 2.54, 2.07, 2.54 |
+| Songs, Wait mode: false wrong notes a minute | 0.00, 0.00, 0.00, 0.00 | 0.94, 1.13, 1.03, 0.38 | 0.66, 0.75, 0.66, 0.75 |
+| Songs, free play: transcription F1 | 80.4, 81.6, 79.6, 19.3 | 81.9, 82.6, 78.2, 33.6 | 80.4, 82.5, 77.9, 82.6 |
 | MAESTRO, Play mode: right notes credited | 45.3%, 44.1%, 39.5%, 26.6% | 44.6%, 44.0%, 39.2%, 37.5% | 45.1%, 44.4%, 37.9%, 44.4% |
 | MAESTRO, Play mode: false wrong notes a minute | 24.06, 21.50, 16.06, 13.62 | 6.19, 5.44, 5.06, 4.69 | 6.00, 5.25, 4.88, 5.25 |
 | MAESTRO, free play: transcription F1 | 37.7, 37.3, 31.9, 24.6 | 38.4, 38.2, 33.0, 33.9 | 38.4, 38.0, 31.8, 38.0 |
@@ -93,4 +93,4 @@ The settings were chosen on the tune set: the MAESTRO validation split (8 perfor
 | Room noise alone: keys heard a minute that could count as wrong notes | 0.00, 0.00 | 0.00, 3.60 | 1.60, 1.60 |
 | Room noise alone, waiting for middle C: middle C heard a minute | 0.00, 5.20 | 0.00, 1.20 | 0.40, 0.40 |
 
-The test set's songs hold 786 right notes and 91 wrong ones over 7 minutes, its MAESTRO performances 16 minutes and its room noise 2.5 minutes. `bench/results/` holds these three runs, `test-baseline`, `test-v1` and `test-tuned`, and the same three on the tune set.
+The test set's songs hold 1043 right notes and 120 wrong ones over 11 minutes, its MAESTRO performances 16 minutes and its room noise 2.5 minutes. `bench/results/` holds these three runs, `test-baseline`, `test-v1` and `test-tuned`, and the same three on the tune set.
