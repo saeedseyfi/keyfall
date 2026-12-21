@@ -1,5 +1,6 @@
 import type { Source } from '../input/hub';
 import type { Score, ScoreNote } from '../music/score';
+import { hasTouchMarks, judgeTouch, type Touch, type TouchResult } from './touch';
 
 export type Mode = 'wait' | 'play' | 'listen';
 export type HandChoice = 'R' | 'L' | 'both';
@@ -140,6 +141,10 @@ export interface RunResult {
   guide: Guide;
   /** Where most of the credited notes were played: on a piano (MIDI or the microphone) or on screen (the computer keys or a touchscreen); null when not known. */
   input: 'piano' | 'screen' | null;
+  /** Dynamics and touch, judged from a MIDI keyboard; null when no note came from one. */
+  touch: TouchResult | null;
+  /** Whether the piece marks dynamics or touch at all. */
+  touchMarks: boolean;
   /** The run covered the whole piece without seeking or looping. */
   complete: boolean;
   seconds: number;
@@ -244,6 +249,9 @@ export class PracticeSession {
   private runGuide: Guide;
   /** Credited notes of this run played on a piano and on screen. */
   private played = { piano: 0, screen: 0 };
+  /** How each credited note was played on a MIDI keyboard, and which note each held key was credited to. */
+  private touch = new Map<number, Touch>();
+  private held = new Map<number, number>();
   private missCursor = 0;
   private judgeListeners = new Set<Listener>();
   private finishListeners = new Set<FinishListener>();
@@ -396,6 +404,8 @@ export class PracticeSession {
     this.runSeconds = 0;
     this.runGuide = this.config.guide;
     this.played = { piano: 0, screen: 0 };
+    this.touch.clear();
+    this.held.clear();
   }
 
   private firstStepFrom(beat: number): number {
@@ -519,6 +529,8 @@ export class PracticeSession {
       windows: this.config.windows,
       guide: this.runGuide,
       input,
+      touch: this.touch.size ? judgeTouch(this.score, this.touch, 1000 / this.beatsPerSecond) : null,
+      touchMarks: hasTouchMarks(this.score),
       complete: this.runIntact && this.runStart < EPS,
       seconds: this.runSeconds,
     };
@@ -531,13 +543,27 @@ export class PracticeSession {
    * tell a piano from the screen. Returns null when the press is not judged (listen mode,
    * paused, count-in).
    */
-  noteOn(midi: number, now?: number, source?: Source): Judgement | null {
+  noteOn(midi: number, now?: number, source?: Source, velocity?: number): Judgement | null {
     const mode = this.config.mode;
     if (mode === 'listen' || this.finished) return null;
     if (mode !== 'wait' && (!this.playing || this.countingIn)) return null;
     const j = mode === 'wait' ? this.waitNoteOn(midi) : this.playNoteOn(midi, this.posAt(now) - this.latencyBeats());
     if (j?.noteId !== undefined && source) this.played[source === 'midi' || source === 'mic' ? 'piano' : 'screen']++;
+    // Only a MIDI keyboard reports how hard a key went down and when it came up.
+    if (j?.noteId !== undefined && source === 'midi' && velocity !== undefined) {
+      this.touch.set(j.noteId, { velocity, down: now ?? 0 });
+      this.held.set(midi, j.noteId);
+    }
     return j;
+  }
+
+  /** A key coming up at clock time `now`, for judging staccato and legato. */
+  noteOff(midi: number, now: number) {
+    const id = this.held.get(midi);
+    if (id === undefined) return;
+    this.held.delete(midi);
+    const t = this.touch.get(id);
+    if (t) t.up = now;
   }
 
   /** Transport position at clock time `now`, which may lie a little in the past (a detector's delay). */

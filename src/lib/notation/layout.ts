@@ -99,7 +99,7 @@ export type Item =
   | { t: 'glyph'; name: GlyphName; x: number; y: number; scale?: number; note?: number; cls?: string }
   | { t: 'line'; x1: number; y1: number; x2: number; y2: number; w: number; note?: number; cls?: string }
   | { t: 'beam'; x1: number; y1: number; x2: number; y2: number; h: number; cls?: string }
-  | { t: 'tie'; x1: number; x2: number; y: number; dir: 1 | -1; note?: number }
+  | { t: 'tie'; x1: number; x2: number; y: number; y2?: number; /** Control point of the curve, for a slur that must clear the notes under it. */ cy?: number; dir: 1 | -1; note?: number }
   | { t: 'text'; x: number; y: number; text: string; cls: string; note?: number };
 
 export interface StaffLayout {
@@ -168,13 +168,19 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
   const fingerRoom = opts.showFingers ? 2.4 : 0;
   const above = (p: number) => Math.max(0, p - 8) / 2;
   const below = (p: number) => Math.max(0, -p) / 2;
+  // Dynamics and hairpins sit in a band below each staff that has them.
+  const DYN_ROOM = 2.6;
+  const dynRoom = hands.map((h) => (score.marks.some((mk) => mk.hand === h && (mk.t === 'dyn' ? mk.at >= 0 : mk.t === 'hairpin' && mk.to > mk.from)) ? DYN_ROOM : 0));
+  // Slurs under low notes need room of their own, and the band goes under them and the bass fingering.
+  const slurRoom = hands.map((h) => (score.marks.some((mk) => mk.t === 'slur' && mk.hand === h && mk.to > mk.from) ? 1.5 : 0));
+  const dynBand = hands.map((h, i) => below(extent[i].lo) + (h === 'L' ? fingerRoom : 0) + slurRoom[i] + 2);
 
   // Heights in staff spaces.
   const topSpace = 2.6 + above(extent[0].hi) + (hands[0] === 'R' ? fingerRoom : 0);
   let gap = 0;
-  if (hands.length === 2) gap = Math.max(5, 2.5 + below(extent[0].lo) + above(extent[1].hi) + fingerRoom);
+  if (hands.length === 2) gap = Math.max(5, 2.5 + below(extent[0].lo) + above(extent[1].hi) + fingerRoom) + dynRoom[0] + slurRoom[0];
   const last = extent[extent.length - 1];
-  const bottomSpace = 2 + below(last.lo) + (hands[hands.length - 1] === 'L' ? fingerRoom : 0);
+  const bottomSpace = 2 + below(last.lo) + (hands[hands.length - 1] === 'L' ? fingerRoom : 0) + dynRoom[hands.length - 1] + slurRoom[hands.length - 1];
   const totalSp = topSpace + 4 * hands.length + gap + bottomSpace;
   const sp = opts.sp ?? Math.max(5, Math.min(13, opts.height / totalSp));
 
@@ -408,6 +414,8 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
   const ledgerExt = ENGRAVING.legerLineExtension * sp;
   const ledgerW = ENGRAVING.legerLineThickness * sp;
 
+  const headY: number[] = [];
+  const stemUpOf: boolean[] = [];
   for (const cs of segs) {
     const st = staffOf(cs.hand)!;
     const cx = xOf(cs.seg.start);
@@ -436,7 +444,11 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
       const p = ps[i];
       const hx = left + (flipped[i] ? shift : 0);
       const hy = posY(st, p);
-      if (cs.first) noteX[n.id] = hx + hw / 2;
+      if (cs.first) {
+        noteX[n.id] = hx + hw / 2;
+        headY[n.id] = hy;
+        stemUpOf[n.id] = cs.stemUp;
+      }
       items.push({ t: 'glyph', name: head, x: hx, y: hy, note: n.id });
       // Ledger lines.
       for (let lp = -2; lp >= p; lp -= 2) {
@@ -522,6 +534,84 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
         items.push({ t: 'text', x: cx, y: fy, text: String(n.finger), cls: 'finger', note: n.id });
       });
     }
+  }
+
+  // Staccato dots and accents, on the notehead side of the chord, away from the stem.
+  const chords = new Map<string, ScoreNote[]>();
+  for (const n of score.notes) {
+    if (headY[n.id] === undefined) continue;
+    const key = `${n.hand}${n.voice}@${n.start}`;
+    chords.set(key, [...(chords.get(key) ?? []), n]);
+  }
+  for (const group of chords.values()) {
+    const staccato = group.some((n) => n.staccato);
+    const accent = group.some((n) => n.accent);
+    if (!staccato && !accent) continue;
+    const down = stemUpOf[group[0].id];
+    const dir = down ? 1 : -1;
+    const edge = (down ? Math.max : Math.min)(...group.map((n) => headY[n.id]));
+    const cx = noteX[group[0].id];
+    let y = edge + dir * 1.1 * sp;
+    if (staccato) {
+      const w = GLYPHS.augmentationDot.w * sp;
+      items.push({ t: 'glyph', name: 'augmentationDot', x: cx - w / 2, y, note: group[0].id, cls: 'artic' });
+      y += dir * 0.9 * sp;
+    }
+    if (accent) {
+      const a = 0.6 * sp;
+      const h = 0.32 * sp;
+      const yc = y + dir * 0.2 * sp;
+      items.push({ t: 'line', x1: cx - a, y1: yc - h, x2: cx + a, y2: yc, w: 0.12 * sp, note: group[0].id, cls: 'artic' });
+      items.push({ t: 'line', x1: cx + a, y1: yc, x2: cx - a, y2: yc + h, w: 0.12 * sp, note: group[0].id, cls: 'artic' });
+    }
+  }
+
+  // Slurs from the first note under them to the last, curving away from the stems.
+  score.marks.forEach((mk, k) => {
+    if (mk.t !== 'slur') return;
+    const under = score.notes.filter((n) => n.slur === k && headY[n.id] !== undefined);
+    if (under.length < 2) return;
+    const first = under[0];
+    const lastNote = under[under.length - 1];
+    if (lastNote.start - first.start < EPS) return;
+    const dir: 1 | -1 = stemUpOf[first.id] ? 1 : -1;
+    const outer = (list: ScoreNote[]) => (dir > 0 ? Math.max : Math.min)(...list.map((n) => headY[n.id]));
+    const y1 = outer(under.filter((n) => n.start === first.start)) + dir * 1.2 * sp;
+    const y2 = outer(under.filter((n) => n.start === lastNote.start)) + dir * 1.2 * sp;
+    const x1 = noteX[first.id];
+    const x2 = noteX[lastNote.id];
+    // The lowest control point (or highest, above the notes) that keeps the curve clear of every note under it.
+    let cy = (y1 + y2) / 2 + dir * Math.min(1.5 * sp, 0.08 * (x2 - x1));
+    for (const n of under) {
+      const t = (noteX[n.id] - x1) / (x2 - x1);
+      if (t <= 0.02 || t >= 0.98) continue;
+      const need = headY[n.id] + dir * 1.6 * sp;
+      const c = (need - (1 - t) ** 2 * y1 - t ** 2 * y2) / (2 * t * (1 - t));
+      cy = dir > 0 ? Math.max(cy, c) : Math.min(cy, c);
+    }
+    items.push({ t: 'tie', x1, x2, y: y1, y2, cy, dir, note: first.id });
+  });
+
+  // Dynamics and hairpins in the band below their staff.
+  for (const mk of score.marks) {
+    if (mk.t === 'slur') continue;
+    const i = hands.indexOf(mk.hand);
+    const st = staffOf(mk.hand);
+    if (i < 0 || !st) continue;
+    const band = st.bottom + dynBand[i] * sp;
+    if (mk.t === 'dyn') {
+      if (mk.at >= 0) items.push({ t: 'text', x: xOf(mk.at) - 0.6 * sp, y: band + 1.2 * sp, text: mk.text, cls: 'dyn' });
+      continue;
+    }
+    if (mk.to <= mk.from) continue;
+    // A hairpin starts after a dynamic on its first beat and stops short of the next.
+    const xa = xOf(mk.from) + (score.marks.some((d) => d.t === 'dyn' && d.hand === mk.hand && Math.abs(d.at - mk.from) < EPS) ? 1.6 * sp : 0);
+    const xb = xOf(mk.to) - 1.4 * sp;
+    if (xb - xa < sp) continue;
+    const yc = band + 0.8 * sp;
+    const open = 0.5 * sp;
+    const [narrow, wide] = mk.kind === 'cresc' ? [xa, xb] : [xb, xa];
+    for (const s of [-1, 1]) items.push({ t: 'line', x1: narrow, y1: yc, x2: wide, y2: yc + s * open, w: 0.1 * sp, cls: 'hairpin' });
   }
 
   // Rests.

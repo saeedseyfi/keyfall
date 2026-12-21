@@ -109,7 +109,9 @@ export class Scheduler {
     const listen = s.config.mode === 'listen';
     for (const n of s.autoNotesIn(from, to)) {
       const when = baseTime + (n.start - basePos) * spb;
-      piano.playNote(n.midi, listen ? 0.7 : 0.6, Math.max(audio.now, when), n.dur * spb);
+      // Marked dynamics, accents and staccato, so Listen mode shows how the piece should sound.
+      const level = n.loud !== undefined ? n.loud * (listen ? 1 : 0.85) : listen ? 0.7 : 0.6;
+      piano.playNote(n.midi, Math.min(1, level + (n.accent ? 0.12 : 0)), Math.max(audio.now, when), (n.staccato ? 0.4 : 1) * n.dur * spb);
     }
     if (!this.opts.metronome()) return;
     const unit = clickUnit(s.score.time);

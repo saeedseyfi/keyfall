@@ -133,3 +133,38 @@ describe('buildScore', () => {
     expect(score.length).toBe(6);
   });
 });
+
+describe('expression marks', () => {
+  const def = (rh: string) => ({ id: 'x', title: 'x', composer: 'x', level: 1 as const, bpm: 80, time: [4, 4] as [number, number], rh });
+
+  it('reads dynamics and hairpins into loudness', () => {
+    const { score, errors } = buildScore(def("!p C4q D4 !< E4 F4 | !f G4w"));
+    expect(errors).toEqual([]);
+    const loud = score.notes.map((n) => Math.round((n.loud ?? 0) * 100));
+    expect(score.notes.map((n) => n.dyn)).toEqual(['p', 'p', 'p', 'p', 'f']);
+    expect(loud).toEqual([42, 42, 42, 61, 80]);
+    expect(score.marks.map((m) => m.t)).toEqual(['dyn', 'hairpin', 'dyn']);
+    expect(score.notes[2].hairpin).toBe(1);
+    expect(score.notes[4].hairpin).toBeUndefined();
+  });
+
+  it('moves a hairpin without a closing dynamic by one level', () => {
+    const { score } = buildScore(def('!mf C4q D4 !> E4 F4 !/ | G4w'));
+    expect(score.notes.map((n) => Math.round((n.loud ?? 0) * 100))).toEqual([66, 66, 66, 60, 66]);
+  });
+
+  it('reads staccato, accents and slurs', () => {
+    const { score, errors } = buildScore(def("(C4q@1 D4 E4) F4' | G4w@5>"));
+    expect(errors).toEqual([]);
+    expect(score.notes.map((n) => n.slur)).toEqual([0, 0, 0, undefined, undefined]);
+    expect(score.notes[3].staccato).toBe(true);
+    expect(score.notes[4].accent).toBe(true);
+    expect(score.notes[4].finger).toBe(5);
+    expect(score.marks[0]).toMatchObject({ t: 'slur', from: 0, to: 2 });
+  });
+
+  it('reports slurs left open and unknown marks', () => {
+    expect(buildScore(def('(C4q D4 E4 F4')).errors.length).toBe(1);
+    expect(buildScore(def('!loud C4w')).errors.length).toBe(1);
+  });
+});

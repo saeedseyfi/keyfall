@@ -31,7 +31,13 @@ export type Feature =
   | 'shift'
   | 'thumb-under'
   | 'ledger-near'
-  | 'ledger-far';
+  | 'ledger-far'
+  | 'forte-piano'
+  | 'mezzo'
+  | 'hairpin'
+  | 'staccato'
+  | 'accent'
+  | 'slur';
 
 const VALUES: [number, Feature][] = [
   [4, 'whole'],
@@ -90,8 +96,15 @@ export function featuresOf(def: SongDef, score: Score, hands: Hand[] = ['R', 'L'
   }
 
   const notes = score.notes.filter((n) => hands.includes(n.hand));
+  for (const mk of score.marks) {
+    if (!hands.includes(mk.hand)) continue;
+    if (mk.t === 'dyn') out.add(mk.text.startsWith('m') ? 'mezzo' : 'forte-piano');
+    else out.add(mk.t === 'hairpin' ? 'hairpin' : 'slur');
+  }
   const scale = scaleOf(score.keyFifths);
   for (const n of notes) {
+    if (n.staccato) out.add('staccato');
+    if (n.accent) out.add('accent');
     if (isBlackKey(n.midi)) out.add('black-key');
     if (!scale.has(pitchClass(n.midi))) out.add('accidental');
     const l = ledger(n);

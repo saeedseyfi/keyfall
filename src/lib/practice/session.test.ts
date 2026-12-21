@@ -412,3 +412,26 @@ describe('unison', () => {
     expect(s.stats.missed).toBe(0);
   });
 });
+
+describe('touch', () => {
+  const marked = buildScore({ id: 'm', title: 'm', composer: 'm', level: 1, bpm: 60, time: [4, 4], rh: "!p C4q D4 E4 F4' | !f G4w" }).score;
+
+  it('judges dynamics and staccato from a MIDI keyboard', () => {
+    const s = new PracticeSession(marked, { mode: 'wait' });
+    const vel = [0.35, 0.35, 0.35, 0.35, 0.8];
+    marked.notes.forEach((n, i) => {
+      s.noteOn(n.midi, i * 1000, 'midi', vel[i]);
+      s.noteOff(n.midi, i * 1000 + (n.staccato ? 200 : 990));
+    });
+    const r = s.result();
+    expect(r.touch?.dynamics).toEqual({ right: 1, total: 1 });
+    expect(r.touch?.staccato).toEqual({ right: 1, total: 1 });
+    expect(r.touchMarks).toBe(true);
+  });
+
+  it('has no touch to judge from the computer keys', () => {
+    const s = new PracticeSession(marked, { mode: 'wait' });
+    marked.notes.forEach((n, i) => s.noteOn(n.midi, i * 1000, 'keys', 0.75));
+    expect(s.result().touch).toBeNull();
+  });
+});

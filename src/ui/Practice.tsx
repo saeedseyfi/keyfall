@@ -383,9 +383,13 @@ export function Practice({
   // Player input.
   useEffect(() => {
     return input.subscribe((e) => {
-      if (!e.on || (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time))) return;
+      if (!e.on) {
+        session.noteOff(e.midi, e.time);
+        return;
+      }
+      if (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time)) return;
       const before = session.playing;
-      session.noteOn(e.midi, e.time, e.source);
+      session.noteOn(e.midi, e.time, e.source, e.velocity);
       if (!before && session.playing) {
         audio.ensure();
         setResult(null);
@@ -902,6 +906,21 @@ function Results({
     const played = new Set(result.timing.map((t) => measureAt(score, score.notes[t.id].start)));
     kept = `You kept going through ${[...bars].filter((b) => played.has(b)).length} of ${bars.size} bars.`;
   }
+  // Touch from a MIDI keyboard: how many of each marking came through.
+  const t = result.touch;
+  const touchParts = t
+    ? (
+        [
+          ['dynamics', t.dynamics],
+          ['accents', t.accents],
+          ['staccato', t.staccato],
+          ['legato', t.legato],
+        ] as const
+      )
+        .filter(([, tally]) => tally)
+        .map(([name, tally]) => `${name} ${tally!.right} of ${tally!.total}`)
+    : [];
+  const touch = touchParts.length ? `Touch: ${touchParts.join(', ')}.` : result.touchMarks && !t ? 'Play on a MIDI keyboard to have your dynamics and touch checked.' : null;
   const tip =
     capTip(result, goal) ??
     (result.stars < 2
@@ -941,6 +960,7 @@ function Results({
         </dl>
         {kept && <p>{kept}</p>}
         {timing && <p>{timing}</p>}
+        {touch && <p>{touch}</p>}
         {result.mode === 'play' && result.timing.length > 1 && <TimingChart timing={result.timing} score={score} windows={result.windows} />}
         {tip && <p className="muted">{tip}</p>}
         <div className="row">

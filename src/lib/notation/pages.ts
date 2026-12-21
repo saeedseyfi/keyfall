@@ -22,6 +22,13 @@ export function sliceScore(score: Score, from: number, to: number): { score: Sco
       measures: score.measures.filter((m) => inside(m.start)).map((m, index) => ({ ...m, index, start: m.start - from })),
       pickup: from < EPS ? score.pickup : 0,
       length: to - from,
+      // Marks keep their places in the list, which notes refer to; those outside the bars come out empty.
+      marks: score.marks.map((mk) => {
+        if (mk.t === 'dyn') return { ...mk, at: inside(mk.at) ? mk.at - from : -1 };
+        const a = Math.max(mk.from, from);
+        const b = Math.min(mk.to, to);
+        return b > a + EPS || (mk.t === 'slur' && b >= a - EPS && inside(a)) ? { ...mk, from: a - from, to: b - from } : { ...mk, from: 0, to: -1 };
+      }),
     },
     ids: kept.map((k) => k.id),
   };

@@ -239,6 +239,7 @@ function scoreOf(notes: Note[], opts: { snap: number; wrong: number; seed: numbe
     hands: ['R', 'L'],
     voices: { R: 1, L: 1 },
     range: [Math.min(...items.map((i) => i.written)), Math.max(...items.map((i) => i.written))],
+    marks: [],
   };
   return { score, items };
 }

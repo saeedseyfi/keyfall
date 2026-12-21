@@ -46,7 +46,9 @@ export function renderItems(items: Item[], sp: number, autoIds: (id: number) => 
         const bow = Math.min(1.4 * sp, 0.12 * span + 0.5 * sp) * it.dir;
         const mid = (it.x1 + it.x2) / 2;
         const thick = 0.25 * sp * it.dir;
-        const d = `M${it.x1} ${it.y}Q${mid} ${it.y + bow * 2} ${it.x2} ${it.y}Q${mid} ${it.y + bow * 2 - thick} ${it.x1} ${it.y}Z`;
+        const y2 = it.y2 ?? it.y;
+        const top = it.cy ?? (it.y + y2) / 2 + bow * 2;
+        const d = `M${it.x1} ${it.y}Q${mid} ${top} ${it.x2} ${y2}Q${mid} ${top - thick} ${it.x1} ${it.y}Z`;
         return <path key={i} className="tie" d={d} />;
       }
       case 'text':

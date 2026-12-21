@@ -7,6 +7,7 @@ A piano learning app for the browser. Notes fall onto an on-screen keyboard whil
 - **Songs**: 20 public-domain pieces in four levels, in Keyfall's own arrangements with fingering. Level 1 is right hand only; level 4 has Für Elise and Bach's Prelude in C.
 - **Practice modes**: Wait (the music waits for each note), Play (the music keeps time and your timing is scored) and Listen. Practise each hand alone or both together, at 25% to 150% tempo, with loops, a metronome and a count-in. Each song keeps its setup between visits.
 - **Results**: an accuracy score, a chart of how early or late each note came in Play mode, and up to three stars. A song's three stars take Play mode with both hands at full tempo, read from the sheet without the falling notes; a lesson piece's take the setup the lesson gives it. Notes played on the computer keys or the screen earn one star: the rest take a piano, through MIDI or the microphone. Play mode's timing gets stricter from one stage of the course to the next, and from one song level to the next.
+- **Touch**: dynamics, hairpins, accents, staccato and slurs are drawn on the sheet and heard in Listen mode. Played on a MIDI keyboard, the results say how many of them came through, from the key velocities and when each key came up.
 - **Views**: falling notes, sheet music, or both, or the music as a page of systems one under another with a cursor moving along them. Played notes turn the hand's colour on the sheet and missed ones turn red. Note names (letters or solfège) and fingering can be shown on the keys. The keys to play light up, which can be turned off, and in the sheet-and-notes view the falling notes fade as you earn stars on a piece. A lesson piece can open with less help, down to the sheet alone, as the course goes on.
 - **Course**: 8 units of 3 lessons, from finding C to playing with both hands, sharps and flats, chords and a final piece. Lessons mix short explanations, find-the-key tasks, quizzes and exercises, most of them played in time below full tempo. A lesson counts as done once every piece in it has earned a star.
 - **Trainer**: drills outside the course.
@@ -78,6 +79,9 @@ Songs are `SongDef` objects in `src/content/songs.ts`. Each hand is a string of 
 - Duration letter after the pitch: `w h q e s t` (whole to 32nd), `.` for dotted, as in `G4h.`. Without a letter the previous duration repeats.
 - Fingering after `@`, one digit per chord note: `C4+E4+G4q@135`.
 - A trailing `~` ties into the next note of the same pitch: `C4h~ C4q`.
+- After the fingering, `'` marks staccato and `>` an accent: `C4q'`, `G4h@5>`.
+- `(` before a note opens a slur and `)` after one closes it: `(C4q D4 E4)`.
+- A dynamic is a token of its own before the notes it marks: `!pp !p !mp !mf !f !ff`. `!<` and `!>` start a crescendo or diminuendo that runs to the next dynamic, or to `!/`.
 - Rest: `r` plus a duration, as in `rq`.
 - `|` marks a bar line. Bar lengths are checked against the time signature; `pickup` sets the length of an opening partial bar.
 - Sharps and flats are written on every note. The key signature (`key`, in fifths) only hides the accidentals it implies on the sheet.

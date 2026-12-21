@@ -52,3 +52,11 @@ describe('featuresOf', () => {
     expect(features({ rh: 'E4q D4 C4 D4', lh: 'C3w' }, ['R'])).not.toContain('both-hands');
   });
 });
+
+describe('expression features', () => {
+  it('finds dynamics, hairpins, staccato, accents and slurs', () => {
+    const def = { id: 'e', title: 'e', composer: 'e', level: 1 as const, bpm: 80, time: [4, 4] as [number, number], rh: "!mp (C4q D4) !< E4' F4> | !f G4w" };
+    const f = featuresOf(def, buildScore(def).score);
+    for (const name of ['mezzo', 'forte-piano', 'hairpin', 'staccato', 'accent', 'slur'] as const) expect(f.has(name), name).toBe(true);
+  });
+});
