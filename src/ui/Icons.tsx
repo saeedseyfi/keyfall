@@ -123,6 +123,12 @@ export const CheckIcon = () => (
     <path d="M5 12.5l4.5 4.5L19 7" />
   </Icon>
 );
+export const CameraIcon = () => (
+  <Icon>
+    <path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H7l1.5-2h7L17 6h1.5A2.5 2.5 0 0 1 21 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" />
+    <circle cx="12" cy="12.5" r="3.5" />
+  </Icon>
+);
 export const CloseIcon = () => (
   <Icon>
     <path d="M6 6l12 12M18 6L6 18" />

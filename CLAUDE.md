@@ -48,6 +48,7 @@ src/ui/Practice.tsx creates one session, one audio `Scheduler` and one `FrameBus
 - The detector marks the keys it is sure of. src/lib/practice/listening.ts holds the microphone rules the practice screen and the benchmark share: which keys to expect, which heard keys are judged (a key that would be credited, or a sure one within an octave of the player's notes, which then counts as a wrong note), and `MIC_DELAY_MS`, the session's `inputDelayMs` while the microphone listens, so a note stays open until the detector's late report of it can arrive.
 - bench/ runs the detector and those rules on real piano recordings, and on the library songs and course exercises played from piano samples, so content changes shift its songs set. `DEFAULT_TUNING` in pitch.ts was chosen on its tune set: change it only with a benchmark run that shows why, and report the test set.
 - mic.ts and midi.ts have a state for each reason a device can't be used (not https, no browser support, blocked by the embedding page's permissions policy, refused), and src/ui/InputPanel.tsx turns each into a message.
+- camera.ts has the same states for the camera, which src/ui/Mirror.tsx shows as a mirror with posture checks. Nothing is recorded.
 
 ### Audio
 src/lib/audio/engine.ts owns the shared AudioContext, created on first use from a user gesture through `audio.ensure()`. piano.ts is a synthesised piano. scheduler.ts schedules accompaniment and metronome clicks 120 ms ahead on the AudioContext clock.
@@ -60,7 +61,7 @@ src/lib/audio/engine.ts owns the shared AudioContext, created on first use from 
 ### State and routing
 - Shared state lives in module singletons: `store`, `input`, `midi`, `mic`, `computerKeys`, `audio`, `piano` and `pwa`. Components read the ones they display through `useSyncExternalStore` hooks such as `useSettings`, `useProgress` and `useKeysBase`.
 - src/lib/store.ts saves settings and progress under one localStorage key and merges saved settings over `DEFAULT_SETTINGS`, so a new setting needs a default there. Storage errors are swallowed, so the app also runs where storage is blocked.
-- Progress keeps each library song's practice setup (`setups`). `streakOf` works out the streak and its freezes from the practised days, and `lessonsDone` keeps the lessons finished with a star.
+- Progress keeps each library song's practice setup (`setups`) and, by piece, the one thing to change noted after listening back (`focus`). `streakOf` works out the streak and its freezes from the practised days, and `lessonsDone` keeps the lessons finished with a star.
 - Progress also keeps what happens with a teacher (`teacher`): the week's tasks, notes, filed lessons and the teacher's marks on skills. src/lib/teacher.ts sums up the practice since the last lesson for the Teacher page. `exportState` and `importState` write everything to a file and read it back over the defaults.
 - Routes are plain hashes: `#songs`, `#teacher`, `#play-<song id>`, `#lesson-<lesson id>`, `#sight-<level>`. A new page needs a `Route` case and a `parseHash` entry in src/lib/router.ts, and an entry in `pageFor`, `TITLES` and, for list pages, `NAV` in src/App.tsx.
 

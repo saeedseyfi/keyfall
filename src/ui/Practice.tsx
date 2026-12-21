@@ -29,10 +29,11 @@ import { markActivity, store, useProgress, useSettings, type LabelStyle, type Se
 import { FallingNotes } from './FallingNotes';
 import { FrameBus, FrameContext, useFrame } from './frame';
 import { rangeFor } from './geometry';
-import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon, Stars } from './Icons';
+import { BackIcon, CameraIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon, Stars } from './Icons';
 import { InputButton, useKeysBase } from './InputPanel';
 import { Keyboard } from './Keyboard';
 import { ListenBack } from './ListenBack';
+import { Mirror } from './Mirror';
 import { PageView } from './PageView';
 import { SheetView } from './SheetView';
 import { TimingChart } from './TimingChart';
@@ -266,6 +267,7 @@ export function Practice({
     setRecording(null);
   }, []);
   const focus = useProgress().focus[def.id];
+  const [mirror, setMirror] = useState(false);
   const [expected, setExpected] = useState<{ keys: Map<number, Hand>; fingers: Map<number, number> }>({ keys: new Map(), fingers: new Map() });
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
   const [toast, setToast] = useState<string | null>(null);
@@ -704,6 +706,15 @@ export function Practice({
               >
                 <MetronomeIcon />
               </button>
+              <button
+                className={`icon-btn ${mirror ? 'on' : ''}`}
+                onClick={() => setMirror(!mirror)}
+                aria-pressed={mirror}
+                aria-label="Mirror: check posture and hand shape with the camera"
+                title="Mirror"
+              >
+                <CameraIcon />
+              </button>
               <Popover label="Loop" icon={<LoopIcon />} active={!!config.loop}>
                 <LoopEditor
                   bars={bars.map((m) => m.number)}
@@ -719,6 +730,8 @@ export function Practice({
             </div>
           </div>
         </div>
+
+        {mirror && <Mirror onClose={() => setMirror(false)} />}
 
         {result && (
           <Results
