@@ -101,7 +101,7 @@ function EarTab() {
         options={[...EAR_DRILLS.map((d) => ({ value: d.drill, label: d.label })), { value: 'playback' as const, label: 'Play it back' }]}
       />
       {drill === 'playback' && (
-        <Segmented<number> label="Tune length" value={level} onChange={setLevel} options={PLAYBACK_LEVELS.map((l, i) => ({ value: i, label: l.label }))} />
+        <Segmented<number> label="Tunes" value={level} onChange={setLevel} options={PLAYBACK_LEVELS.map((l, i) => ({ value: i, label: l.label }))} />
       )}
       <div className="trainer-card drill-card">
         {drill === 'playback' ? <PlaybackTest key={level} spec={PLAYBACK_LEVELS[level].spec} count={5} /> : <EarTest key={drill} drill={drill} count={10} />}

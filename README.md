@@ -11,7 +11,7 @@ A piano learning app for the browser. Notes fall onto an on-screen keyboard whil
 - **Mirror**: the camera button on the practice screen shows you as you play, mirrored, with six things to check one at a time: how you sit, your forearms, shoulders, wrists, fingers and thumb. The picture stays on the device.
 - **Touch**: dynamics, hairpins, accents, staccato and slurs are drawn on the sheet and heard in Listen mode. Played on a MIDI keyboard, the results say how many of them came through, from the key velocities and when each key came up.
 - **Views**: falling notes, sheet music, or both, or the music as a page of systems one under another with a cursor moving along them. Played notes turn the hand's colour on the sheet and missed ones turn red. Note names (letters or solfège) and fingering can be shown on the keys. The keys to play light up, which can be turned off, and in the sheet-and-notes view the falling notes fade as you earn stars on a piece. A lesson piece can open with less help, down to the sheet alone, as the course goes on.
-- **Course**: 8 units of 3 lessons, from finding C to playing with both hands, sharps and flats, chords and a final piece. Lessons mix short explanations, find-the-key tasks, quizzes and exercises, most of them played in time below full tempo. A lesson counts as done once every piece in it has earned a star.
+- **Course**: 50 lessons in 13 units over four stages, from finding C to the level of ABRSM Grade 1 and RCM Level 1. Each lesson teaches skills from the skills map, after the skills they build on. Lessons mix short explanations, find-the-key tasks, quizzes, ear, rhythm and sight-reading tests, making up tunes over chords, and pieces. Each piece asks for at most one new thing; help fades within a lesson, and once reading from the staff is taught, each lesson ends with a piece in Play mode from the sheet alone. Lessons on posture, hand shape and a free arm open the camera mirror. A lesson counts as done once every piece and test in it has earned a star.
 - **Trainer**: drills outside the course.
   - Notes: name notes on the treble or bass staff by playing the key or picking the letter.
   - Ear: say whether notes go higher or lower, by step or skip, whether a chord or a third is major or minor, whether there are two or three beats in a bar, what changed in a phrase played twice, and how loud and how smooth it was; or play a short tune back by ear after hearing the key's chord.
@@ -88,7 +88,7 @@ Songs are `SongDef` objects in `src/content/songs.ts`. Each hand is a string of 
 - `|` marks a bar line. Bar lengths are checked against the time signature; `pickup` sets the length of an opening partial bar.
 - Sharps and flats are written on every note. The key signature (`key`, in fifths) only hides the accidentals it implies on the sheet.
 
-`npm test` checks that every song and lesson exercise parses without errors or warnings, and that every song lays out on the sheet.
+`npm test` checks that every song and lesson exercise parses without errors or warnings, and that every song lays out on the sheet. It also checks the course against the skills map: every skill is taught once, after the skills it needs and in a unit of its stage; a piece uses only what has been taught and brings in at most one new thing; help never grows within a lesson; and each ear, sight-reading and creative skill has a test in the lesson that teaches it.
 
 ## Licences
 

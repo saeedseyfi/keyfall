@@ -1,4 +1,5 @@
 import { LESSONS, UNITS, nextLesson } from '../content/course';
+import { STAGES } from '../content/skills';
 import { lessonsDone, useProgress } from '../lib/store';
 import { CheckIcon, Stars } from '../ui/Icons';
 
@@ -28,6 +29,12 @@ export function Courses() {
       )}
       {UNITS.map((u, ui) => (
         <section className="unit" key={u.id}>
+          {u.stage !== UNITS[ui - 1]?.stage && (
+            <p className="stage-head">
+              {STAGES[u.stage].title}
+              {STAGES[u.stage].exams && ` · up to ${STAGES[u.stage].exams}`}
+            </p>
+          )}
           <h2>
             <span className="unit-num">{ui + 1}</span>
             {u.title}

@@ -7,11 +7,13 @@ import { back } from '../lib/router';
 import { recordLesson, useProgress, useSettings } from '../lib/store';
 import { rangeFor } from '../ui/geometry';
 import { EarTest } from '../ui/drills/EarTest';
+import { Improvise } from '../ui/drills/Improvise';
 import { PlaybackTest } from '../ui/drills/PlaybackTest';
 import { TapTest } from '../ui/drills/TapTest';
 import { CheckIcon, CloseIcon, Stars } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { MiniStaff, miniNotes } from '../ui/MiniStaff';
+import { Mirror } from '../ui/Mirror';
 import { Practice } from '../ui/Practice';
 import { SightReading } from '../ui/SightReading';
 
@@ -161,7 +163,7 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
         {step.kind === 'read' && <ReadStep step={step} />}
         {step.kind === 'find' && <FindStep key={at} step={step} onDone={() => setStepDone(true)} />}
         {step.kind === 'quiz' && <QuizStep key={at} step={step} onDone={() => setStepDone(true)} />}
-        {(step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback') && (
+        {(step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback' || step.kind === 'improvise') && (
           <div className="step">
             <h1>{step.title}</h1>
             <p>{step.body}</p>
@@ -170,6 +172,7 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
               <TapTest key={at} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} count={step.count} windows={windowsFor(unit.stage)} onDone={earn} />
             )}
             {step.kind === 'playback' && <PlaybackTest key={at} spec={PLAYBACK_LEVELS[step.level].spec} count={step.count} onDone={earn} />}
+            {step.kind === 'improvise' && <Improvise key={at} keyName={step.key} bars={step.bars ?? 4} answer={step.answer} onDone={earn} />}
           </div>
         )}
       </main>
@@ -201,6 +204,7 @@ function ReadStep({ step }: { step: Extract<Step, { kind: 'read' }> }) {
       {keys.length > 0 && (
         <Keyboard lo={lo} hi={hi} expected={expected} labels={settings.labels === 'solfege' ? 'solfege' : 'letters'} className="lesson-keys" />
       )}
+      {step.mirror && <MirrorStep />}
     </div>
   );
 }
@@ -345,3 +349,16 @@ function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onD
     </div>
   );
 }
+
+/** The camera mirror, opened on request so the camera isn't asked for on every read. */
+function MirrorStep() {
+  const [open, setOpen] = useState(false);
+  return open ? (
+    <Mirror inline />
+  ) : (
+    <button className="btn" onClick={() => setOpen(true)}>
+      Open the mirror
+    </button>
+  );
+}
+

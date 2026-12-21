@@ -1,0 +1,120 @@
+// Making music up over chords I and V: a tune in a five-finger position, or an answer to a
+// two-bar question that ends on the home note.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { drillStars } from '../../content/drills';
+import { piano } from '../../lib/audio/piano';
+import { playSounds } from '../../lib/audio/sounds';
+import { input } from '../../lib/input/hub';
+import { mic } from '../../lib/input/mic';
+import { KEYS, degreeMidi, rng, type KeyName, type Sound } from '../../lib/music/generate';
+import { judgeImprovisation, type Improvised } from '../../lib/practice/improvise';
+import { rangeFor } from '../geometry';
+import { Stars } from '../Icons';
+import { Keyboard } from '../Keyboard';
+
+const BPM = 72;
+const BAR = 4;
+/** Chords under the bars: I I V I, and for a question and its answer I V | V I. */
+const PATTERN = [0, 0, 4, 0];
+const QA = [0, 4, 4, 0];
+
+/** A two-bar question by steps and skips in the position that stops on the second or fifth note, which want an answer. */
+function question(key: KeyName, seed: number): Sound[] {
+  const random = rng(seed);
+  const degs = [[0, 2, 4][Math.floor(random() * 3)]];
+  while (degs.length < 6) {
+    const prev = degs[degs.length - 1];
+    const options = [prev - 2, prev - 1, prev + 1, prev + 2].filter((d) => d >= 0 && d <= 4);
+    degs.push(options[Math.floor(random() * options.length)]);
+  }
+  degs.push(random() < 0.5 ? 4 : 1);
+  return degs.map((d, i) => ({ midi: degreeMidi(key, d, 4), at: i, dur: i === 6 ? 2 : 1, velocity: 0.7 }));
+}
+
+export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: KeyName; bars: number; answer?: boolean; onDone?: (stars: number) => void }) {
+  const [phase, setPhase] = useState<'ready' | 'question' | 'playing' | 'done'>('ready');
+  const [result, setResult] = useState<Improvised | null>(null);
+  const played = useRef<{ midi: number; time: number }[]>([]);
+  const timers = useRef<number[]>([]);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const position = useMemo(() => [0, 1, 2, 3, 4].map((d) => degreeMidi(keyName, d, 4)), [keyName]);
+  const total = answer ? 2 : bars;
+
+  useEffect(() => {
+    const off = input.subscribe((e) => {
+      if (e.on) played.current.push({ midi: e.midi, time: e.time });
+    });
+    return () => {
+      off();
+      timers.current.forEach((t) => window.clearTimeout(t));
+      piano.cancelScheduled();
+      mic.setExpected([]);
+    };
+  }, []);
+
+  const start = () => {
+    const sounds: Sound[] = answer ? question(keyName, Math.floor(Math.random() * 2 ** 31)) : [];
+    const chords = answer ? QA : Array.from({ length: bars }, (_, b) => PATTERN[b % PATTERN.length]);
+    chords.forEach((root, b) => {
+      for (const d of [0, 2, 4]) sounds.push({ midi: degreeMidi(keyName, root + d, 3, true), at: b * BAR, dur: BAR - 0.2, velocity: 0.35 });
+    });
+    const beats = chords.length * BAR;
+    const out = playSounds(sounds, BPM, { countIn: BAR, pulse: beats, bar: BAR });
+    const from = out.start + (answer ? 2 * BAR * out.msPerBeat : 0);
+    played.current = [];
+    setResult(null);
+    setPhase(answer ? 'question' : 'playing');
+    if (mic.state === 'on') mic.setExpected(position);
+    const now = performance.now();
+    timers.current.push(window.setTimeout(() => setPhase('playing'), from - now));
+    timers.current.push(
+      window.setTimeout(
+        () => {
+          const r = judgeImprovisation(played.current, {
+            start: from,
+            msPerBeat: out.msPerBeat,
+            bars: total,
+            beatsPerBar: BAR,
+            allowed: new Set(position.map((m) => m % 12)),
+            home: answer ? position[0] % 12 : undefined,
+          });
+          setResult(r);
+          setPhase('done');
+          mic.setExpected([]);
+          onDoneRef.current?.(drillStars(r.share));
+        },
+        out.end - now + 400,
+      ),
+    );
+  };
+
+  const label = KEYS[keyName].label;
+  const [lo, hi] = rangeFor(position[0] - 5, position[0] + 12);
+  const lit = new Map(position.map((m) => [m, 'R' as const]));
+  const stars = result ? drillStars(result.share) : 0;
+  return (
+    <div className="drill">
+      <p className="drill-q">
+        {answer
+          ? `In ${label}: after the count-in, hear a two-bar question, then answer it in the next two bars. End on the home note.`
+          : `In ${label}: after the count-in, make up a tune on the lit keys over ${bars} bars of chords. Play something in every bar.`}
+      </p>
+      <Keyboard lo={lo} hi={hi} expected={lit} labels="letters" className="lesson-keys" />
+      <div className="row">
+        <button className="btn primary" onClick={start} disabled={phase === 'question' || phase === 'playing'}>
+          {phase === 'ready' ? 'Start' : phase === 'question' ? 'Listen…' : phase === 'playing' ? 'Your turn' : 'Again'}
+        </button>
+      </div>
+      {result && (
+        <div className="drill-done">
+          <Stars value={stars} />
+          <p>
+            You played in {result.bars} of {result.total} bars, with {result.inPosition} of {result.notes} notes on the lit keys
+            {result.home === null ? '.' : result.home ? ', and came home at the end.' : ', but the last note wasn’t the home note.'}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

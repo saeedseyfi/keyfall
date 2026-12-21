@@ -26,6 +26,7 @@ export type Feature =
   | 'accidental'
   | 'black-key'
   | 'both-hands'
+  | 'held-under'
   | 'hands-together'
   | 'chord'
   | 'shift'
@@ -127,8 +128,14 @@ export function featuresOf(def: SongDef, score: Score, hands: Hand[] = ['R', 'L'
   const left = notes.filter((n) => n.hand === 'L');
   if (right.length && left.length) {
     out.add('both-hands');
-    const overlap = right.some((r) => left.some((l) => r.start < l.start + l.dur - 1e-6 && l.start < r.start + r.dur - 1e-6));
-    if (overlap) out.add('hands-together');
+    // One hand holding a note of a half or longer while the other plays under or over it
+    // comes before both hands moving at once.
+    const pairs = right.flatMap((r) => left.filter((l) => r.start < l.start + l.dur - 1e-6 && l.start < r.start + r.dur - 1e-6).map((l) => [r, l]));
+    const held = ([r, l]: ScoreNote[]) => {
+      const [outer, inner] = r.dur >= l.dur ? [r, l] : [l, r];
+      return outer.dur >= 2 - 1e-6 && outer.start <= inner.start + 1e-6 && inner.start + inner.dur <= outer.start + outer.dur + 1e-6;
+    };
+    if (pairs.length) out.add(pairs.every(held) ? 'held-under' : 'hands-together');
   }
   return out;
 }

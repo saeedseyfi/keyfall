@@ -48,7 +48,9 @@ describe('featuresOf', () => {
     const turns = { rh: 'C4w | rw', lh: 'rw | C3w' };
     expect(features(turns)).toContain('both-hands');
     expect(features(turns)).not.toContain('hands-together');
-    expect(features({ rh: 'E4q D4 C4 D4', lh: 'C3w' })).toContain('hands-together');
+    expect(features({ rh: 'E4q D4 C4 D4', lh: 'C3w' })).toContain('held-under');
+    expect(features({ rh: 'E4q D4 C4 D4', lh: 'C3w' })).not.toContain('hands-together');
+    expect(features({ rh: 'E4q D4 C4 D4', lh: 'C3q E3 G3 E3' })).toContain('hands-together');
     expect(features({ rh: 'E4q D4 C4 D4', lh: 'C3w' }, ['R'])).not.toContain('both-hands');
   });
 });

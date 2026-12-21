@@ -21,15 +21,18 @@ export interface RhythmLevel {
 }
 
 export const RHYTHM_LEVELS: RhythmLevel[] = [
+  { label: 'The beat', spec: { time: [4, 4], bars: 2, values: ['q'] }, bpm: 80 },
   { label: 'Quarter, half and whole notes', spec: { time: [4, 4], bars: 2, values: ['q', 'h', 'w'] }, bpm: 80 },
+  { label: 'Rests', spec: { time: [4, 4], bars: 2, values: ['q', 'h', 'rq'], must: 'rq' }, bpm: 80 },
   { label: 'Eighth notes', spec: { time: [4, 4], bars: 2, values: ['q', 'ee', 'h'], must: 'ee' }, bpm: 80 },
-  { label: 'Rests', spec: { time: [4, 4], bars: 2, values: ['q', 'ee', 'h', 'rq'], must: 'rq' }, bpm: 80 },
+  { label: 'Eighths and rests', spec: { time: [4, 4], bars: 2, values: ['q', 'ee', 'h', 'rq'], must: 'ee' }, bpm: 80 },
   { label: 'Three beats in a bar', spec: { time: [3, 4], bars: 4, values: ['q', 'ee', 'h', 'h.'], must: 'h.' }, bpm: 84 },
   { label: 'Dotted quarter notes', spec: { time: [4, 4], bars: 2, values: ['q', 'ee', 'h', 'q.e'], must: 'q.e' }, bpm: 72 },
 ];
 
 export const PLAYBACK_LEVELS: { label: string; spec: PlaybackSpec }[] = [
   { label: 'Three notes', spec: { keys: ['C', 'G'], span: 3, starts: [0, 2], length: 4 } },
+  { label: 'Three notes, minor too', spec: { keys: ['C', 'G', 'Am'], span: 3, starts: [0, 2], length: 4 } },
   { label: 'Five notes', spec: { keys: ['C', 'G', 'Am'], span: 5, starts: [0, 4], length: 5 } },
 ];
 
