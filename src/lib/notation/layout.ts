@@ -130,6 +130,12 @@ export interface LayoutOptions {
   showFingers?: boolean;
   /** Which hands get a staff. Defaults to the hands present in the score. */
   hands?: Hand[];
+  /** Staff space in pixels; the height then follows from it. */
+  sp?: number;
+  /** Horizontal spacing, which never drops below what the notes need. */
+  pxPerBeat?: number;
+  /** Whether the music ends here with a final double bar, or carries on in the next system. Defaults to true. */
+  final?: boolean;
 }
 
 interface ChordSeg {
@@ -170,7 +176,7 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
   const last = extent[extent.length - 1];
   const bottomSpace = 2 + below(last.lo) + (hands[hands.length - 1] === 'L' ? fingerRoom : 0);
   const totalSp = topSpace + 4 * hands.length + gap + bottomSpace;
-  const sp = Math.max(5, Math.min(13, opts.height / totalSp));
+  const sp = opts.sp ?? Math.max(5, Math.min(13, opts.height / totalSp));
 
   const staves: StaffLayout[] = [];
   let y = topSpace * sp;
@@ -183,7 +189,7 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
 
   // Horizontal scale from the shortest written note.
   const minDur = Math.min(1, ...score.notes.map((n) => n.dur));
-  const pxPerBeat = Math.max(6.5 * sp, (3 * sp) / minDur);
+  const pxPerBeat = Math.max(6.5 * sp, (3 * sp) / minDur, opts.pxPerBeat ?? 0);
 
   // Header: clef, key signature, time signature.
   const keyCount = Math.abs(score.keyFifths);
@@ -210,7 +216,7 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
     // Staff lines run under the header and the music.
     for (let i = 0; i < 5; i++) {
       const ly = st.top + i * sp;
-      items.push({ t: 'line', x1: 0, y1: ly, x2: width - 2 * sp, y2: ly, w: lineW, cls: 'staff' });
+      items.push({ t: 'line', x1: 0, y1: ly, x2: opts.final === false ? xOf(score.length) - 0.9 * sp : width - 2 * sp, y2: ly, w: lineW, cls: 'staff' });
       header.push({ t: 'line', x1: 0, y1: ly, x2: headerWidth, y2: ly, w: lineW, cls: 'staff' });
     }
     for (const out of [header, items]) {
@@ -258,9 +264,14 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
       items.push({ t: 'text', x: xOf(m.start) - 0.9 * sp, y: 1.3 * sp, text: String(m.number), cls: 'mnum' });
     }
   });
-  const endX = xOf(score.length) + 0.6 * sp;
-  items.push({ t: 'line', x1: endX, y1: sysTop, x2: endX, y2: sysBottom, w: barW, cls: 'bar' });
-  items.push({ t: 'line', x1: endX + 0.6 * sp, y1: sysTop, x2: endX + 0.6 * sp, y2: sysBottom, w: ENGRAVING.thickBarlineThickness * sp, cls: 'bar' });
+  if (opts.final === false) {
+    const bx = xOf(score.length) - 0.9 * sp;
+    items.push({ t: 'line', x1: bx, y1: sysTop, x2: bx, y2: sysBottom, w: barW, cls: 'bar' });
+  } else {
+    const endX = xOf(score.length) + 0.6 * sp;
+    items.push({ t: 'line', x1: endX, y1: sysTop, x2: endX, y2: sysBottom, w: barW, cls: 'bar' });
+    items.push({ t: 'line', x1: endX + 0.6 * sp, y1: sysTop, x2: endX + 0.6 * sp, y2: sysBottom, w: ENGRAVING.thickBarlineThickness * sp, cls: 'bar' });
+  }
 
   // Chord segments per hand and voice.
   const unit = beamUnit(score.time);

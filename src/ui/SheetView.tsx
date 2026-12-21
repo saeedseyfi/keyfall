@@ -19,7 +19,8 @@ interface Props {
   onScrub: (active: boolean) => void;
 }
 
-function render(items: Item[], sp: number, autoIds: (id: number) => boolean, handOf: (id: number) => Hand): ReactNode[] {
+/** SVG elements for layout items; notes carry their id in data-n. */
+export function renderItems(items: Item[], sp: number, autoIds: (id: number) => boolean, handOf: (id: number) => Hand): ReactNode[] {
   return items.map((it, i) => {
     switch (it.t) {
       case 'glyph': {
@@ -66,8 +67,8 @@ export function SheetView({ session, height, showFingers, userHands, loop, onSee
     const set = new Set(userKey.split(''));
     return (id: number) => !set.has(score.notes[id].hand);
   }, [score, userKey]);
-  const music = useMemo(() => render(layout.items, layout.sp, isAuto, (id) => score.notes[id].hand), [layout, isAuto, score]);
-  const header = useMemo(() => render(layout.header, layout.sp, () => false, () => 'R'), [layout]);
+  const music = useMemo(() => renderItems(layout.items, layout.sp, isAuto, (id) => score.notes[id].hand), [layout, isAuto, score]);
+  const header = useMemo(() => renderItems(layout.header, layout.sp, () => false, () => 'R'), [layout]);
 
   const wrap = useRef<HTMLDivElement>(null);
   const group = useRef<SVGGElement>(null);

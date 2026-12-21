@@ -31,6 +31,7 @@ import { rangeFor } from './geometry';
 import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon, Stars } from './Icons';
 import { InputButton, useKeysBase } from './InputPanel';
 import { Keyboard } from './Keyboard';
+import { PageView } from './PageView';
 import { SheetView } from './SheetView';
 import { TimingChart } from './TimingChart';
 
@@ -54,6 +55,14 @@ export interface PracticeProps {
   guide?: Guide;
   /** Timing windows for Play mode, read once. */
   windows?: Windows;
+  /** A guide without falling notes shows the music as a page rather than a scrolling line. */
+  page?: boolean;
+  /** Seconds to look through the piece before it starts, as in a sight-reading test. */
+  preview?: number;
+  /** Sight-reading: the results say how far the player kept going. */
+  sight?: boolean;
+  /** Offers a new piece after a run. */
+  onNew?: () => void;
   /** Extra buttons for the top bar. */
   actions?: ReactNode;
 }
@@ -62,15 +71,22 @@ export interface PracticeProps {
 type Shown = Pick<Settings, 'view' | 'lightKeys' | 'labels'>;
 
 /** What a guide shows: falling notes over the sheet, the sheet with the keys to play lit up, or the sheet alone without key names. */
-function guideShows(guide: Guide, labels: LabelStyle): Shown {
+function guideShows(guide: Guide, labels: LabelStyle, page: boolean): Shown {
   if (guide === 'notes') return { view: 'both', lightKeys: true, labels };
-  if (guide === 'lights') return { view: 'sheet', lightKeys: true, labels };
-  return { view: 'sheet', lightKeys: false, labels: 'none' };
+  const view = page ? 'page' : 'sheet';
+  if (guide === 'lights') return { view, lightKeys: true, labels };
+  return { view, lightKeys: false, labels: 'none' };
 }
 
 /** The guide a view amounts to. */
 function guideOf({ view, lightKeys }: Shown): Guide {
-  return view !== 'sheet' ? 'notes' : lightKeys ? 'lights' : 'sheet';
+  return view === 'both' || view === 'notes' ? 'notes' : lightKeys ? 'lights' : 'sheet';
+}
+
+/** Standard deviation of the timing offsets, in ms. */
+function spreadOf(timing: { offsetMs: number }[]): number {
+  const mean = timing.reduce((sum, t) => sum + t.offsetMs, 0) / timing.length;
+  return Math.sqrt(timing.reduce((sum, t) => sum + (t.offsetMs - mean) ** 2, 0) / timing.length);
 }
 
 /**
@@ -177,7 +193,25 @@ function ProgressBar({ session, loop, onSeek }: { session: PracticeSession; loop
   );
 }
 
-export function Practice({ def, title, subtitle, onBack, onResult, onContinue, initial, onConfig, stars = 0, goal, guide, windows, actions }: PracticeProps) {
+export function Practice({
+  def,
+  title,
+  subtitle,
+  onBack,
+  onResult,
+  onContinue,
+  initial,
+  onConfig,
+  stars = 0,
+  goal,
+  guide,
+  windows,
+  page = false,
+  preview,
+  sight = false,
+  onNew,
+  actions,
+}: PracticeProps) {
   const settings = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -190,7 +224,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
   const windowsRef = useRef(windows ?? WINDOWS);
 
   // A lesson step keeps its view to itself; elsewhere the view is a setting.
-  const [own, setOwn] = useState<Shown | null>(() => (guide ? guideShows(guide, store.settings.labels) : null));
+  const [own, setOwn] = useState<Shown | null>(() => (guide ? guideShows(guide, store.settings.labels, page) : null));
   const shown: Shown = own ?? { view: settings.view, lightKeys: settings.lightKeys, labels: settings.labels };
   const show = (patch: Partial<Shown>) => (own ? setOwn({ ...own, ...patch }) : store.setSettings(patch));
   const shownGuide = guideOf(shown);
@@ -225,6 +259,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
   const [toast, setToast] = useState<string | null>(null);
   const [countIn, setCountIn] = useState(0);
+  const [previewLeft, setPreviewLeft] = useState(preview ?? 0);
 
   const [lo, hi] = useMemo(() => rangeFor(score.range[0], score.range[1]), [score]);
   const userHands: Hand[] = config.hands === 'both' || config.mode === 'listen' ? score.hands : [config.hands];
@@ -254,6 +289,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
   );
 
   const toggle = useCallback(() => {
+    setPreviewLeft(0);
     if (session.playing) {
       session.pause();
       scheduler.reset();
@@ -288,6 +324,23 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
     },
     [score, session, seek],
   );
+
+  // The look through a sight-reading piece counts down, then the piece starts if sound can play.
+  const previewing = previewLeft > 0;
+  useEffect(() => {
+    if (!previewing) return;
+    const timer = window.setInterval(() => {
+      setPreviewLeft((left) => {
+        if (left > 1) return left - 1;
+        if (audio.ctx?.state === 'running' && !session.playing) {
+          session.play(performance.now());
+          setPlaying(true);
+        }
+        return 0;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [previewing, session]);
 
   // Session events.
   useEffect(() => {
@@ -449,6 +502,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
     return () => ro.disconnect();
   }, []);
   const view: ViewChoice = shown.view;
+  const falling = view === 'both' || view === 'notes';
   const sheetH = view === 'sheet' ? Math.max(150, Math.min(340, stageH - 8)) : Math.max(130, Math.min(230, Math.round(stageH * 0.42)));
 
   const keysBase = useKeysBase();
@@ -499,7 +553,8 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
         </header>
 
         <div className="stage" ref={stage}>
-          {view !== 'notes' && (
+          {view === 'page' && <PageView session={session} showFingers={settings.fingers} userHands={userHands} onSeek={seek} />}
+          {(view === 'both' || view === 'sheet') && (
             <SheetView
               session={session}
               height={sheetH}
@@ -516,7 +571,7 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
               }}
             />
           )}
-          {view !== 'sheet' && (
+          {falling && (
             <FallingNotes
               session={session}
               lo={lo}
@@ -535,7 +590,17 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
               {toast}
             </div>
           )}
-          {atStart && !playing && !result && countIn === 0 && <div className="start-hint">{hint}</div>}
+          {previewing && (
+            <div className="preview" role="status">
+              <span>
+                Look through the piece: <b>{previewLeft}</b> s
+              </span>
+              <button className="btn primary small" onClick={toggle}>
+                Start now
+              </button>
+            </div>
+          )}
+          {atStart && !playing && !result && countIn === 0 && !previewing && <div className="start-hint">{hint}</div>}
         </div>
 
         <Keyboard
@@ -634,7 +699,9 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
               setPlaying(true);
             }}
             onContinue={onContinue}
+            onNew={onNew}
             onBack={onBack}
+            sight={sight}
           />
         )}
       </div>
@@ -725,6 +792,7 @@ function MoreOptions({
         options={[
           { value: 'both', label: 'Both' },
           { value: 'sheet', label: 'Sheet' },
+          { value: 'page', label: 'Page' },
           { value: 'notes', label: 'Notes' },
         ]}
       />
@@ -793,14 +861,18 @@ function Results({
   goal,
   onAgain,
   onContinue,
+  onNew,
   onBack,
+  sight,
 }: {
   result: RunResult;
   score: Score;
   goal: Goal;
   onAgain: () => void;
   onContinue?: () => void;
+  onNew?: () => void;
   onBack?: () => void;
+  sight: boolean;
 }) {
   const pct = Math.round(result.accuracy * 100);
   const heading = !result.complete
@@ -812,14 +884,24 @@ function Results({
         : result.stars === 1
           ? 'Nice work'
           : 'Keep going';
+  // How steady the notes were, around their average.
+  const spread = result.timing.length >= 4 ? `, give or take ${Math.round(spreadOf(result.timing))} ms` : '';
   const timing =
     result.mode === 'play' && result.hit > 0
       ? Math.abs(result.meanOffsetMs) < 25
-        ? 'Your timing was right on the beat.'
+        ? `Your timing was on the beat${spread}.`
         : result.meanOffsetMs > 0
-          ? `You played about ${Math.round(result.meanOffsetMs)} ms late on average.`
-          : `You played about ${Math.round(-result.meanOffsetMs)} ms early on average.`
+          ? `You played about ${Math.round(result.meanOffsetMs)} ms late on average${spread}.`
+          : `You played about ${Math.round(-result.meanOffsetMs)} ms early on average${spread}.`
       : null;
+  // Sight-reading is about keeping going: the bars where the player played any of their notes.
+  let kept: string | null = null;
+  if (sight && result.mode === 'play') {
+    const mine = score.notes.filter((n) => result.hands === 'both' || n.hand === result.hands);
+    const bars = new Set(mine.map((n) => measureAt(score, n.start)));
+    const played = new Set(result.timing.map((t) => measureAt(score, score.notes[t.id].start)));
+    kept = `You kept going through ${[...bars].filter((b) => played.has(b)).length} of ${bars.size} bars.`;
+  }
   const tip =
     capTip(result, goal) ??
     (result.stars < 2
@@ -857,6 +939,7 @@ function Results({
             <dd>{Math.round(result.tempo * 100)}%</dd>
           </div>
         </dl>
+        {kept && <p>{kept}</p>}
         {timing && <p>{timing}</p>}
         {result.mode === 'play' && result.timing.length > 1 && <TimingChart timing={result.timing} score={score} windows={result.windows} />}
         {tip && <p className="muted">{tip}</p>}
@@ -864,6 +947,11 @@ function Results({
           <button className="btn" onClick={onAgain} autoFocus>
             Play again
           </button>
+          {onNew && (
+            <button className="btn" onClick={onNew}>
+              New piece
+            </button>
+          )}
           {onContinue ? (
             <button className="btn primary" onClick={onContinue}>
               Continue

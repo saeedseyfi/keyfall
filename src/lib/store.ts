@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { HandChoice, RunResult, SessionConfig } from './practice/session';
 
 export type LabelStyle = 'none' | 'letters' | 'solfege';
-export type ViewChoice = 'both' | 'notes' | 'sheet';
+export type ViewChoice = 'both' | 'notes' | 'sheet' | 'page';
 
 export interface Settings {
   labels: LabelStyle;

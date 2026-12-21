@@ -1757,6 +1757,9 @@ textarea.text-input {
   justify-content: center;
   background: var(--paper);
 }
+.view-page .stage {
+  background: var(--paper);
+}
 .falling {
   position: relative;
   flex: 1 1 auto;
@@ -1886,6 +1889,20 @@ textarea.text-input {
 .sheet .nh.miss {
   fill: var(--bad);
 }
+/* The page view stacks systems that scroll; its cursor moves along them. */
+.sheet.paged {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  cursor: default;
+  touch-action: auto;
+}
+.sheet.paged .sheet-music {
+  position: static;
+  display: block;
+  cursor: pointer;
+}
 .cursor {
   position: absolute;
   width: 2px;
@@ -1921,6 +1938,24 @@ textarea.text-input {
   white-space: nowrap;
   transform: translateX(-50%);
   pointer-events: none;
+}
+.preview {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 4;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  transform: translateX(-50%);
 }
 .start-hint {
   position: absolute;
