@@ -1,5 +1,6 @@
 // Settings and progress, kept in localStorage when the page is allowed to use it.
 import { useSyncExternalStore } from 'react';
+import { addRun, type Check, type DayPlan, type Evidence, type Run } from './journey';
 import type { HandChoice, RunResult, SessionConfig } from './practice/session';
 
 export type LabelStyle = 'none' | 'letters' | 'solfege';
@@ -87,6 +88,14 @@ export interface Progress {
   teacher: Teacher;
   /** The one thing to change next time, noted after listening back, by piece id. */
   focus: Record<string, string>;
+  /** What practice has shown of each activity (content/activities.ts), by its id. */
+  runs: Record<string, Evidence>;
+  /** Proofs and pieces the teacher has signed off, with the day. */
+  signed: Record<string, string>;
+  /** Each unit's test. */
+  checks: Record<string, Check>;
+  /** Today's practice. */
+  plan: DayPlan | null;
 }
 
 interface State {
@@ -108,7 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   micSensitivity: 0.5,
   latencyMs: 0,
   view: 'both',
-  dailyGoal: 10,
+  dailyGoal: 20,
   installCard: true,
 };
 
@@ -120,6 +129,10 @@ export const EMPTY_PROGRESS: Progress = {
   setups: {},
   teacher: { next: '', tasks: [], notes: '', lessons: [], marks: {} },
   focus: {},
+  runs: {},
+  signed: {},
+  checks: {},
+  plan: null,
 };
 
 const KEY = 'keyfall:v1';
@@ -215,7 +228,7 @@ export function importState(text: string): boolean {
   }
   if (!isRecord(data) || data.app !== FILE_TAG || !isRecord(data.settings) || !isRecord(data.progress)) return false;
   const p = data.progress;
-  const records = ['songs', 'lessons', 'days', 'setups', 'trainer', 'teacher'];
+  const records = ['songs', 'lessons', 'days', 'setups', 'trainer', 'teacher', 'runs', 'signed', 'checks'];
   if (records.some((k) => k in p && !isRecord(p[k]))) return false;
   commit(fromSaved({ settings: data.settings as Partial<Settings>, progress: p as Partial<Progress> }));
   return true;
@@ -322,6 +335,34 @@ export function recordLesson(id: string, stars: number) {
     const old = p.lessons[id];
     return { ...p, lessons: { ...p.lessons, [id]: { stars: Math.max(old?.stars ?? 0, stars), at: new Date().toISOString() } } };
   });
+}
+
+/** Adds a run to what practice has shown of an activity. */
+export function recordRun(id: string, run: Run, on = dayKey()) {
+  store.updateProgress((p) => ({ ...p, runs: { ...p.runs, [id]: addRun(p.runs[id], run, on) } }));
+}
+
+/** Records or takes back a teacher's word that a proof or piece is secure. */
+export function signOff(id: string, signed: boolean, on = dayKey()) {
+  store.updateProgress((p) => {
+    const all = { ...p.signed };
+    if (signed) all[id] = on;
+    else delete all[id];
+    return { ...p, signed: all };
+  });
+}
+
+export function saveCheck(unit: string, check: Check) {
+  store.updateProgress((p) => ({ ...p, checks: { ...p.checks, [unit]: check } }));
+}
+
+export function savePlan(plan: DayPlan) {
+  store.updateProgress((p) => (p.plan === plan ? p : { ...p, plan }));
+}
+
+/** Ticks a block of today's plan off. */
+export function finishBlock(id: string) {
+  store.updateProgress((p) => (p.plan ? { ...p, plan: { ...p.plan, blocks: p.plan.blocks.map((b) => (b.id === id ? { ...b, done: true } : b)) } } : p));
 }
 
 export function saveSetup(id: string, setup: PracticeSetup) {

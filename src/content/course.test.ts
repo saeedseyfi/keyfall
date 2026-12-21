@@ -5,45 +5,8 @@ import type { Hand } from '../lib/music/score';
 import type { Guide } from '../lib/practice/session';
 import { LESSONS, UNITS, lessonById, type Lesson, type Step } from './course';
 import { PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS } from './drills';
+import { FEATURE_SKILL } from './featureSkills';
 import { SKILLS, skillById } from './skills';
-
-/** The skill a feature of a piece needs. 'none' marks what no skill of the map covers. */
-const FEATURE_SKILL: Record<Feature, string> = {
-  'four-four': 'rhythm.four-four',
-  'three-four': 'rhythm.three-four',
-  'two-four': 'rhythm.two-four',
-  'six-eight': 'rhythm.six-eight',
-  'other-metre': 'none',
-  whole: 'rhythm.note-values',
-  half: 'rhythm.note-values',
-  quarter: 'rhythm.note-values',
-  eighth: 'rhythm.eighths',
-  sixteenth: 'none',
-  'dotted-half': 'rhythm.dotted-half',
-  'dotted-quarter': 'rhythm.dotted-quarter',
-  'other-value': 'none',
-  rest: 'rhythm.rests',
-  'eighth-rest': 'rhythm.eighths',
-  tie: 'rhythm.ties',
-  pickup: 'rhythm.pickup',
-  'key-signature': 'read.key-signatures',
-  accidental: 'read.accidentals',
-  'black-key': 'theory.sharps-flats',
-  'both-hands': 'read.grand-staff',
-  'held-under': 'tech.hold-under',
-  'hands-together': 'tech.hands-together',
-  chord: 'read.intervals',
-  shift: 'tech.shifts',
-  'thumb-under': 'tech.thumb-under',
-  'ledger-near': 'read.ledger-c',
-  'ledger-far': 'read.wide-range',
-  'forte-piano': 'expr.f-p',
-  mezzo: 'expr.mf-mp',
-  hairpin: 'expr.hairpins',
-  staccato: 'expr.articulation',
-  accent: 'expr.accents',
-  slur: 'expr.articulation',
-};
 
 /** What the first piece brings in at once. A black key comes with an accidental or a key signature, so it isn't counted on its own. */
 const BASELINE: ReadonlySet<Feature> = new Set(['four-four', 'quarter']);

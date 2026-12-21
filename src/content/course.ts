@@ -6,7 +6,7 @@ import type { SongDef } from '../lib/music/score';
 import type { Guide, SessionConfig } from '../lib/practice/session';
 import type { Stage } from './skills';
 import { songById } from './songs';
-import { technique, type TechniqueSpec } from './technique';
+import { type TechniqueSpec, technique, withAccidentals } from './technique';
 
 export interface StaffFigure {
   clef: 'treble' | 'bass';
@@ -91,7 +91,7 @@ function song(id: string): SongDef {
 /** An exercise from the exams' technique, with its sharps and flats written as accidentals before key signatures are taught. */
 function tech(spec: TechniqueSpec, accidentals = false): SongDef {
   const def = technique(spec);
-  return accidentals ? { ...def, id: `${def.id}-accidentals`, key: 0 } : def;
+  return accidentals ? withAccidentals(def) : def;
 }
 
 type Read = Extract<Step, { kind: 'read' }>;
@@ -721,4 +721,17 @@ export function lessonById(id: string): { lesson: Lesson; unit: Unit; index: num
 /** The first lesson not yet completed. */
 export function nextLesson(done: Record<string, unknown>): Lesson | undefined {
   return LESSONS.find((l) => !done[l.id]);
+}
+
+let exercises: Map<string, SongDef> | null = null;
+
+/** A piece or exercise that a lesson plays, by its id. */
+export function exerciseById(id: string): SongDef | undefined {
+  exercises ??= new Map(LESSONS.flatMap((l) => l.steps.flatMap((s) => (s.kind === 'play' ? [[s.song.id, s.song] as const] : []))));
+  return exercises.get(id);
+}
+
+/** The unit a lesson belongs to. */
+export function unitOf(lessonId: string): Unit | undefined {
+  return UNITS.find((u) => u.lessons.some((l) => l.id === lessonId));
 }
