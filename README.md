@@ -5,9 +5,10 @@ A piano learning app for the browser. Notes fall onto an on-screen keyboard whil
 ## Features
 
 - **Songs**: 20 public-domain pieces in four levels, in Keyfall's own arrangements with fingering. Level 1 is right hand only; level 4 has Für Elise and Bach's Prelude in C.
+- **Piano sound**: recordings of a real Steinway grand at three dynamics, pp, mf and ff, so a note's tone changes with how hard it is played. Each recording is tuned to read in tune on a tuner from C1 to C6; above C6 the notes keep a smoothed version of the recorded piano's own stretch tuning, as a tuned piano has.
 - **Practice modes**: Wait (the music waits for each note), Play (the music keeps time and your timing is scored) and Listen. Practise each hand alone or both together, at 25% to 150% tempo, with loops, a metronome and a count-in. Each song keeps its setup between visits.
 - **Results**: an accuracy score, a chart of how early or late each note came in Play mode, and up to three stars. A song's three stars take Play mode with both hands at full tempo, read from the sheet without the falling notes; a lesson piece's take the setup the lesson gives it. Notes played on the computer keys or the screen earn one star: the rest take a piano, through MIDI or the microphone. Play mode's timing gets stricter from one stage of the course to the next, and from one song level to the next.
-- **Listening back**: after a run, Listen back plays it: what the microphone heard from an acoustic piano, or the keys played on MIDI, the computer keys or the screen on the synthesised piano. Save recording writes it to a WAV file. The one thing you note to change next time shows at the top of the piece until you change it.
+- **Listening back**: after a run, Listen back plays it: what the microphone heard from an acoustic piano, or the keys played on MIDI, the computer keys or the screen on Keyfall's piano. Save recording writes it to a WAV file. The one thing you note to change next time shows at the top of the piece until you change it.
 - **Mirror**: the camera button on the practice screen shows you as you play, mirrored, with six things to check one at a time: how you sit, your forearms, shoulders, wrists, fingers and thumb. The picture stays on the device.
 - **Touch**: dynamics, hairpins, accents, staccato and slurs are drawn on the sheet and heard in Listen mode. Played on a MIDI keyboard, the results say how many of them came through, from the key velocities and when each key came up.
 - **Views**: falling notes, sheet music, or both, or the music as a page of systems one under another with a cursor moving along them. Played notes turn the hand's colour on the sheet and missed ones turn red. Note names (letters or solfège) and fingering can be shown on the keys. The keys to play light up, which can be turned off, and in the sheet-and-notes view the falling notes fade as you earn stars on a piece. A lesson piece can open with less help, down to the sheet alone, as the course goes on.
@@ -64,13 +65,13 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 | `src/lib/music` | Pitch spelling, the text notation parser and the score model |
 | `src/lib/notation` | Sheet music layout and the Bravura glyph outlines |
 | `src/lib/practice` | The practice session: wait and play modes, judging, loops, results |
-| `src/lib/audio` | Audio engine, the synthesised piano and the playback scheduler |
+| `src/lib/audio` | Audio engine, the piano and the playback scheduler |
 | `src/lib/input` | MIDI, computer keys and microphone pitch detection, merged into one note stream |
 | `src/content` | The song library, the course and the skills map it follows |
 | `src/ui` | Keyboard, falling notes, sheet view and the practice screen |
 | `src/pages` | One component per page |
 | `src/sw.js` | The service worker that keeps the app offline |
-| `public` | The web app manifest, the icons and the install dialog's screenshots |
+| `public` | The web app manifest, the icons, the install dialog's screenshots and the piano's recordings |
 | `bench` | The microphone benchmark: real piano recordings run through the detector and the practice rules |
 
 ## Writing songs
@@ -92,4 +93,4 @@ Songs are `SongDef` objects in `src/content/songs.ts`. Each hand is a string of 
 
 ## Licences
 
-Keyfall is under the MIT License (`LICENSE`), except the notation glyphs in `src/lib/notation/glyphs.ts`, which come from the Bravura font and stay under the SIL Open Font License (`licenses/Bravura-OFL.txt`). The music is in the public domain; the arrangements were written for Keyfall. The Fraunces and Figtree typefaces are under the SIL Open Font License. `npm run build` writes the Bravura licence and the licences of the bundled packages (React, React DOM, Scheduler and the two typefaces) to `dist/licenses/`.
+Keyfall is under the MIT License (`LICENSE`), except the notation glyphs in `src/lib/notation/glyphs.ts`, which come from the Bravura font and stay under the SIL Open Font License (`licenses/Bravura-OFL.txt`). The music is in the public domain; the arrangements were written for Keyfall. The piano's recordings come from the [University of Iowa Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html), which are free for any project without restrictions. The Fraunces and Figtree typefaces are under the SIL Open Font License. `npm run build` writes the Bravura licence and the licences of the bundled packages (React, React DOM, Scheduler and the two typefaces) to `dist/licenses/`.

@@ -1,8 +1,71 @@
-// A synthesized piano. Each zone of three semitones gets one rendered tone (additive
-// synthesis with stretched partials, two-stage decay, detuned unison strings and a
-// hammer thump). Notes are played from the nearest zone with a small pitch shift.
+// The piano: recordings of a Steinway model B from the University of Iowa Musical Instrument
+// Samples, every third key at pp, mf and ff, tuned and levelled by scripts/piano-samples.mjs.
+// A note plays the nearest recorded key at the dynamic nearest its velocity, shifted by at
+// most a semitone and a half. Until its recording has loaded, a soft tone stands in, and where
+// the recordings can't be loaded, a synthesised piano does.
 import { midiToFreq } from '../music/theory';
 import { audio } from './engine';
+import { LAYERS, SAMPLES, SAMPLE_KEYS } from './samples';
+
+export type Layer = (typeof LAYERS)[number];
+
+/** The recorded key that plays `midi`. */
+export function keyOf(midi: number): number {
+  const first = SAMPLE_KEYS[0];
+  const last = SAMPLE_KEYS[SAMPLE_KEYS.length - 1];
+  return Math.max(first, Math.min(last, first + 3 * Math.round((midi - first) / 3)));
+}
+
+/** The recorded dynamic nearest a velocity. */
+export function layerOf(velocity: number): Layer {
+  return LAYERS.reduce((a, b) => (Math.abs(b.velocity - velocity) < Math.abs(a.velocity - velocity) ? b : a));
+}
+
+/** The level in dB of a velocity, through the recorded dynamics' levels and on along the end slopes. */
+export function dbOf(velocity: number): number {
+  const v = Math.max(0.05, Math.min(1, velocity));
+  const above = LAYERS.findIndex((l) => l.velocity > v);
+  const i = above < 0 ? LAYERS.length - 2 : Math.max(0, above - 1);
+  const a = LAYERS[i];
+  const b = LAYERS[i + 1];
+  return a.db + ((b.db - a.db) * (v - a.velocity)) / (b.velocity - a.velocity);
+}
+
+/** How a recording plays a note: its pitch ratio and gain. */
+export function sampleVoice(midi: number, velocity: number, layer: Layer = layerOf(velocity)) {
+  const key = keyOf(midi);
+  const { cents, gain } = SAMPLES[`${layer.name}-${key}`];
+  return {
+    name: `${layer.name}-${key}`,
+    ratio: Math.pow(2, (midi - key) / 12 + cents / 1200),
+    gain: gain * Math.pow(10, (dbOf(velocity) - layer.db) / 20),
+  };
+}
+
+/** A tone to mix offline: its samples, where the note starts in them, and how to play it. */
+export interface Tone {
+  data: Float32Array;
+  rate: number;
+  start: number;
+  ratio: number;
+  gain: number;
+}
+
+interface Recording {
+  buffer: AudioBuffer;
+  /** Seconds into the buffer where the attack starts, past any silence the decoder adds. */
+  offset: number;
+}
+
+/** Where the attack starts: 4 ms before the first sample above a tenth of the peak, as the recordings were cut. */
+function attackOf(buffer: AudioBuffer): number {
+  const d = buffer.getChannelData(0);
+  let peak = 0;
+  for (const v of d) peak = Math.max(peak, Math.abs(v));
+  let i = 0;
+  while (i < d.length && Math.abs(d[i]) < 0.1 * peak) i++;
+  return Math.max(0, i / buffer.sampleRate - 0.004);
+}
 
 export const RENDER_RATE = 32000;
 const ZONE_STEP = 3;
@@ -26,7 +89,11 @@ function seeded(seed: number): () => number {
   };
 }
 
-/** Renders one piano tone at mezzo-forte. Pure and deterministic: usable in tests. */
+/**
+ * Renders one synthesised piano tone at mezzo-forte, the stand-in where the recordings can't
+ * load. Its partials are harmonic, so it measures in tune whatever the speaker does to its
+ * fundamental. Pure and deterministic: usable in tests.
+ */
 export function renderPianoTone(midi: number, rate = RENDER_RATE): Float32Array {
   const random = seeded(midi * 7919 + 17);
   const f0 = midiToFreq(midi);
@@ -34,7 +101,6 @@ export function renderPianoTone(midi: number, rate = RENDER_RATE): Float32Array 
   const n = Math.floor(seconds * rate);
   const out = new Float64Array(n);
 
-  const B = 0.0002 * Math.pow(2, Math.max(0, midi - 48) / 14);
   const t60Fast = 1.3 * Math.pow(2, -(midi - 60) / 24);
   const t60Slow = 9 * Math.pow(2, -(midi - 60) / 18);
   const maxF = Math.min(rate * 0.45, 9500);
@@ -42,7 +108,7 @@ export function renderPianoTone(midi: number, rate = RENDER_RATE): Float32Array 
   const ln1000 = Math.log(1000);
 
   for (let k = 1; k <= 40; k++) {
-    const fk = k * f0 * Math.sqrt(1 + B * k * k);
+    const fk = k * f0;
     if (fk > maxF) break;
     let amp = (1 / Math.pow(k, 1.05)) * Math.abs(Math.sin(Math.PI * k * strike));
     amp *= 1 - Math.exp(-fk / 160); // weak radiation of deep partials
@@ -109,7 +175,12 @@ const idle: (cb: () => void) => void =
     ? (cb) => window.requestIdleCallback(() => cb(), { timeout: 200 })
     : (cb) => setTimeout(cb, 0);
 
-class PianoSynth {
+class Piano {
+  private recordings = new Map<string, Recording | 'loading' | 'failed'>();
+  private wanted: string[] = [];
+  private fetching = 0;
+  private decoder: BaseAudioContext | null = null;
+  private everyKey = false;
   private buffers = new Map<number, AudioBuffer>();
   private queue: number[] = [];
   private rendering = false;
@@ -119,23 +190,88 @@ class PianoSynth {
   /** performance.now() time at which each key last started sounding. */
   private startedAt = new Map<number, number>();
 
-  constructor() {
-    // Render from the middle of the keyboard outwards.
-    const zones: number[] = [];
-    for (let z = FIRST_ZONE; z <= LAST_ZONE; z += ZONE_STEP) zones.push(z);
-    zones.sort((a, b) => Math.abs(a - 61) - Math.abs(b - 61));
-    this.queue = zones;
-  }
-
-  /** Starts background rendering, prioritising the given notes. */
+  /** Loads the recordings for these notes first: each key's mf, then its pp and ff. Then mf for every key. */
   prepare(midis: number[] = []) {
-    const first = [...new Set(midis.map(zoneOf))].filter((z) => !this.buffers.has(z));
-    this.queue = [...first, ...this.queue.filter((z) => !first.includes(z))];
-    this.pump();
+    const keys = [...new Set(midis.map(keyOf))];
+    const names = [...keys.map((k) => `mf-${k}`), ...keys.flatMap((k) => [`pp-${k}`, `ff-${k}`])];
+    for (const n of names) if (this.recordings.get(n) === 'failed') this.recordings.delete(n);
+    this.want(names, true);
+    this.wantEveryKey();
   }
 
-  get ready(): boolean {
-    return this.queue.length === 0;
+  private wantEveryKey() {
+    if (this.everyKey) return;
+    this.everyKey = true;
+    this.want([...SAMPLE_KEYS].sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60)).map((k) => `mf-${k}`), false);
+  }
+
+  private want(names: string[], first: boolean) {
+    const fresh = names.filter((n) => !this.recordings.has(n));
+    this.wanted = first ? [...fresh, ...this.wanted.filter((n) => !fresh.includes(n))] : [...this.wanted, ...fresh.filter((n) => !this.wanted.includes(n))];
+    this.fetchNext();
+  }
+
+  private fetchNext() {
+    if (typeof fetch === 'undefined' || typeof document === 'undefined') return;
+    while (this.fetching < 4 && this.wanted.length > 0) {
+      const name = this.wanted.shift()!;
+      if (this.recordings.has(name)) continue;
+      this.recordings.set(name, 'loading');
+      this.fetching++;
+      fetch(new URL(`piano/${name}.mp3`, document.baseURI))
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.arrayBuffer();
+        })
+        .then((bytes) => this.decoderContext().decodeAudioData(bytes))
+        .then((buffer) => this.recordings.set(name, { buffer, offset: attackOf(buffer) }))
+        .catch(() => this.recordings.set(name, 'failed'))
+        .finally(() => {
+          this.fetching--;
+          this.fetchNext();
+        });
+    }
+  }
+
+  /** Decodes at the recordings' own rate, which keeps them small, without waiting for the playing context. */
+  private decoderContext(): BaseAudioContext {
+    if (!this.decoder) {
+      try {
+        this.decoder = new OfflineAudioContext(1, 1, 32000);
+      } catch {
+        this.decoder = audio.ensure();
+      }
+    }
+    return this.decoder;
+  }
+
+  /** The loaded recording that plays a note, at its velocity's dynamic or else the nearest loaded one, and starts loading what's missing. */
+  private recordingFor(midi: number, velocity: number): { recording: Recording; layer: Layer } | null {
+    const key = keyOf(midi);
+    const wanted = layerOf(velocity);
+    this.want([`${wanted.name}-${key}`, `mf-${key}`], true);
+    this.wantEveryKey();
+    const order = [...LAYERS].sort((a, b) => Math.abs(a.velocity - wanted.velocity) - Math.abs(b.velocity - wanted.velocity));
+    for (const layer of order) {
+      const r = this.recordings.get(`${layer.name}-${key}`);
+      if (r && typeof r === 'object') return { recording: r, layer };
+    }
+    return null;
+  }
+
+  /** The recording that would play a note, to mix offline, if it has loaded. */
+  tone(midi: number, velocity: number): Tone | null {
+    const found = this.recordingFor(midi, velocity);
+    if (!found) return null;
+    const { buffer, offset } = found.recording;
+    const { ratio, gain } = sampleVoice(midi, velocity, found.layer);
+    return { data: buffer.getChannelData(0), rate: buffer.sampleRate, start: offset * buffer.sampleRate, ratio, gain };
+  }
+
+  private renderSynth(zone: number) {
+    if (this.buffers.has(zone) || this.queue.includes(zone)) return;
+    this.queue.push(zone);
+    this.pump();
   }
 
   private pump() {
@@ -159,39 +295,52 @@ class PianoSynth {
     this.startedAt.set(midi, performance.now() + (t - ctx.currentTime) * 1000);
     const v = Math.max(0.05, Math.min(1, velocity));
     const gain = ctx.createGain();
-    gain.gain.value = 0.18 + 0.82 * Math.pow(v, 1.6);
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = Math.min(16000, Math.max(500, midiToFreq(midi) * (4 + 40 * v * v)));
-    filter.Q.value = 0.5;
-    filter.connect(gain);
     gain.connect(audio.bus);
 
     let src: AudioScheduledSourceNode;
+    const found = this.recordingFor(midi, v);
     const zone = zoneOf(midi);
-    const buf = this.buffers.get(zone);
-    if (buf) {
+    const synth = this.buffers.get(zone);
+    if (found) {
+      const { ratio, gain: g } = sampleVoice(midi, v, found.layer);
+      gain.gain.value = g;
       const s = ctx.createBufferSource();
-      s.buffer = buf;
-      s.playbackRate.value = Math.pow(2, (midi - zone) / 12);
-      s.connect(filter);
-      s.start(t);
+      s.buffer = found.recording.buffer;
+      s.playbackRate.value = ratio;
+      s.connect(gain);
+      s.start(t, found.recording.offset);
       src = s;
     } else {
-      // Not rendered yet: a soft fallback tone.
-      this.prepare([midi]);
-      const osc = ctx.createOscillator();
-      osc.type = 'triangle';
-      osc.frequency.value = midiToFreq(midi);
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0, t);
-      env.gain.linearRampToValueAtTime(0.5, t + 0.005);
-      env.gain.setTargetAtTime(0, t + 0.005, 0.6);
-      osc.connect(env);
-      env.connect(filter);
-      osc.start(t);
-      osc.stop(t + 4);
-      src = osc;
+      // The synthesised piano, brighter the harder the key is struck.
+      gain.gain.value = 0.18 + 0.82 * Math.pow(v, 1.6);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = Math.min(16000, Math.max(500, midiToFreq(midi) * (4 + 40 * v * v)));
+      filter.Q.value = 0.5;
+      filter.connect(gain);
+      if (this.recordings.get(`mf-${keyOf(midi)}`) === 'failed') this.renderSynth(zone);
+      if (synth) {
+        const s = ctx.createBufferSource();
+        s.buffer = synth;
+        s.playbackRate.value = Math.pow(2, (midi - zone) / 12);
+        s.connect(filter);
+        s.start(t);
+        src = s;
+      } else {
+        // Nothing loaded yet: a soft tone.
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.value = midiToFreq(midi);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(0.5, t + 0.005);
+        env.gain.setTargetAtTime(0, t + 0.005, 0.6);
+        osc.connect(env);
+        env.connect(filter);
+        osc.start(t);
+        osc.stop(t + 4);
+        src = osc;
+      }
     }
     const voice: Voice = { midi, src, gain, start: t, released: false };
     const list = this.voices.get(midi) ?? [];
@@ -307,4 +456,4 @@ function toBuffer(data: Float32Array): AudioBuffer {
   return buf;
 }
 
-export const piano = new PianoSynth();
+export const piano = new Piano();

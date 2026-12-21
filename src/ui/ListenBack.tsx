@@ -65,7 +65,7 @@ export function ListenBack({ take, recording, id }: { take: TakeNote[]; recordin
       timer.current = window.setTimeout(() => setPlaying(false), playTake(take));
     }
   };
-  const save = () => download(wav ?? wavOf(renderTake(take), RENDER_RATE), `keyfall-${id}-${dayKey()}.wav`);
+  const save = () => download(wav ?? wavOf(renderTake(take, (m, v) => piano.tone(m, v)), RENDER_RATE), `keyfall-${id}-${dayKey()}.wav`);
   const keep = () => {
     const next = text.trim();
     if (next !== saved) setFocus(id, next);

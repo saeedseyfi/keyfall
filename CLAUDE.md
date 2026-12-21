@@ -17,6 +17,7 @@ npm run typecheck                                 # tsc for src/, vite.config.ts
 npm run build                                     # typecheck, then build dist/
 npm run preview                                   # serve dist/, where the service worker runs
 npm run glyphs                                    # regenerate src/lib/notation/glyphs.ts
+npm run piano                                     # regenerate the piano's recordings (needs ffmpeg)
 npm run bench:fetch                               # download the microphone benchmark's recordings, once
 npm run bench -- --set tune --only songs          # microphone benchmark (bench/README.md)
 ```
@@ -42,7 +43,7 @@ src/ui/Practice.tsx creates one session, one audio `Scheduler` and one `FrameBus
 
 ### Inputs
 - MIDI, computer keys, on-screen keys and the microphone all report to the `input` hub (src/lib/input/hub.ts) as `NoteEvent`s timed with `performance.now()`.
-- src/lib/sound.ts plays the synth for the player's own presses: never for the microphone, and for MIDI only when the `midiSound` setting is on. The practice screen, lessons, trainer, free play and the on-screen keyboard subscribe to the hub for their own logic.
+- src/lib/sound.ts plays the piano for the player's own presses: never for the microphone, and for MIDI only when the `midiSound` setting is on. The practice screen, lessons, trainer, free play and the on-screen keyboard subscribe to the hub for their own logic.
 - The pitch detector (src/lib/input/pitch.ts) is pure and is tested with synthetic tones. mic.ts feeds it live audio, tells it which notes are expected next and drops keys the app itself just played.
 - How loud the microphone hears the piano varies with the phone, the distance and the instrument, so the detector has no loudness floor above near silence: an attack must rise over the room's background, which it learns while no key sounds.
 - The detector marks the keys it is sure of. src/lib/practice/listening.ts holds the microphone rules the practice screen and the benchmark share: which keys to expect, which heard keys are judged (a key that would be credited, or a sure one within an octave of the player's notes, which then counts as a wrong note), and `MIC_DELAY_MS`, the session's `inputDelayMs` while the microphone listens, so a note stays open until the detector's late report of it can arrive.
@@ -51,7 +52,9 @@ src/ui/Practice.tsx creates one session, one audio `Scheduler` and one `FrameBus
 - camera.ts has the same states for the camera, which src/ui/Mirror.tsx shows as a mirror with posture checks. Nothing is recorded.
 
 ### Audio
-src/lib/audio/engine.ts owns the shared AudioContext, created on first use from a user gesture through `audio.ensure()`. piano.ts is a synthesised piano. scheduler.ts schedules accompaniment and metronome clicks 120 ms ahead on the AudioContext clock.
+- src/lib/audio/engine.ts owns the shared AudioContext, created on first use from a user gesture through `audio.ensure()`. scheduler.ts schedules accompaniment and metronome clicks 120 ms ahead on the AudioContext clock.
+- piano.ts plays recordings of a Steinway from the University of Iowa Musical Instrument Samples: every third key from C1 to C8 at pp, mf and ff, as MP3s in public/piano/. A note plays the nearest recorded key at the dynamic nearest its velocity (`keyOf`, `layerOf`), and `dbOf` keeps loudness continuous with velocity. Recordings load on demand, the piece's keys first (`prepare`), and decode at their own 32 kHz. Until one loads a soft tone stands in, and where they can't load the synthesised piano (`renderPianoTone`, harmonic so it measures in tune) does.
+- scripts/piano-samples.mjs makes the recordings and src/lib/audio/samples.ts, their tuning corrections and gains: run `npm run piano` instead of editing either. It measures each recording's pitch as a tuner reads it and tunes it to equal temperament up to C6, with the recorded piano's stretch, smoothed, above. render.ts mixes a take with the loaded recordings, else the synth.
 
 ### Installing and offline
 - public/manifest.webmanifest makes Keyfall installable; its paths are relative, like the build's. The PNGs in public/icons are renders of the logo in public/favicon.svg, full-bleed for the maskable and Apple icons.
