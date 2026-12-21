@@ -30,6 +30,7 @@ npm run bench -- --set tune --only songs          # microphone benchmark (bench/
 - A song is a `SongDef` (src/lib/music/score.ts) in Keyfall's text notation, one string per hand and voice. `scoreOf` in src/lib/music/parse.ts turns it into a `Score`; `buildScore` also returns the parse errors and warnings. Notes are sorted by start, then pitch, a note's `id` is its index, and all times are in quarter-note beats.
 - `PracticeSession` (src/lib/practice/session.ts) is the practice engine: the transport in beats, the Wait, Play and Listen modes, which notes are the player's and which are accompaniment (`isUser`), judging, loops and results. It never reads the clock: callers pass the time to `update(now)` and `noteOn(midi, time)`, which is how session.test.ts drives it.
 - A session can take a `Goal`, the setup a piece is meant for: `SONG_GOAL` for library songs, a lesson step's preset for lessons. `starCap` limits the stars of a run with an easier setup, and the result says which (`capped`).
+- `featuresOf` (src/lib/music/features.ts) reads what a piece asks of the player from its notation: metre, note values, key, accidentals, ledger notes, chords, shifts, the thumb passing under and hands together.
 - `layoutSheet` (src/lib/notation/layout.ts) places a Score on a grand staff with x proportional to time, so the sheet scrolls under a fixed cursor. glyphs.ts is generated from the Bravura font by scripts/extract-glyphs.mjs: change the script and run `npm run glyphs` instead of editing it.
 
 ### The practice screen
@@ -56,10 +57,12 @@ src/lib/audio/engine.ts owns the shared AudioContext, created on first use from 
 - Shared state lives in module singletons: `store`, `input`, `midi`, `mic`, `computerKeys`, `audio`, `piano` and `pwa`. Components read the ones they display through `useSyncExternalStore` hooks such as `useSettings`, `useProgress` and `useKeysBase`.
 - src/lib/store.ts saves settings and progress under one localStorage key and merges saved settings over `DEFAULT_SETTINGS`, so a new setting needs a default there. Storage errors are swallowed, so the app also runs where storage is blocked.
 - Progress keeps each library song's practice setup (`setups`). `streakOf` works out the streak and its freezes from the practised days, and `lessonsDone` keeps the lessons finished with a star.
-- Routes are plain hashes: `#songs`, `#play-<song id>`, `#lesson-<lesson id>`. A new page needs a `Route` case and a `parseHash` entry in src/lib/router.ts, and an entry in `pageFor`, `TITLES` and, for list pages, `NAV` in src/App.tsx.
+- Progress also keeps what happens with a teacher (`teacher`): the week's tasks, notes, filed lessons and the teacher's marks on skills. src/lib/teacher.ts sums up the practice since the last lesson for the Teacher page. `exportState` and `importState` write everything to a file and read it back over the defaults.
+- Routes are plain hashes: `#songs`, `#teacher`, `#play-<song id>`, `#lesson-<lesson id>`. A new page needs a `Route` case and a `parseHash` entry in src/lib/router.ts, and an entry in `pageFor`, `TITLES` and, for list pages, `NAV` in src/App.tsx.
 
 ### Content
 - src/content/songs.ts is the song library. Songs are public-domain melodies in Keyfall's own arrangements, without lyrics.
+- src/content/skills.ts is the skills map: what a player learns on the way to ABRSM Grade 1 and RCM Level 1, in nine strands and four stages, each skill with a test, who can judge it (the app, a MIDI keyboard or a teacher), the skills it needs and its sources.
 - src/content/course.ts is the course: units of lessons made of `read`, `find`, `quiz` and `play` steps. A `play` step opens the practice screen with an exercise or a library song.
 - The content tests require every song and exercise to parse without errors or warnings and every song to lay out on the sheet.
 

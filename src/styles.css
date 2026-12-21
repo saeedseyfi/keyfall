@@ -1438,6 +1438,136 @@ input[type='range'] {
   }
 }
 
+/* Teacher ------------------------------------------------------------------------- */
+
+.text-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+textarea.text-input {
+  resize: vertical;
+  line-height: 1.45;
+}
+.text-input::placeholder {
+  color: var(--muted);
+}
+.field.wide {
+  max-width: 640px;
+}
+.tasks,
+.marks,
+.plain-list,
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tasks {
+  align-self: stretch;
+  max-width: 640px;
+}
+.tasks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.tasks li:last-child {
+  border-bottom: 0;
+}
+.tasks .check {
+  flex: 1;
+  padding: 4px 0;
+}
+.tasks .check input:checked + span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.task-add {
+  display: flex;
+  gap: 8px;
+  align-self: stretch;
+  max-width: 640px;
+  margin-top: 6px;
+}
+.marks {
+  align-self: stretch;
+}
+.marks li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.marks li p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.marks small {
+  font-size: 13px;
+}
+.later,
+.history {
+  align-self: stretch;
+}
+.later summary,
+.history summary {
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.history li {
+  border-bottom: 1px solid var(--line);
+}
+.history-notes {
+  white-space: pre-wrap;
+}
+.teacher-stats {
+  margin: 12px 0 8px;
+}
+.list-head {
+  margin: 14px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.plain-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 36px;
+}
+.summary-actions {
+  margin: 12px 0 8px;
+}
+.summary-text {
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.confirm {
+  align-self: stretch;
+  max-width: 640px;
+  margin-top: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.confirm p {
+  margin: 0 0 10px;
+}
+.teacher-card > p {
+  margin: 0 0 4px;
+}
+
 /* Keyboard ------------------------------------------------------------------------ */
 
 .keyboard {

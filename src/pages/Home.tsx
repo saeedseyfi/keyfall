@@ -4,7 +4,8 @@ import { SONGS, songById } from '../content/songs';
 import { scoreOf } from '../lib/music/parse';
 import type { Hand, SongDef } from '../lib/music/score';
 import { PracticeSession } from '../lib/practice/session';
-import { FREEZES, dayKey, lastDays, lessonsDone, streakOf, useProgress, useSettings } from '../lib/store';
+import { FREEZES, dayKey, lastDays, lessonsDone, streakOf, updateTeacher, useProgress, useSettings, type Teacher } from '../lib/store';
+import { shortDate } from '../lib/teacher';
 import { FallingNotes } from '../ui/FallingNotes';
 import { FrameBus, FrameContext } from '../ui/frame';
 import { rangeFor } from '../ui/geometry';
@@ -69,6 +70,37 @@ function GoalMeter({ minutes, goal }: { minutes: number; goal: number }) {
       </div>
       <span className="muted">{minutes >= goal ? 'Goal reached' : `${goal - minutes} min to your goal`}</span>
     </div>
+  );
+}
+
+/** This week's tasks from the teacher, to tick off between lessons. */
+function TeacherCard({ teacher }: { teacher: Teacher }) {
+  const { tasks, next } = teacher;
+  if (tasks.length === 0 && !next) return null;
+  return (
+    <section className="card teacher-card">
+      <div className="section-head">
+        <h2>From your teacher</h2>
+        <a href="#teacher">Open</a>
+      </div>
+      {next && <p className="muted">Next lesson {next >= dayKey() ? shortDate(next) : `was ${shortDate(next)}`}</p>}
+      {tasks.length > 0 && (
+        <ul className="tasks">
+          {tasks.map((task) => (
+            <li key={task.id}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={task.done}
+                  onChange={(e) => updateTeacher((t) => ({ ...t, tasks: t.tasks.map((x) => (x.id === task.id ? { ...x, done: e.target.checked } : x)) }))}
+                />
+                <span>{task.text}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -231,6 +263,8 @@ export function Home() {
           <span className="stat-value">{stars}</span>
         </div>
       </section>
+
+      <TeacherCard teacher={progress.teacher} />
 
       <InstallCard />
 

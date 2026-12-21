@@ -10,6 +10,7 @@ export type Route =
   | { page: 'lesson'; id: string }
   | { page: 'trainer' }
   | { page: 'free' }
+  | { page: 'teacher' }
   | { page: 'options' };
 
 export function parseHash(hash: string): Route {
@@ -25,6 +26,8 @@ export function parseHash(hash: string): Route {
       return { page: 'trainer' };
     case 'free-play':
       return { page: 'free' };
+    case 'teacher':
+      return { page: 'teacher' };
     case 'options':
       return { page: 'options' };
     default:

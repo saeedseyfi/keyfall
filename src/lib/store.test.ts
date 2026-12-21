@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { FREEZES, dayKey, lessonsDone, streakOf, type Progress } from './store';
+import {
+  DEFAULT_SETTINGS,
+  EMPTY_PROGRESS,
+  FREEZES,
+  dayKey,
+  exportState,
+  finishTeacherLesson,
+  importState,
+  lessonsDone,
+  markSkill,
+  store,
+  streakOf,
+  updateTeacher,
+  type Progress,
+} from './store';
 
 const NOW = new Date('2026-12-20T15:00:00');
 
@@ -13,7 +27,7 @@ function dateBefore(days: number): string {
 function practised(daysAgo: number[], seconds = 300): Progress {
   const days: Record<string, number> = {};
   for (const n of daysAgo) days[dateBefore(n)] = seconds;
-  return { songs: {}, lessons: {}, days, trainer: { best: 0, answered: 0, correct: 0 }, setups: {} };
+  return { ...EMPTY_PROGRESS, days };
 }
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -51,5 +65,69 @@ describe('lessons', () => {
     const p = practised([]);
     p.lessons = { a: { stars: 0, at: '' }, b: { stars: 2, at: '' } };
     expect(Object.keys(lessonsDone(p))).toEqual(['b']);
+  });
+});
+
+describe('a copy in a file', () => {
+  it('brings back the same settings and progress', () => {
+    store.reset();
+    store.setSettings({ dailyGoal: 20, view: 'sheet' });
+    store.updateProgress((p) => ({ ...p, days: { '2026-12-01': 600 } }));
+    markSkill('tech.posture', 'working', '2026-12-01');
+    const file = exportState();
+    store.reset();
+    expect(importState(file)).toBe(true);
+    expect(store.settings.dailyGoal).toBe(20);
+    expect(store.settings.view).toBe('sheet');
+    expect(store.progress.days).toEqual({ '2026-12-01': 600 });
+    expect(store.progress.teacher.marks['tech.posture']).toEqual({ level: 'working', on: '2026-12-01' });
+  });
+
+  it('fills in what an older copy lacks', () => {
+    store.reset();
+    const old = { app: 'keyfall', version: 1, settings: { dailyGoal: 15 }, progress: { days: { '2026-11-30': 120 } } };
+    expect(importState(JSON.stringify(old))).toBe(true);
+    expect(store.settings.dailyGoal).toBe(15);
+    expect(store.settings.view).toBe(DEFAULT_SETTINGS.view);
+    expect(store.progress.teacher).toEqual(EMPTY_PROGRESS.teacher);
+    expect(store.progress.songs).toEqual({});
+  });
+
+  it('drops task lists that are not lists', () => {
+    store.reset();
+    const odd = { app: 'keyfall', settings: {}, progress: { teacher: { tasks: 'scales', lessons: 3, notes: 'Hi' } } };
+    expect(importState(JSON.stringify(odd))).toBe(true);
+    expect(store.progress.teacher.tasks).toEqual([]);
+    expect(store.progress.teacher.lessons).toEqual([]);
+    expect(store.progress.teacher.notes).toBe('Hi');
+  });
+
+  it('turns down anything else and keeps what is there', () => {
+    store.reset();
+    store.setSettings({ dailyGoal: 30 });
+    expect(importState('not json')).toBe(false);
+    expect(importState(JSON.stringify({ settings: {}, progress: {} }))).toBe(false);
+    expect(importState(JSON.stringify({ app: 'keyfall', settings: {}, progress: { days: [] } }))).toBe(false);
+    expect(store.settings.dailyGoal).toBe(30);
+  });
+});
+
+describe('teacher', () => {
+  it('files a lesson with its notes and tasks, and unticks the tasks for the next weeks', () => {
+    store.reset();
+    updateTeacher((t) => ({ ...t, notes: ' Wrist level. ', tasks: [{ id: 'a', text: 'C major scale', done: true }] }));
+    finishTeacherLesson('2026-12-14');
+    const t = store.progress.teacher;
+    expect(t.lessons).toEqual([{ on: '2026-12-14', notes: 'Wrist level.', tasks: [{ id: 'a', text: 'C major scale', done: true }] }]);
+    expect(t.notes).toBe('');
+    expect(t.tasks).toEqual([{ id: 'a', text: 'C major scale', done: false }]);
+  });
+
+  it('sets and clears a mark', () => {
+    store.reset();
+    markSkill('tech.hand-shape', 'secure', '2026-12-14');
+    expect(store.progress.teacher.marks).toEqual({ 'tech.hand-shape': { level: 'secure', on: '2026-12-14' } });
+    markSkill('tech.hand-shape', null);
+    expect(store.progress.teacher.marks).toEqual({});
   });
 });

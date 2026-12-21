@@ -11,7 +11,8 @@ A piano learning app for the browser. Notes fall onto an on-screen keyboard whil
 - **Course**: 8 units of 3 lessons, from finding C to playing with both hands, sharps and flats, chords and a final piece. Lessons mix short explanations, find-the-key tasks, quizzes and exercises, most of them played in time below full tempo. A lesson counts as done once every piece in it has earned a star.
 - **Note trainer**: name notes on the treble or bass staff by playing the key or picking the letter.
 - **Free play**: shows the notes and chord you play, with a metronome and the sustain pedal.
-- **Progress**: stars, practice minutes, a daily goal and a streak, saved in the browser. A missed day spends a streak freeze instead of ending the streak: you start with two and earn one for every seven days in a row, up to three.
+- **Progress**: stars, practice minutes, a daily goal and a streak, saved in the browser. A missed day spends a streak freeze instead of ending the streak: you start with two and earn one for every seven days in a row, up to three. Options saves a copy of it all to a file and loads it back, on the same device or another.
+- **Teacher**: a page to open at lessons with a teacher. It sums up the practice since the last lesson and copies it as text, keeps the week's tasks (ticked off on Home), and lets the teacher mark the skills Keyfall can't judge, such as posture, hand shape and fingering, with notes from each lesson.
 - **Install and offline**: Keyfall installs as an app from the browser (on iPhone and iPad through Share > Add to Home Screen, in Safari on a Mac through File > Add to Dock) and runs offline once it has loaded. A new version downloads in the background and starts when you choose Update, or the next time you open Keyfall.
 
 ## Playing along
@@ -57,7 +58,7 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 | `src/lib/practice` | The practice session: wait and play modes, judging, loops, results |
 | `src/lib/audio` | Audio engine, the synthesised piano and the playback scheduler |
 | `src/lib/input` | MIDI, computer keys and microphone pitch detection, merged into one note stream |
-| `src/content` | The song library and the course |
+| `src/content` | The song library, the course and the skills map it follows |
 | `src/ui` | Keyboard, falling notes, sheet view and the practice screen |
 | `src/pages` | One component per page |
 | `src/sw.js` | The service worker that keeps the app offline |
