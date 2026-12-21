@@ -206,8 +206,7 @@ export function lessonStatus(s: JourneyState, lesson: Lesson): LessonStatus {
   if (unitStatus(s, u).state === 'locked') return { state: 'locked', needs: { unit: PATH[PATH.indexOf(u) - 1] } };
   const at = u.unit.lessons.indexOf(lesson);
   const before = u.unit.lessons.slice(0, at);
-  const missing = before.find((l) => !isDone(s, l.id));
-  if (missing) return { state: 'locked', needs: { lesson: missing } };
+  if (before.some((l) => !isDone(s, l.id))) return { state: 'locked', needs: { lesson: before[at - 1] } };
   const proof = u.proofs.find((p) => before.some((l) => l.id === p.after) && !s.signed[p.id] && !p.items.some((i) => s.runs[i]?.good.length));
   return proof ? { state: 'locked', needs: { proof } } : { state: 'open' };
 }

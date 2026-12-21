@@ -15,6 +15,7 @@ import { clickUnit, type TakeNote } from '../lib/practice/session';
 import { lessonsDone, markActivity, store, useSettings } from '../lib/store';
 import { chordsOf } from '../lib/takes/follow';
 import { Ear } from '../lib/takes/hear';
+import { Place } from '../lib/takes/place';
 import { read } from '../lib/takes/judge';
 import { keysSource } from '../lib/takes/keys';
 import { keepRecording, type Take } from '../lib/takes/library';
@@ -79,6 +80,8 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
   const [take, setTake] = useState<Take | null>(null);
   const timers = useRef<number[]>([]);
   const heard = useRef({ notes: [] as number[], last: 0, from: 0, presses: [] as TakeNote[], down: new Map<number, TakeNote>() });
+  const place = useRef(new Place(chords));
+  const placed = useCallback(() => (phaseNow.current === 'playing' ? place.current.beat : phaseNow.current === 'ready' ? 0 : null), []);
   const onRunRef = useRef(onRun);
   onRunRef.current = onRun;
   // Names are written by the staff until reading it is taught.
@@ -97,7 +100,6 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
     },
     [],
   );
-  useEffect(() => piano.prepare([]), []);
 
   // What the player plays tells when the take is over; from a MIDI keyboard it is the take.
   useEffect(
@@ -118,6 +120,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
         }
         if (e.on) {
           h.notes.push(e.midi);
+          place.current.hear(e.midi, e.time);
           h.last = performance.now();
         }
       }),
@@ -196,9 +199,10 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
       mic.tape.start(true);
       const t = performance.now();
       heard.current = { notes: [], last: t, from: t, presses: [], down: new Map() };
+      place.current = new Place(chords);
       setPhase('playing');
     });
-  }, [score, bpm, setPhase]);
+  }, [score, chords, bpm, setPhase]);
 
   // The look through a piece to sight-read counts down to its count-in.
   useEffect(() => {
@@ -255,7 +259,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
           ) : (
             <>
               <div className="perform-page">
-                <TakeSheet score={score} showFingers={settings.fingers} letters={letters} label="The music to play" />
+                <TakeSheet score={score} showFingers={settings.fingers} letters={letters} place={placed} label="The music to play" />
                 {phase === 'count' && (
                   <div className="count-in" aria-live="assertive">
                     {count || ''}

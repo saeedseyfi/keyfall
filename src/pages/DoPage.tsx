@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { activityById } from '../content/activities';
-import { back, go } from '../lib/router';
+import { back } from '../lib/router';
 import { PieceCoach } from '../ui/Coach';
 import { Do } from '../ui/Do';
 import { NotThere } from './TestPage';
@@ -30,17 +30,5 @@ export function PlayPage({ id }: { id: string }) {
   const [real, setReal] = useState(false);
   if (activity?.kind !== 'play') return <NotThere what="This piece doesn’t exist." onBack={leave} />;
   if (real) return <DoPage id={id} />;
-  return (
-    <PieceCoach
-      id={id}
-      def={activity.song}
-      onBack={leave}
-      onReady={() => setReal(true)}
-      extra={
-        <button className="btn ghost" onClick={() => go(`do-${id}`)}>
-          Play it for real
-        </button>
-      }
-    />
-  );
+  return <PieceCoach id={id} def={activity.song} onBack={leave} onReady={() => setReal(true)} />;
 }

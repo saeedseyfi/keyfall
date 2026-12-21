@@ -60,9 +60,7 @@ function WeekChart({ days, goal }: { days: Day[]; goal: number }) {
   return (
     <div className="week">
       <div className="week-plot">
-        <div className="week-goal" style={{ bottom: `${(goal / top) * 100}%` }}>
-          <span>Goal {goal} min</span>
-        </div>
+        <div className="week-goal" style={{ bottom: `${(goal / top) * 100}%` }} />
         {days.map((d, i) => (
           <div
             key={d.key}
@@ -101,9 +99,14 @@ function WeekChart({ days, goal }: { days: Day[]; goal: number }) {
           </span>
         ))}
       </div>
-      <button className="link-btn" onClick={() => setTable(true)}>
-        Show as table
-      </button>
+      <div className="week-foot">
+        <span className="muted">
+          <i className="week-goal-key" aria-hidden="true" /> Your goal, {goal} minutes
+        </span>
+        <button className="link-btn" onClick={() => setTable(true)}>
+          Show as table
+        </button>
+      </div>
     </div>
   );
 }

@@ -32,15 +32,13 @@ export function Path() {
       ))}
       <section>
         <p className="stage-head">Beyond Grade 1</p>
-        <div className="unit-card">
-          <ul className="path-list">
-            {BEYOND.map((id) => (
-              <li key={id}>
-                <Row href={now ? undefined : `#play-${id}`} title={activityById(id)!.title} note={now ? 'Opens at the end of the path' : 'A piece to grow into'} mark={now ? 'locked' : 'open'} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul className="path-list">
+          {BEYOND.map((id) => (
+            <li key={id}>
+              <Row href={now ? undefined : `#play-${id}`} title={activityById(id)!.title} note={now ? 'Opens at the end of the path' : 'A piece to grow into'} mark={now ? 'locked' : 'open'} />
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );

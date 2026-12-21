@@ -112,6 +112,9 @@ export interface StaffLayout {
 
 export interface SheetLayout {
   sp: number;
+  /** x of any beat. */
+  xOf: (beat: number) => number;
+  /** Pixels to a beat where they are all alike, as they are unless the sheet is set for a page. */
   pxPerBeat: number;
   /** x of beat 0. */
   x0: number;
@@ -132,10 +135,14 @@ export interface LayoutOptions {
   hands?: Hand[];
   /** Staff space in pixels; the height then follows from it. */
   sp?: number;
-  /** Horizontal spacing, which never drops below what the notes need. */
-  pxPerBeat?: number;
-  /** Whether the music ends here with a final double bar, or carries on in the next system. Defaults to true. */
-  final?: boolean;
+  /** Sets the score as a system of a page, spaced as in print rather than by time. */
+  page?: {
+    /** Width to fill in pixels; without one the music takes its natural width. */
+    width?: number;
+    /** The first system writes the time signature, and the last ends in a double bar. */
+    first: boolean;
+    last: boolean;
+  };
 }
 
 interface ChordSeg {
@@ -155,6 +162,94 @@ interface ChordSeg {
 
 /** Standard stem length in staff spaces. */
 const STEM = 3.5;
+
+/** Staff spaces from a bar line to the beat after it, and when that beat opens with an accidental. */
+export const BAR_GAP = 1.15;
+const BAR_GAP_ACCIDENTAL = 2.2;
+/** From the thin to the thick line of a final double bar. */
+const FINAL_BAR = 0.6;
+
+/** Ids of the notes that need a sharp, flat or natural written before them. */
+function accidentalsOf(score: Score): Set<number> {
+  const key = keyAlterations(score.keyFifths);
+  const inBar = new Map<string, number>();
+  const out = new Set<number>();
+  let bar = -1;
+  for (const n of score.notes) {
+    const m = measureAt(score, n.start);
+    if (m !== bar) {
+      inBar.clear();
+      bar = m;
+    }
+    const line = `${n.hand}${n.spelling.step}${n.spelling.octave}`;
+    if ((inBar.get(line) ?? key[n.spelling.step]) === n.spelling.alter) continue;
+    inBar.set(line, n.spelling.alter);
+    out.add(n.id);
+  }
+  return out;
+}
+
+/** Room for a quarter note in print, in staff spaces. A note twice as long gets 1.4 times the room. */
+const QUARTER_ROOM = 3;
+const roomFor = (beats: number) => QUARTER_ROOM * 1.4 ** Math.log2(beats);
+/** The least space between one note and the next, or a note and a bar line. */
+const APART = 0.45;
+
+/** How far what starts on a beat reaches to each side of it, in staff spaces. */
+interface Reach {
+  hand: Hand;
+  start: number;
+  left: number;
+  right: number;
+}
+
+function reachesOf(segs: ChordSeg[], score: Score, accidentals: Set<number>): Reach[] {
+  const HEAD = 0.6;
+  const out: Reach[] = segs.map((cs) => {
+    const { value, dots, start } = cs.seg;
+    const ps = cs.notes.map((n) => staffPos(n, cs.hand === 'R' ? 'treble' : 'bass')).sort((a, b) => a - b);
+    // Notes a step apart stand on both sides of the stem, and accidentals near each other in columns.
+    const second = ps.some((p, i) => i > 0 && p - ps[i - 1] === 1) ? 1.1 : 0;
+    const signs = cs.first ? cs.notes.filter((n) => accidentals.has(n.id)).length : 0;
+    const flag = cs.beam < 0 && cs.stemUp && (value === 'e' || value === 's' || value === 't') ? 1 : 0;
+    return {
+      hand: cs.hand,
+      start,
+      left: HEAD + (signs ? 0.15 + 1.1 * signs : 0) + (cs.stemUp ? 0 : second),
+      right: (value === 'w' ? 0.85 : HEAD) + Math.max(flag, dots ? 0.75 : 0) + (cs.stemUp ? second : 0),
+    };
+  });
+  for (const r of score.rests) for (const seg of splitDuration(r.start, r.dur, score.measures, beamUnit(score.time))) out.push({ hand: r.hand, start: seg.start, left: HEAD, right: HEAD + (seg.dots ? 0.6 : 0) });
+  return out;
+}
+
+/** Spaces music as print does: more room for longer notes, though less than in proportion, and nothing touching. `bars` maps the beats bar lines stand before to their distance. Returns the place of a beat in staff spaces from the first. */
+function printed(reaches: Reach[], bars: Map<number, number>, length: number): (beat: number) => number {
+  const beats: number[] = [];
+  for (const b of [0, length, ...bars.keys(), ...reaches.map((r) => r.start)].sort((a, c) => a - c)) if (!beats.length || b - beats[beats.length - 1] > EPS) beats.push(b);
+  const xs = [0];
+  const at = (beat: number) => xs[beats.findIndex((b) => Math.abs(b - beat) < EPS)];
+  const last = new Map<Hand, { start: number; right: number }>();
+  beats.forEach((beat, i) => {
+    const here = reaches.filter((r) => Math.abs(r.start - beat) < EPS);
+    if (i) {
+      const bar = [...bars].find(([b]) => Math.abs(b - beat) < EPS)?.[1];
+      let x = xs[i - 1] + roomFor(beat - beats[i - 1]);
+      for (const [hand, before] of last) {
+        const edge = at(before.start) + before.right + APART;
+        if (bar !== undefined) x = Math.max(x, edge + bar);
+        for (const r of here) if (r.hand === hand) x = Math.max(x, edge + r.left);
+      }
+      xs.push(x);
+    }
+    for (const r of here) last.set(r.hand, { start: beat, right: Math.max(r.right, last.get(r.hand)?.start === beat ? last.get(r.hand)!.right : 0) });
+  });
+  return (beat) => {
+    const i = Math.max(1, beats.findIndex((b) => b >= beat - EPS));
+    const [a, b] = beat > length ? [beats.length - 2, beats.length - 1] : [i - 1, i];
+    return xs[a] + ((beat - beats[a]) / (beats[b] - beats[a])) * (xs[b] - xs[a]);
+  };
+}
 
 export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
   const hands = opts.hands ?? (score.hands.length ? score.hands : (['R'] as Hand[]));
@@ -192,92 +287,6 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
   });
   const staffOf = (h: Hand) => staves.find((s) => s.hand === h);
   const posY = (st: StaffLayout, p: number) => st.bottom - (p * sp) / 2;
-
-  // Horizontal scale from the shortest written note.
-  const minDur = Math.min(1, ...score.notes.map((n) => n.dur));
-  const pxPerBeat = Math.max(6.5 * sp, (3 * sp) / minDur, opts.pxPerBeat ?? 0);
-
-  // Header: clef, key signature, time signature.
-  const keyCount = Math.abs(score.keyFifths);
-  const [num, den] = score.time;
-  const digitsWidth = (n: number) => String(n).split('').reduce((w, d) => w + GLYPHS[`timeSig${d}` as GlyphName].w, 0);
-  const timeW = Math.max(digitsWidth(num), digitsWidth(den));
-  // A grand staff opens with a brace and a system line.
-  const grand = hands.length === 2;
-  const systemH = grand ? 8 * sp + gap * sp : 4 * sp;
-  const braceScale = systemH / ((GLYPHS.brace.box[3] - GLYPHS.brace.box[1]) * sp);
-  const braceW = GLYPHS.brace.w * braceScale * sp;
-  const lineX = 0.2 * sp + braceW + 0.25 * sp;
-  const clefX = grand ? lineX + 0.7 * sp : 0.6 * sp;
-  const headerWidth = clefX + (GLYPHS.gClef.w + 0.8 + keyCount * 1.05 + 0.6 + timeW + 1.4) * sp;
-  const x0 = headerWidth + 1.5 * sp;
-  const xOf = (beat: number) => x0 + beat * pxPerBeat;
-  const width = xOf(score.length) + 3 * sp;
-
-  const header: Item[] = [];
-  const items: Item[] = [];
-  const lineW = ENGRAVING.staffLineThickness * sp;
-
-  for (const st of staves) {
-    // Staff lines run under the header and the music.
-    for (let i = 0; i < 5; i++) {
-      const ly = st.top + i * sp;
-      items.push({ t: 'line', x1: 0, y1: ly, x2: opts.final === false ? xOf(score.length) - 0.9 * sp : width - 2 * sp, y2: ly, w: lineW, cls: 'staff' });
-      header.push({ t: 'line', x1: 0, y1: ly, x2: headerWidth, y2: ly, w: lineW, cls: 'staff' });
-    }
-    for (const out of [header, items]) {
-      let hx = clefX;
-      out.push({ t: 'glyph', name: st.clef === 'treble' ? 'gClef' : 'fClef', x: hx, y: posY(st, st.clef === 'treble' ? 2 : 6) });
-      hx += GLYPHS.gClef.w * sp + 0.8 * sp;
-      const sym: GlyphName = score.keyFifths >= 0 ? 'accidentalSharp' : 'accidentalFlat';
-      for (const p of keySignaturePositions(score.keyFifths, st.clef)) {
-        out.push({ t: 'glyph', name: sym, x: hx, y: posY(st, p) });
-        hx += 1.05 * sp;
-      }
-      hx += 0.6 * sp;
-      if (out === items) {
-        const drawDigits = (n: number, p: number) => {
-          let dx = hx + (timeW - digitsWidth(n)) * sp * 0.5;
-          for (const d of String(n)) {
-            const name = `timeSig${d}` as GlyphName;
-            out.push({ t: 'glyph', name, x: dx, y: posY(st, p) });
-            dx += GLYPHS[name].w * sp;
-          }
-        };
-        drawDigits(num, 6);
-        drawDigits(den, 2);
-      }
-    }
-  }
-  if (grand) {
-    for (const out of [header, items]) {
-      out.push({ t: 'glyph', name: 'brace', x: 0.2 * sp, y: staves[1].bottom, scale: braceScale });
-      out.push({ t: 'line', x1: lineX, y1: staves[0].top, x2: lineX, y2: staves[1].bottom, w: ENGRAVING.thinBarlineThickness * sp, cls: 'bar' });
-    }
-  }
-
-  // Bar lines and numbers.
-  const sysTop = staves[0].top;
-  const sysBottom = staves[staves.length - 1].bottom;
-  const barW = ENGRAVING.thinBarlineThickness * sp;
-  score.measures.forEach((m, i) => {
-    if (i > 0) {
-      const bx = xOf(m.start) - 0.9 * sp;
-      items.push({ t: 'line', x1: bx, y1: sysTop, x2: bx, y2: sysBottom, w: barW, cls: 'bar' });
-    }
-    if (m.number > 0) {
-      // In the free band at the top of the sheet, above ledger lines and fingering.
-      items.push({ t: 'text', x: xOf(m.start) - 0.9 * sp, y: 1.3 * sp, text: String(m.number), cls: 'mnum' });
-    }
-  });
-  if (opts.final === false) {
-    const bx = xOf(score.length) - 0.9 * sp;
-    items.push({ t: 'line', x1: bx, y1: sysTop, x2: bx, y2: sysBottom, w: barW, cls: 'bar' });
-  } else {
-    const endX = xOf(score.length) + 0.6 * sp;
-    items.push({ t: 'line', x1: endX, y1: sysTop, x2: endX, y2: sysBottom, w: barW, cls: 'bar' });
-    items.push({ t: 'line', x1: endX + 0.6 * sp, y1: sysTop, x2: endX + 0.6 * sp, y2: sysBottom, w: ENGRAVING.thickBarlineThickness * sp, cls: 'bar' });
-  }
 
   // Chord segments per hand and voice.
   const unit = beamUnit(score.time);
@@ -338,6 +347,105 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
       }
       flush();
     }
+  }
+
+  // Header: clef, key signature, time signature.
+  const keyCount = Math.abs(score.keyFifths);
+  const [num, den] = score.time;
+  const digitsWidth = (n: number) => String(n).split('').reduce((w, d) => w + GLYPHS[`timeSig${d}` as GlyphName].w, 0);
+  const page = opts.page;
+  const meter = !page || page.first;
+  const timeW = meter ? Math.max(digitsWidth(num), digitsWidth(den)) : -1;
+  // A grand staff opens with a brace and a system line.
+  const grand = hands.length === 2;
+  const systemH = grand ? 8 * sp + gap * sp : 4 * sp;
+  const braceScale = systemH / ((GLYPHS.brace.box[3] - GLYPHS.brace.box[1]) * sp);
+  const braceW = GLYPHS.brace.w * braceScale * sp;
+  const lineX = 0.2 * sp + braceW + 0.25 * sp;
+  const clefX = grand ? lineX + 0.7 * sp : 0.6 * sp;
+  const headerWidth = clefX + (GLYPHS.gClef.w + 0.8 + keyCount * 1.05 + 0.6 + timeW + 1.4) * sp;
+  const x0 = headerWidth + 1.5 * sp;
+
+  // Horizontal places: in proportion to time, on a scale set by the shortest note, or as in print.
+  const accidentals = accidentalsOf(score);
+  const barGap = new Map(score.measures.slice(1).map((m) => [m.start, score.notes.some((n) => accidentals.has(n.id) && Math.abs(n.start - m.start) < EPS) ? BAR_GAP_ACCIDENTAL : BAR_GAP]));
+  let pxPerBeat = Math.max(6.5, 3 / Math.min(1, ...score.notes.map((n) => n.dur))) * sp;
+  let xOf = (beat: number) => x0 + beat * pxPerBeat;
+  if (page) {
+    const place = printed(reachesOf(segs, score, accidentals), new Map([...barGap, [score.length, page.last ? BAR_GAP + FINAL_BAR : BAR_GAP]]), score.length);
+    // Stretched to the end of the line, unless there is too little music to fill it.
+    const natural = place(score.length) * sp;
+    const fill = page.width ? (page.width - x0 + BAR_GAP * sp - 1) / natural : 1;
+    const k = (fill > 2 ? 1.2 : fill) * sp;
+    xOf = (beat) => x0 + place(beat) * k;
+    pxPerBeat = (natural * k) / sp / score.length;
+  }
+  // The staff lines end at the last bar line.
+  const endX = xOf(score.length) + (page ? -BAR_GAP : 1.2) * sp;
+  const width = page ? endX : endX + 1.8 * sp;
+
+  const header: Item[] = [];
+  const items: Item[] = [];
+  const lineW = ENGRAVING.staffLineThickness * sp;
+
+  for (const st of staves) {
+    // Staff lines run under the header and the music.
+    for (let i = 0; i < 5; i++) {
+      const ly = st.top + i * sp;
+      items.push({ t: 'line', x1: 0, y1: ly, x2: endX, y2: ly, w: lineW, cls: 'staff' });
+      header.push({ t: 'line', x1: 0, y1: ly, x2: headerWidth, y2: ly, w: lineW, cls: 'staff' });
+    }
+    for (const out of [header, items]) {
+      let hx = clefX;
+      out.push({ t: 'glyph', name: st.clef === 'treble' ? 'gClef' : 'fClef', x: hx, y: posY(st, st.clef === 'treble' ? 2 : 6) });
+      hx += GLYPHS.gClef.w * sp + 0.8 * sp;
+      const sym: GlyphName = score.keyFifths >= 0 ? 'accidentalSharp' : 'accidentalFlat';
+      for (const p of keySignaturePositions(score.keyFifths, st.clef)) {
+        out.push({ t: 'glyph', name: sym, x: hx, y: posY(st, p) });
+        hx += 1.05 * sp;
+      }
+      hx += 0.6 * sp;
+      if (out === items && meter) {
+        const drawDigits = (n: number, p: number) => {
+          let dx = hx + (timeW - digitsWidth(n)) * sp * 0.5;
+          for (const d of String(n)) {
+            const name = `timeSig${d}` as GlyphName;
+            out.push({ t: 'glyph', name, x: dx, y: posY(st, p) });
+            dx += GLYPHS[name].w * sp;
+          }
+        };
+        drawDigits(num, 6);
+        drawDigits(den, 2);
+      }
+    }
+  }
+  if (grand) {
+    for (const out of [header, items]) {
+      out.push({ t: 'glyph', name: 'brace', x: 0.2 * sp, y: staves[1].bottom, scale: braceScale });
+      out.push({ t: 'line', x1: lineX, y1: staves[0].top, x2: lineX, y2: staves[1].bottom, w: ENGRAVING.thinBarlineThickness * sp, cls: 'bar' });
+    }
+  }
+
+  // Bar lines and numbers.
+  const sysTop = staves[0].top;
+  const sysBottom = staves[staves.length - 1].bottom;
+  const barW = ENGRAVING.thinBarlineThickness * sp;
+  score.measures.forEach((m, i) => {
+    if (i > 0) {
+      const bx = xOf(m.start) - barGap.get(m.start)! * sp;
+      items.push({ t: 'line', x1: bx, y1: sysTop, x2: bx, y2: sysBottom, w: barW, cls: 'bar' });
+    }
+    if (m.number > 0) {
+      // In the free band at the top of the sheet, above ledger lines and fingering.
+      items.push({ t: 'text', x: xOf(m.start) - BAR_GAP * sp, y: 1.3 * sp, text: String(m.number), cls: 'mnum' });
+    }
+  });
+  if (page && !page.last) {
+    items.push({ t: 'line', x1: endX, y1: sysTop, x2: endX, y2: sysBottom, w: barW, cls: 'bar' });
+  } else {
+    const thin = endX - FINAL_BAR * sp;
+    items.push({ t: 'line', x1: thin, y1: sysTop, x2: thin, y2: sysBottom, w: barW, cls: 'bar' });
+    items.push({ t: 'line', x1: endX, y1: sysTop, x2: endX, y2: sysBottom, w: ENGRAVING.thickBarlineThickness * sp, cls: 'bar' });
   }
 
   // Beam geometry: one straight beam per group.
@@ -408,9 +516,6 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
 
   // Notes.
   const noteX: number[] = new Array(score.notes.length).fill(0);
-  const keyAlt = keyAlterations(score.keyFifths);
-  const accState = new Map<string, number>();
-  let accMeasure = -1;
   const ledgerExt = ENGRAVING.legerLineExtension * sp;
   const ledgerW = ENGRAVING.legerLineThickness * sp;
 
@@ -419,11 +524,6 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
   for (const cs of segs) {
     const st = staffOf(cs.hand)!;
     const cx = xOf(cs.seg.start);
-    const m = measureAt(score, cs.seg.start);
-    if (m !== accMeasure) {
-      accState.clear();
-      accMeasure = m;
-    }
     const sorted = [...cs.notes].sort((a, b) => staffPos(a, st.clef) - staffPos(b, st.clef));
     const ps = sorted.map((n) => staffPos(n, st.clef));
     const value = cs.seg.value;
@@ -478,10 +578,7 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
       const placed: { p: number; col: number }[] = [];
       for (let i = sorted.length - 1; i >= 0; i--) {
         const n = sorted[i];
-        const key = `${cs.hand}${n.spelling.step}${n.spelling.octave}`;
-        const current = accState.get(key) ?? keyAlt[n.spelling.step];
-        if (current === n.spelling.alter) continue;
-        accState.set(key, n.spelling.alter);
+        if (!accidentals.has(n.id)) continue;
         const name: GlyphName =
           n.spelling.alter === 1
             ? 'accidentalSharp'
@@ -621,7 +718,7 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
     layoutRest(r, st, score, items, { sp, xOf, posY, multi: multiVoice(r.hand) });
   }
 
-  return { sp, pxPerBeat, x0, width, height: y + bottomSpace * sp, headerWidth, staves, items, header, noteX };
+  return { sp, xOf, pxPerBeat, x0, width, height: y + bottomSpace * sp, headerWidth, staves, items, header, noteX };
 }
 
 function layoutRest(
@@ -648,7 +745,7 @@ function layoutRest(
   };
   const m = score.measures[measureAt(score, r.start)];
   if (m && Math.abs(r.start - m.start) < EPS && Math.abs(r.dur - m.length) < EPS && m.length >= 2) {
-    const cx = (xOf(m.start) + xOf(m.start + m.length)) / 2 - 0.9 * sp;
+    const cx = (xOf(m.start) + xOf(m.start + m.length)) / 2 - BAR_GAP * sp;
     items.push({ t: 'glyph', name: 'restWhole', x: cx - (GLYPHS.restWhole.w * sp) / 2, y: posY(st, place('restWhole', 6)) });
     return;
   }

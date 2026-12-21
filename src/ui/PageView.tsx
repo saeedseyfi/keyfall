@@ -2,12 +2,12 @@
 // along them, so the player reads ahead as on paper. Played notes take the hand's colour,
 // missed ones turn red; a click moves to the bar under the pointer.
 import { useEffect, useMemo, useRef } from 'react';
-import { measureAt } from '../lib/music/parse';
 import type { Hand } from '../lib/music/score';
+import { BAR_GAP } from '../lib/notation/layout';
 import { HIT, MISSED, PENDING, type PracticeSession } from '../lib/practice/session';
 import { useFrame } from './frame';
 import { renderItems } from './SheetView';
-import { systemsFor, useWidth } from './systems';
+import { keepInView, systemsFor, useSize } from './systems';
 
 interface Props {
   session: PracticeSession;
@@ -19,10 +19,10 @@ interface Props {
 
 export function PageView({ session, showFingers, userHands, onSeek }: Props) {
   const score = session.score;
-  const [wrap, width] = useWidth<HTMLDivElement>();
+  const [wrap, { width, height }] = useSize<HTMLDivElement>();
   const cursor = useRef<HTMLDivElement>(null);
   const userKey = userHands.join('');
-  const systems = useMemo(() => systemsFor(score, width, showFingers), [score, width, showFingers]);
+  const systems = useMemo(() => systemsFor(score, width, height, showFingers), [score, width, height, showFingers]);
 
   const music = useMemo(() => {
     const users = new Set(userKey.split(''));
@@ -55,15 +55,14 @@ export function PageView({ session, showFingers, userHands, onSeek }: Props) {
     const top = sys.top;
     const staffTop = sys.layout.staves[0].top - 1.5 * sys.layout.sp;
     const staffBottom = sys.layout.staves[sys.layout.staves.length - 1].bottom + 1.5 * sys.layout.sp;
-    const x = sys.layout.x0 + (Math.min(s.pos, sys.to) - sys.from) * sys.layout.pxPerBeat;
+    const x = sys.layout.xOf(Math.min(s.pos, sys.to) - sys.from);
     if (cursor.current) {
       cursor.current.style.transform = `translate(${x.toFixed(1)}px, ${(top + staffTop).toFixed(1)}px)`;
       cursor.current.style.height = `${staffBottom - staffTop}px`;
     }
-    // Keep the system being played at the top, with the next one in view below it.
     if (at !== sysShown.current) {
       sysShown.current = at;
-      el.scrollTo({ top: Math.max(0, top - 4), behavior: 'smooth' });
+      keepInView(el, systems, at);
     }
     const step = s.currentStep();
     const current = new Set(step ? step.ids : []);
@@ -86,9 +85,9 @@ export function PageView({ session, showFingers, userHands, onSeek }: Props) {
   const seekAt = (i: number, e: React.MouseEvent<SVGSVGElement>) => {
     const sys = systems[i];
     const rect = e.currentTarget.getBoundingClientRect();
-    const beat = sys.from + (e.clientX - rect.left - sys.layout.x0) / sys.layout.pxPerBeat;
-    const m = score.measures[measureAt(score, Math.max(sys.from, Math.min(sys.to - 1e-6, beat)))];
-    if (m) onSeek(m.start);
+    const x = e.clientX - rect.left + BAR_GAP * sys.layout.sp;
+    const bars = score.measures.filter((m) => m.start >= sys.from - 1e-6 && m.start < sys.to - 1e-6);
+    onSeek((bars.findLast((m) => sys.layout.xOf(m.start - sys.from) <= x) ?? bars[0]).start);
   };
 
   return (

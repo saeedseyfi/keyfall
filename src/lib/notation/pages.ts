@@ -34,19 +34,14 @@ export function sliceScore(score: Score, from: number, to: number): { score: Sco
   };
 }
 
-/** Breaks a piece into systems of whole bars that fit `width` at the given spacing, after a header `x0` wide and a margin. */
-export function systemsOf(score: Score, x0: number, pxPerBeat: number, width: number, margin: number): { from: number; to: number }[] {
+/** Breaks a piece into systems of whole bars, given where each beat stands and the room for the music in the first system and in the others. */
+export function systemsOf(score: Score, xOf: (beat: number) => number, first: number, later: number): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = [];
   let from = 0;
-  let used = x0;
   for (const m of score.measures) {
-    const w = m.length * pxPerBeat;
-    if (m.start > from + EPS && used + w + margin > width) {
-      out.push({ from, to: m.start });
-      from = m.start;
-      used = x0;
-    }
-    used += w;
+    if (m.start < from + EPS || xOf(m.start + m.length) - xOf(from) <= (out.length ? later : first)) continue;
+    out.push({ from, to: m.start });
+    from = m.start;
   }
   out.push({ from, to: score.length });
   return out;

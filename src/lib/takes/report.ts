@@ -103,6 +103,8 @@ export function adviceFor(score: Score, r: Reading, bpm: number): Advice {
     return { text: 'Keyfall heard only a few of the notes. Check that it can hear the piano, then play the piece again.' };
   }
   const name = (midi: number) => keyName(midi, 'letters', score.keyFifths);
+  // Says which hand only where both play.
+  const hand = (id: number) => (score.hands.length > 1 ? `${score.notes[id].hand === 'R' ? 'right' : 'left'} hand` : null);
   const bars = barsOf(score, r).filter((b) => b.number > 0);
   const slips = r.notes.filter((n) => n.verdict === 'missed' || n.verdict === 'wrong');
   if (r.accuracy < 0.6) return { text: 'Too much of it is still new to play through. Go back to one hand at a time, slowly.' };
@@ -134,9 +136,9 @@ export function adviceFor(score: Score, r: Reading, bpm: number): Advice {
       const last = bars[bars.length - 1].number;
       const to = Math.min(last, from === worst.number ? worst.number + 1 : worst.number);
       const what = wrong
-        ? `you played ${name(wrong.played!)} where the music has ${name(score.notes[wrong.id].midi)}`
+        ? `${hand(wrong.id) ? `your ${hand(wrong.id)}` : 'you'} played ${name(wrong.played!)} where the music has ${name(score.notes[wrong.id].midi)}`
         : here.length === 1
-          ? `the ${name(score.notes[here[0].id].midi)} didn’t sound`
+          ? `the ${hand(here[0].id) ? `${hand(here[0].id)}’s ` : ''}${name(score.notes[here[0].id].midi)} didn’t sound`
           : `${here.length} notes didn’t come out`;
       const others = bars.filter((b) => b.slips && b !== worst).length;
       return {

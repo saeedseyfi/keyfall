@@ -166,7 +166,7 @@ export function Options() {
       </section>
 
       <section className="panel">
-        <h2>Practice a day</h2>
+        <h2>Minutes a day</h2>
         <p className="muted">Today’s plan is made to fit.</p>
         <Segmented<number>
           label="Minutes a day"

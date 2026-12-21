@@ -1,6 +1,7 @@
 // Settings and progress, kept in localStorage when the page is allowed to use it.
 import { useSyncExternalStore } from 'react';
 import { addRun, type Check, type DayPlan, type Evidence, type Run } from './journey';
+import type { View } from './video/views';
 
 export type LabelStyle = 'none' | 'letters' | 'solfege';
 
@@ -82,12 +83,10 @@ export interface Progress {
   looks: Look[];
 }
 
-export type LookView = 'right' | 'left' | 'body';
-
 /** What a video of the hands or the body showed: ids of the checks in lib/video/checks.ts. */
 export interface Look {
   on: string;
-  view: LookView;
+  view: View;
   good: string[];
   fix: string[];
 }

@@ -64,6 +64,7 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
           beat={playing ? () => beatAt(take.reading, score, player.current?.currentTime ?? 0) : undefined}
           label={slips ? `The music with ${slips} ${slips === 1 ? 'slip' : 'slips'} marked` : 'The music, with no slips'}
         />
+        {slips > 0 && <p className="muted">Circled notes didn’t sound right. A name beside one is the key you played instead.</p>}
         {url && (
           <div className="listen">
             <button

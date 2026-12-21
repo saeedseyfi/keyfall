@@ -5,6 +5,7 @@ import { activityById } from '../content/activities';
 import { SCORED, lessonById, type Lesson, type Step, type Unit } from '../content/course';
 import { PLAYBACK_LEVELS, RHYTHM_LEVELS } from '../content/drills';
 import { PATH } from '../content/path';
+import { skillById } from '../content/skills';
 import { input } from '../lib/input/hub';
 import { mic } from '../lib/input/mic';
 import { countFor, lessonStatus, runOfDrill } from '../lib/journey';
@@ -22,11 +23,15 @@ import { CheckIcon, CloseIcon } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { Listening } from '../ui/Listening';
 import { MiniStaff, miniNotes } from '../ui/MiniStaff';
+import { Days } from '../ui/Outcome';
 import { useAwake } from '../ui/wake';
 import { NotThere } from './TestPage';
 
 /** Keys shown for find steps: C3 to B5, so each target appears once per octave. */
 const FIND_RANGE: [number, number] = [48, 83];
+
+/** The score of a take that gets a step of a lesson done, short of a good run. */
+const TRIED = 0.4;
 
 const leave = () => back('path');
 
@@ -114,13 +119,13 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
         <div className="between">
           <h2>{complete ? 'Lesson done' : 'Not done yet'}</h2>
           {!complete && <p>“{steps[Math.max(0, undone)].title}” still needs a run that is mostly right.</p>}
-          {complete && opened.length > 0 && (
+          {complete && (opened.length > 0 || lesson.teaches.length > 0) && (
             <>
-              <p>Now make it yours: play these for real, on three different days.</p>
+              <p>{opened.length ? 'Now make it yours. Get these right on three different days:' : 'You covered:'}</p>
               <ul className="done-list">
-                {opened.map((p) => (
-                  <li key={p.id}>
-                    <CheckIcon /> <span>{p.title}</span>
+                {(opened.length ? opened.map((p) => p.title) : lesson.teaches.map((s) => skillById(s)!.title)).map((t) => (
+                  <li key={t}>
+                    {opened.length ? <Days days={0} /> : <CheckIcon />} <span>{t}</span>
                   </li>
                 ))}
               </ul>
@@ -146,14 +151,16 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
   const where = `${lesson.title} · ${at + 1} of ${steps.length}`;
   const onward = last ? 'Finish the lesson' : 'Next';
 
-  if (step.kind === 'sight') {
+  // Sight-reading, and pieces the lesson has played for real, are recorded and read.
+  const real = step.kind === 'sight' ? activity : step.kind === 'play' && step.real ? step.song.id : null;
+  if (real) {
     return (
       <Do
         key={at}
-        activity={activityById(activity!)!}
+        activity={activityById(real)!}
         subtitle={where}
         onBack={onBack}
-        onRun={(run) => earn(run.good ? 3 : run.score >= 0.4 ? 1 : 0)}
+        onRun={(run) => earn(run.good ? 3 : run.score >= TRIED ? 1 : 0)}
         actions={() => (
           <button className="btn primary" onClick={next}>
             {onward}

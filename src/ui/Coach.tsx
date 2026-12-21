@@ -25,6 +25,8 @@ interface CoachProps {
   /** After the last stage, or once the bars to work on are right. */
   onReady: () => void;
   readyLabel: string;
+  /** What passing over the last stage is called; it leads to what comes after. */
+  skipLast?: string;
   /** Another way out, with each result. */
   extra?: ReactNode;
 }
@@ -41,7 +43,7 @@ function setupFor(score: Score, stage: Stage, drill: Pick<Drill, 'bars' | 'tempo
   return stage.config.mode === 'play' ? { ...stage.config, tempo: drill.tempo, loop } : { ...stage.config, mode: 'wait', loop };
 }
 
-export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, windows, onBack, onResult, onReady, readyLabel, extra }: CoachProps) {
+export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, windows, onBack, onResult, onReady, readyLabel, skipLast = 'Skip', extra }: CoachProps) {
   const score = useMemo(() => scoreOf(def), [def]);
   const stage = stages[at];
   const last = at + 1 >= stages.length;
@@ -104,7 +106,7 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
     task = (
       <Task title={stage.title} tip={stage.tip} step={stages.length > 1 ? [at + 1, stages.length] : undefined}>
         <button className="btn ghost small" onClick={forward}>
-          Skip
+          {last ? skipLast : 'Skip'}
         </button>
       </Task>
     );
@@ -253,6 +255,7 @@ export function PieceCoach({ id, def, bars, onBack, onReady, extra }: PieceProps
         onReady();
       }}
       readyLabel="Play it for real"
+      skipLast="For real"
       extra={extra}
     />
   );
