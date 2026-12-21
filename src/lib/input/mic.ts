@@ -2,7 +2,6 @@
 // to the input hub. Needs a page allowed to use the microphone: inside a frame that
 // doesn't allow it, the state is 'blocked'.
 import { audio } from '../audio/engine';
-import { piano } from '../audio/piano';
 import { Tape } from '../audio/tape';
 import { input } from './hub';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector } from './pitch';
@@ -105,7 +104,7 @@ class Microphone {
     const at = now - DETECTION_DELAY_MS;
     for (const midi of off) input.noteOff(midi, 'mic', at);
     for (const midi of on) {
-      if (piano.startedWithin(midi, ECHO_MS)) continue;
+      if (audio.soundedWithin(midi, ECHO_MS)) continue;
       input.noteOn(midi, 0.7, 'mic', at, sure.includes(midi));
     }
     this.listeners.forEach((fn) => fn());

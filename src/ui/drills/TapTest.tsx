@@ -5,7 +5,7 @@ import type { RhythmLevel } from '../../content/drills';
 import { playSounds } from '../../lib/audio/sounds';
 import { input } from '../../lib/input/hub';
 import { barBeats, onsetsOf, rhythm, rhythmSong, rhythmSounds, rng } from '../../lib/music/generate';
-import { judgeTaps, type TapResult } from '../../lib/practice/rhythm';
+import { judgeTaps, tapTimes, type Tap, type TapResult } from '../../lib/practice/rhythm';
 import { WINDOWS, type Windows } from '../../lib/practice/session';
 import { store } from '../../lib/store';
 import { StaticSheet } from '../StaticSheet';
@@ -42,23 +42,24 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone }: P
 
   const [phase, setPhase] = useState<Phase>('ready');
   const [result, setResult] = useState<TapResult | null>(null);
-  const taps = useRef<number[]>([]);
+  const taps = useRef<Tap[]>([]);
   const run = useRef({ start: 0, msPerBeat: 0, anchored: false });
   const timer = useRef(0);
-  const live = useRef({ phase, judge: () => {}, tap: (_t: number) => {} });
+  const live = useRef({ phase, judge: () => {}, tap: (_t: number, _mic?: boolean) => {} });
 
   const judge = () => {
     window.clearTimeout(timer.current);
     const { start, msPerBeat, anchored } = run.current;
-    const times = anchored ? taps.current.map((t) => t - start).filter((t) => t > -windows.ok) : taps.current;
+    const all = tapTimes(taps.current);
+    const times = anchored ? all.map((t) => t - start).filter((t) => t > -windows.ok) : all;
     const r = judgeTaps(onsets, times, msPerBeat, windows, anchored);
     setResult(r);
     setPhase('judged');
     set.record(r.accuracy);
   };
-  const tap = (time: number) => {
+  const tap = (time: number, mic = false) => {
     if (live.current.phase !== 'tap') return;
-    taps.current.push(time - store.settings.latencyMs);
+    taps.current.push({ time: time - store.settings.latencyMs, mic });
     // Tapped back from memory, the rhythm ends when the taps stop.
     if (!run.current.anchored) {
       window.clearTimeout(timer.current);
@@ -69,7 +70,7 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone }: P
 
   useEffect(() => {
     const offInput = input.subscribe((e) => {
-      if (e.on) live.current.tap(e.time);
+      if (e.on) live.current.tap(e.time, e.source === 'mic');
     });
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;

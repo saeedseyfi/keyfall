@@ -1,6 +1,9 @@
 // Shared AudioContext and master bus: voices -> bus -> compressor -> master -> speakers,
 // with a send from the bus into a generated room reverb.
 
+/** How long the app remembers that it sounded a key. */
+const FORGET_MS = 2000;
+
 class AudioEngine {
   ctx: AudioContext | null = null;
   bus!: GainNode;
@@ -8,6 +11,8 @@ class AudioEngine {
   private reverbSend!: GainNode;
   private volume = 0.8;
   private reverbOn = true;
+  /** When the app sounds each key, in performance.now() time, newest last. */
+  private sounded = new Map<number, number[]>();
 
   /** Creates the context on first use. Call from a user gesture so it may start. */
   ensure(): AudioContext {
@@ -52,6 +57,21 @@ class AudioEngine {
 
   get running(): boolean {
     return this.ctx?.state === 'running';
+  }
+
+  /** Notes that the app sounds a key at audio time `when`. */
+  sounds(midi: number, when: number) {
+    if (!this.ctx) return;
+    const now = performance.now();
+    const times = (this.sounded.get(midi) ?? []).filter((t) => t > now - FORGET_MS);
+    times.push(now + (when - this.ctx.currentTime) * 1000);
+    this.sounded.set(midi, times);
+  }
+
+  /** Whether the app sounded a key within the last `ms`, so that a microphone could be hearing it. */
+  soundedWithin(midi: number, ms: number): boolean {
+    const now = performance.now();
+    return (this.sounded.get(midi) ?? []).some((t) => now - t > -50 && now - t < ms);
   }
 
   setVolume(v: number) {

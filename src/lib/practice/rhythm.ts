@@ -16,6 +16,21 @@ export interface TapResult {
   stretch: number;
 }
 
+/** A tap's time in ms, and whether the microphone heard it. */
+export interface Tap {
+  time: number;
+  mic: boolean;
+}
+
+/**
+ * The tap times to judge. A microphone also hears taps on the screen and on keys, so its taps
+ * count only when there are no others.
+ */
+export function tapTimes(taps: readonly Tap[]): number[] {
+  const others = taps.some((t) => !t.mic);
+  return taps.filter((t) => !others || !t.mic).map((t) => t.time);
+}
+
 /**
  * Matches taps (ms) to a rhythm's onsets (beats). Anchored, tap times count from beat 0 of
  * the rhythm, as after a count-in. Otherwise the first tap stands for the first note and the

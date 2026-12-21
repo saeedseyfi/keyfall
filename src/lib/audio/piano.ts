@@ -187,8 +187,6 @@ class Piano {
   private voices = new Map<number, Voice[]>();
   private sustain = false;
   private sustained = new Set<number>();
-  /** performance.now() time at which each key last started sounding. */
-  private startedAt = new Map<number, number>();
 
   /** Loads the recordings for these notes first: each key's mf, then its pp and ff. Then mf for every key. */
   prepare(midis: number[] = []) {
@@ -233,11 +231,11 @@ class Piano {
     }
   }
 
-  /** Decodes at the recordings' own rate, which keeps them small, without waiting for the playing context. */
+  /** Decodes at the recordings' own rate, without waiting for the playing context. */
   private decoderContext(): BaseAudioContext {
     if (!this.decoder) {
       try {
-        this.decoder = new OfflineAudioContext(1, 1, 32000);
+        this.decoder = new OfflineAudioContext(1, 1, 44100);
       } catch {
         this.decoder = audio.ensure();
       }
@@ -292,7 +290,7 @@ class Piano {
     this.stopVoices(midi, t, 0.03);
     this.sustained.delete(midi);
 
-    this.startedAt.set(midi, performance.now() + (t - ctx.currentTime) * 1000);
+    audio.sounds(midi, t);
     const v = Math.max(0.05, Math.min(1, velocity));
     const gain = ctx.createGain();
     gain.connect(audio.bus);
@@ -362,14 +360,6 @@ class Piano {
     const ctx = audio.ctx;
     if (!ctx) return;
     this.release(midi, Math.max(ctx.currentTime, when ?? ctx.currentTime));
-  }
-
-  /** Whether the synth started this key within the last `ms` (so a microphone could be hearing it). */
-  startedWithin(midi: number, ms: number): boolean {
-    const at = this.startedAt.get(midi);
-    if (at === undefined) return false;
-    const ago = performance.now() - at;
-    return ago > -50 && ago < ms;
   }
 
   /** Plays a note of known length (accompaniment, listen mode). */
