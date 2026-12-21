@@ -5,7 +5,7 @@ interface PolicyApi {
   allowsFeature(feature: string): boolean;
 }
 
-type Feature = 'microphone' | 'midi';
+type Feature = 'microphone' | 'midi' | 'camera';
 
 /** True when the page runs inside another page's frame. */
 const embedded = typeof window !== 'undefined' && window.self !== window.top;

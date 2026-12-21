@@ -1,8 +1,88 @@
-import { useState } from 'react';
-import { store, useSettings, type LabelStyle, type ViewChoice } from '../lib/store';
+import { useRef, useState } from 'react';
+import { dayKey, exportState, importState, store, useSettings, type LabelStyle, type ViewChoice } from '../lib/store';
 import { InputPanel } from '../ui/InputPanel';
 import { InstallPanel } from '../ui/Install';
 import { Segmented } from '../ui/Practice';
+
+/** Saves progress and settings to a file, and loads them back from one. */
+function CopyPanel() {
+  const file = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<{ text: string; saved: string } | null>(null);
+  const [message, setMessage] = useState('');
+
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([exportState()], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `keyfall-${dayKey()}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMessage('');
+  };
+
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    const text = await f.text();
+    let saved = '';
+    try {
+      const at = JSON.parse(text)?.saved;
+      if (typeof at === 'string') saved = new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    } catch {
+      /* importState reports it */
+    }
+    setPending({ text, saved });
+    setMessage('');
+  };
+
+  return (
+    <>
+      <div className="row">
+        <button className="btn" onClick={save}>
+          Save a copy
+        </button>
+        <button className="btn" onClick={() => file.current?.click()}>
+          Load a copy
+        </button>
+        <input
+          ref={file}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            void pick(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      </div>
+      {pending && (
+        <div className="confirm">
+          <p>Replace everything here with the copy{pending.saved ? ` saved on ${pending.saved}` : ''}?</p>
+          <div className="row">
+            <button
+              className="btn danger"
+              onClick={() => {
+                setMessage(importState(pending.text) ? 'Loaded.' : 'That file isn’t a Keyfall copy. Nothing changed.');
+                setPending(null);
+              }}
+            >
+              Replace
+            </button>
+            <button className="btn ghost" onClick={() => setPending(null)}>
+              Keep what’s here
+            </button>
+          </div>
+        </div>
+      )}
+      {message && (
+        <p className="muted" role="status">
+          {message}
+        </p>
+      )}
+    </>
+  );
+}
 
 export function Options() {
   const s = useSettings();
@@ -109,7 +189,8 @@ export function Options() {
 
       <section className="panel">
         <h2>Progress</h2>
-        <p className="muted">Stars, practice time and settings are saved in this browser.</p>
+        <p className="muted">Stars, practice time and settings are saved in this browser. Save a copy to keep them safe or to move them to another device.</p>
+        <CopyPanel />
         {confirmReset ? (
           <div className="row">
             <button

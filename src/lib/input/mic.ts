@@ -3,6 +3,7 @@
 // doesn't allow it, the state is 'blocked'.
 import { audio } from '../audio/engine';
 import { piano } from '../audio/piano';
+import { Tape } from '../audio/tape';
 import { input } from './hub';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector } from './pitch';
 import { policyAllows, refusedByFrame } from './policy';
@@ -36,6 +37,8 @@ class Microphone {
   private raf = 0;
   private expected: ReadonlySet<number> = new Set();
   private sensitivity = 0.5;
+  /** Records what the microphone hears, for listening back to a run. */
+  readonly tape = new Tape();
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -71,6 +74,7 @@ class Microphone {
       this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = FFT_SIZE;
       this.source.connect(this.analyser);
+      this.tape.attach(ctx, this.source);
       this.frame = new Float32Array(FFT_SIZE);
       this.detector = new PitchDetector({ sampleRate: ctx.sampleRate, fftSize: FFT_SIZE });
       this.detector.sensitivity = this.sensitivity;
@@ -110,6 +114,7 @@ class Microphone {
 
   private teardown() {
     cancelAnimationFrame(this.raf);
+    this.tape.detach();
     this.stream?.getTracks().forEach((t) => t.stop());
     this.source?.disconnect();
     this.stream = null;

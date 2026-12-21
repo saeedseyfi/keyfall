@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { HandChoice, RunResult, SessionConfig } from './practice/session';
 
 export type LabelStyle = 'none' | 'letters' | 'solfege';
-export type ViewChoice = 'both' | 'notes' | 'sheet';
+export type ViewChoice = 'both' | 'notes' | 'sheet' | 'page';
 
 export interface Settings {
   labels: LabelStyle;
@@ -45,6 +45,37 @@ export interface LessonProgress {
 /** The practice setup a library song keeps between visits. */
 export type PracticeSetup = Pick<SessionConfig, 'mode' | 'hands' | 'tempo' | 'loop' | 'accompany' | 'countIn'>;
 
+/** How far a teacher has seen a skill come: still working on it, or secure. */
+export type MarkLevel = 'working' | 'secure';
+
+export interface TeacherTask {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** A lesson with a teacher, filed when it ends. */
+export interface TeacherLesson {
+  /** Local date (YYYY-MM-DD). */
+  on: string;
+  notes: string;
+  /** The tasks set for the weeks after it. */
+  tasks: TeacherTask[];
+}
+
+export interface Teacher {
+  /** Date of the next lesson (YYYY-MM-DD), or empty. */
+  next: string;
+  /** What to practise until the next lesson. */
+  tasks: TeacherTask[];
+  /** Notes from the lesson going on now. */
+  notes: string;
+  /** Earlier lessons, oldest first. */
+  lessons: TeacherLesson[];
+  /** The teacher's marks by skill id, with the date of each. */
+  marks: Record<string, { level: MarkLevel; on: string }>;
+}
+
 export interface Progress {
   songs: Record<string, SongProgress>;
   lessons: Record<string, LessonProgress>;
@@ -53,6 +84,9 @@ export interface Progress {
   trainer: { best: number; answered: number; correct: number };
   lastSong?: string;
   setups: Record<string, PracticeSetup>;
+  teacher: Teacher;
+  /** The one thing to change next time, noted after listening back, by piece id. */
+  focus: Record<string, string>;
 }
 
 interface State {
@@ -78,26 +112,45 @@ export const DEFAULT_SETTINGS: Settings = {
   installCard: true,
 };
 
-const EMPTY_PROGRESS: Progress = {
+export const EMPTY_PROGRESS: Progress = {
   songs: {},
   lessons: {},
   days: {},
   trainer: { best: 0, answered: 0, correct: 0 },
   setups: {},
+  teacher: { next: '', tasks: [], notes: '', lessons: [], marks: {} },
+  focus: {},
 };
 
 const KEY = 'keyfall:v1';
 
+interface Saved {
+  settings?: Partial<Settings>;
+  progress?: Partial<Progress>;
+}
+
+/** Saved state over the defaults, so fields added since it was saved get theirs. */
+function fromSaved(data: Saved): State {
+  const teacher = { ...EMPTY_PROGRESS.teacher, ...data.progress?.teacher };
+  return {
+    settings: { ...DEFAULT_SETTINGS, ...data.settings },
+    progress: {
+      ...EMPTY_PROGRESS,
+      ...data.progress,
+      trainer: { ...EMPTY_PROGRESS.trainer, ...data.progress?.trainer },
+      teacher: {
+        ...teacher,
+        tasks: Array.isArray(teacher.tasks) ? teacher.tasks : [],
+        lessons: Array.isArray(teacher.lessons) ? teacher.lessons : [],
+      },
+    },
+  };
+}
+
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const data = JSON.parse(raw) as Partial<State>;
-      return {
-        settings: { ...DEFAULT_SETTINGS, ...data.settings },
-        progress: { ...EMPTY_PROGRESS, ...data.progress, trainer: { ...EMPTY_PROGRESS.trainer, ...data.progress?.trainer } },
-      };
-    }
+    if (raw) return fromSaved(JSON.parse(raw) as Saved);
   } catch {
     /* storage blocked or corrupt: start fresh */
   }
@@ -140,6 +193,33 @@ export const store = {
     commit({ settings: DEFAULT_SETTINGS, progress: EMPTY_PROGRESS });
   },
 };
+
+// A copy in a file ---------------------------------------------------------------------
+
+const FILE_TAG = 'keyfall';
+
+/** Settings and progress as the text of a file, to keep or to move to another device. */
+export function exportState(now = new Date()): string {
+  return JSON.stringify({ app: FILE_TAG, version: 1, saved: now.toISOString(), settings: state.settings, progress: state.progress }, null, 2);
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Replaces settings and progress with a copy from exportState. False, changing nothing, when the text isn't one. */
+export function importState(text: string): boolean {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (!isRecord(data) || data.app !== FILE_TAG || !isRecord(data.settings) || !isRecord(data.progress)) return false;
+  const p = data.progress;
+  const records = ['songs', 'lessons', 'days', 'setups', 'trainer', 'teacher'];
+  if (records.some((k) => k in p && !isRecord(p[k]))) return false;
+  commit(fromSaved({ settings: data.settings as Partial<Settings>, progress: p as Partial<Progress> }));
+  return true;
+}
 
 export function useSettings(): Settings {
   return useSyncExternalStore(subscribe, () => state.settings);
@@ -246,6 +326,39 @@ export function recordLesson(id: string, stars: number) {
 
 export function saveSetup(id: string, setup: PracticeSetup) {
   store.updateProgress((p) => ({ ...p, setups: { ...p.setups, [id]: setup } }));
+}
+
+export function setFocus(id: string, text: string) {
+  store.updateProgress((p) => {
+    const focus = { ...p.focus };
+    if (text) focus[id] = text;
+    else delete focus[id];
+    return { ...p, focus };
+  });
+}
+
+export function updateTeacher(fn: (t: Teacher) => Teacher) {
+  store.updateProgress((p) => ({ ...p, teacher: fn(p.teacher) }));
+}
+
+/** Sets or clears the teacher's mark on a skill. */
+export function markSkill(id: string, level: MarkLevel | null, on = dayKey()) {
+  updateTeacher((t) => {
+    const marks = { ...t.marks };
+    if (level) marks[id] = { level, on };
+    else delete marks[id];
+    return { ...t, marks };
+  });
+}
+
+/** Files the lesson going on now with its notes and tasks; the tasks carry on, unticked, for the weeks after it. */
+export function finishTeacherLesson(on = dayKey()) {
+  updateTeacher((t) => ({
+    ...t,
+    lessons: [...t.lessons, { on, notes: t.notes.trim(), tasks: t.tasks }],
+    notes: '',
+    tasks: t.tasks.map((x) => ({ ...x, done: false })),
+  }));
 }
 
 export function recordTrainer(answered: number, correct: number, streak: number) {

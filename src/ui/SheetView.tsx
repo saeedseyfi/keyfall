@@ -19,7 +19,8 @@ interface Props {
   onScrub: (active: boolean) => void;
 }
 
-function render(items: Item[], sp: number, autoIds: (id: number) => boolean, handOf: (id: number) => Hand): ReactNode[] {
+/** SVG elements for layout items; notes carry their id in data-n. */
+export function renderItems(items: Item[], sp: number, autoIds: (id: number) => boolean, handOf: (id: number) => Hand): ReactNode[] {
   return items.map((it, i) => {
     switch (it.t) {
       case 'glyph': {
@@ -45,7 +46,9 @@ function render(items: Item[], sp: number, autoIds: (id: number) => boolean, han
         const bow = Math.min(1.4 * sp, 0.12 * span + 0.5 * sp) * it.dir;
         const mid = (it.x1 + it.x2) / 2;
         const thick = 0.25 * sp * it.dir;
-        const d = `M${it.x1} ${it.y}Q${mid} ${it.y + bow * 2} ${it.x2} ${it.y}Q${mid} ${it.y + bow * 2 - thick} ${it.x1} ${it.y}Z`;
+        const y2 = it.y2 ?? it.y;
+        const top = it.cy ?? (it.y + y2) / 2 + bow * 2;
+        const d = `M${it.x1} ${it.y}Q${mid} ${top} ${it.x2} ${y2}Q${mid} ${top - thick} ${it.x1} ${it.y}Z`;
         return <path key={i} className="tie" d={d} />;
       }
       case 'text':
@@ -66,8 +69,8 @@ export function SheetView({ session, height, showFingers, userHands, loop, onSee
     const set = new Set(userKey.split(''));
     return (id: number) => !set.has(score.notes[id].hand);
   }, [score, userKey]);
-  const music = useMemo(() => render(layout.items, layout.sp, isAuto, (id) => score.notes[id].hand), [layout, isAuto, score]);
-  const header = useMemo(() => render(layout.header, layout.sp, () => false, () => 'R'), [layout]);
+  const music = useMemo(() => renderItems(layout.items, layout.sp, isAuto, (id) => score.notes[id].hand), [layout, isAuto, score]);
+  const header = useMemo(() => renderItems(layout.header, layout.sp, () => false, () => 'R'), [layout]);
 
   const wrap = useRef<HTMLDivElement>(null);
   const group = useRef<SVGGElement>(null);

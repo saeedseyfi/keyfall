@@ -1,7 +1,17 @@
+// The trainer: drills outside the course. Notes to name, ear tests and playing back by ear,
+// rhythms to tap, sight-reading at four levels, and the exams' technique.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { EAR_DRILLS, PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS } from '../content/drills';
+import { skillById } from '../content/skills';
+import { TECHNIQUE_GROUPS, technique, techniqueTitle } from '../content/technique';
 import { input } from '../lib/input/hub';
+import type { EarDrill } from '../lib/music/generate';
 import { isBlackKey, keyName, spellMidi } from '../lib/music/theory';
 import { recordTrainer, useProgress, useSettings } from '../lib/store';
+import { EarTest } from '../ui/drills/EarTest';
+import { PlaybackTest } from '../ui/drills/PlaybackTest';
+import { TapTest } from '../ui/drills/TapTest';
+import { Stars } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { MiniStaff } from '../ui/MiniStaff';
 import { Segmented } from '../ui/Practice';
@@ -36,7 +46,144 @@ function ask(range: Range, previous?: Question): Question {
   }
 }
 
+type Tab = 'notes' | 'ear' | 'rhythm' | 'sight' | 'scales';
+
+const INTRO: Record<Tab, string> = {
+  notes: 'Name the note: play the key, or pick its letter.',
+  ear: 'Listen, then say what you heard, or play a tune back.',
+  rhythm: 'Tap rhythms on any key, the pad or the space bar.',
+  sight: 'A new piece each time. Look through it, then keep going whatever happens.',
+  scales: 'The exams’ technique with the usual fingering, at the speeds the exams ask for.',
+};
+
+/** The tab last shown, kept while the app is open. */
+let lastTab: Tab = 'notes';
+
 export function Trainer() {
+  const [tab, setTab] = useState<Tab>(lastTab);
+  lastTab = tab;
+  return (
+    <div className="page trainer">
+      <header className="page-head">
+        <h1>Trainer</h1>
+        <p className="muted">{INTRO[tab]}</p>
+      </header>
+      <Segmented<Tab>
+        label="Drill"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'notes', label: 'Notes' },
+          { value: 'ear', label: 'Ear' },
+          { value: 'rhythm', label: 'Rhythm' },
+          { value: 'sight', label: 'Sight-reading' },
+          { value: 'scales', label: 'Scales' },
+        ]}
+      />
+      {tab === 'notes' && <NoteTrainer />}
+      {tab === 'ear' && <EarTab />}
+      {tab === 'rhythm' && <RhythmTab />}
+      {tab === 'sight' && <SightTab />}
+      {tab === 'scales' && <ScalesTab />}
+    </div>
+  );
+}
+
+function EarTab() {
+  const [drill, setDrill] = useState<EarDrill | 'playback'>('high-low');
+  const [level, setLevel] = useState(0);
+  return (
+    <>
+      <Segmented<EarDrill | 'playback'>
+        label="Ear test"
+        value={drill}
+        onChange={setDrill}
+        options={[...EAR_DRILLS.map((d) => ({ value: d.drill, label: d.label })), { value: 'playback' as const, label: 'Play it back' }]}
+      />
+      {drill === 'playback' && (
+        <Segmented<number> label="Tunes" value={level} onChange={setLevel} options={PLAYBACK_LEVELS.map((l, i) => ({ value: i, label: l.label }))} />
+      )}
+      <div className="trainer-card drill-card">
+        {drill === 'playback' ? <PlaybackTest key={level} spec={PLAYBACK_LEVELS[level].spec} count={5} /> : <EarTest key={drill} drill={drill} count={10} />}
+      </div>
+    </>
+  );
+}
+
+function RhythmTab() {
+  const [echo, setEcho] = useState(false);
+  const [level, setLevel] = useState(0);
+  return (
+    <>
+      <Segmented<'read' | 'echo'>
+        label="How"
+        value={echo ? 'echo' : 'read'}
+        onChange={(v) => setEcho(v === 'echo')}
+        options={[
+          { value: 'read', label: 'Read and tap' },
+          { value: 'echo', label: 'Hear and tap back' },
+        ]}
+      />
+      <Segmented<number> label="Rhythms" value={level} onChange={setLevel} options={RHYTHM_LEVELS.map((l, i) => ({ value: i, label: l.label }))} />
+      <div className="trainer-card drill-card">
+        <TapTest key={`${echo}-${level}`} level={RHYTHM_LEVELS[level]} echo={echo} count={4} />
+      </div>
+    </>
+  );
+}
+
+function SightTab() {
+  return (
+    <ul className="drill-list">
+      {SIGHT_LEVELS.map((l, i) => (
+        <li key={l.label} className="card">
+          <h2>{l.label}</h2>
+          <p className="muted">{l.body}</p>
+          <a className="btn primary" href={`#sight-${i + 1}`}>
+            Start
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const HAND_NAMES = { R: 'Right hand', L: 'Left hand', both: 'Together' } as const;
+
+function ScalesTab() {
+  const songs = useProgress().songs;
+  return (
+    <ul className="drill-list">
+      {TECHNIQUE_GROUPS.map((g) => (
+        <li key={g.skill} className="card">
+          <h2>{skillById(g.skill)?.title}</h2>
+          <ul className="tech-list">
+            {g.items.map((item, i) => (
+              <li key={i}>
+                <span>
+                  {techniqueTitle({ ...item.spec, hands: 'R' })} <span className="muted">· {item.spec.bpm} beats a minute</span>
+                </span>
+                <span className="row">
+                  {item.hands.map((hands) => {
+                    const id = technique({ ...item.spec, hands }).id;
+                    return (
+                      <a key={hands} className="btn small" href={`#play-${id}`}>
+                        {HAND_NAMES[hands]}
+                        {(songs[id]?.stars ?? 0) > 0 && <Stars value={songs[id].stars} />}
+                      </a>
+                    );
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NoteTrainer() {
   const settings = useSettings();
   const progress = useProgress();
   const [range, setRange] = useState<Range>('treble');
@@ -105,11 +252,7 @@ export function Trainer() {
   const expected = shown ? new Map([[q.midi, state === 'right' ? ('R' as const) : ('L' as const)]]) : undefined;
 
   return (
-    <div className="page trainer">
-      <header className="page-head">
-        <h1>Note trainer</h1>
-        <p className="muted">Name the note: play the key, or pick its letter.</p>
-      </header>
+    <>
       <Segmented<Range>
         label="Clef"
         value={range}
@@ -150,6 +293,6 @@ export function Trainer() {
           <dd>{Math.max(progress.trainer.best, stats.streak)}</dd>
         </div>
       </dl>
-    </div>
+    </>
   );
 }

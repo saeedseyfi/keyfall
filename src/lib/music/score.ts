@@ -14,7 +14,27 @@ export interface ScoreNote {
   /** Voice index within the hand (0 or 1). */
   voice: number;
   finger?: number;
+  /** The dynamic marked for the note, when the voice has any. */
+  dyn?: Dynamic;
+  /** How loud the note is meant to sound, from 0 to 1, following the dynamics and hairpins. */
+  loud?: number;
+  staccato?: true;
+  accent?: true;
+  /** Index in `Score.marks` of the hairpin or slur the note is under. */
+  hairpin?: number;
+  slur?: number;
 }
+
+export type Dynamic = 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff';
+
+/** Loudness of each dynamic, from 0 to 1. */
+export const DYNAMIC_LEVEL: Record<Dynamic, number> = { pp: 0.3, p: 0.42, mp: 0.54, mf: 0.66, f: 0.8, ff: 0.92 };
+
+/** Markings over a stretch of one voice: a dynamic from a beat on, a hairpin or a slur between two beats. */
+export type Mark =
+  | { t: 'dyn'; hand: Hand; voice: number; at: number; text: Dynamic }
+  | { t: 'hairpin'; hand: Hand; voice: number; from: number; to: number; kind: 'cresc' | 'dim' }
+  | { t: 'slur'; hand: Hand; voice: number; from: number; to: number };
 
 export interface ScoreRest {
   start: number;
@@ -46,6 +66,7 @@ export interface Score {
   hands: Hand[];
   voices: Record<Hand, number>;
   range: [number, number];
+  marks: Mark[];
 }
 
 export type Level = 1 | 2 | 3 | 4 | 5;
@@ -60,6 +81,10 @@ export type Level = 1 | 2 | 3 | 4 | 5;
  * - Fingering after `@`, one digit per chord note: `C4+E4+G4q@135`.
  * - Tie into the next note of the same pitch with a trailing `~`: `C4h~ C4q`.
  * - Rest: `r` plus duration, e.g. `rq`.
+ * - After the fingering, `'` for staccato and `>` for an accent: `C4q'`, `G4h@5>`.
+ * - A slur opens with `(` before a note and closes with `)` after one: `(C4q D4 E4)`.
+ * - A dynamic stands alone before the notes it marks: `!pp` `!p` `!mp` `!mf` `!f` `!ff`.
+ *   `!<` and `!>` start a crescendo or diminuendo that runs to the next dynamic, or to `!/`.
  * - `|` marks a bar line. Bar lengths are checked against the time signature.
  */
 export interface SongDef {

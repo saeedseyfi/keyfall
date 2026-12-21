@@ -8,14 +8,17 @@ export type Route =
   | { page: 'play'; id: string }
   | { page: 'courses' }
   | { page: 'lesson'; id: string }
+  | { page: 'sight'; id: string }
   | { page: 'trainer' }
   | { page: 'free' }
+  | { page: 'teacher' }
   | { page: 'options' };
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, '');
   if (h.startsWith('play-')) return { page: 'play', id: h.slice(5) };
   if (h.startsWith('lesson-')) return { page: 'lesson', id: h.slice(7) };
+  if (h.startsWith('sight-')) return { page: 'sight', id: h.slice(6) };
   switch (h) {
     case 'songs':
       return { page: 'songs' };
@@ -25,6 +28,8 @@ export function parseHash(hash: string): Route {
       return { page: 'trainer' };
     case 'free-play':
       return { page: 'free' };
+    case 'teacher':
+      return { page: 'teacher' };
     case 'options':
       return { page: 'options' };
     default:

@@ -1,4 +1,4 @@
-import type { Hand, Measure, Score, ScoreNote, ScoreRest, SongDef } from './score';
+import { DYNAMIC_LEVEL, type Dynamic, type Hand, type Mark, type Measure, type Score, type ScoreNote, type ScoreRest, type SongDef } from './score';
 import { HIGHEST_KEY, LOWEST_KEY, parsePitch, spellingToMidi } from './theory';
 
 const EPS = 1e-6;
@@ -6,13 +6,17 @@ const EPS = 1e-6;
 const DURATIONS: Record<string, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25, t: 0.125 };
 
 const PITCH = '[A-G](?:##|bb|#|b|n)?-?\\d';
-const TOKEN_RE = new RegExp(`^(${PITCH}(?:\\+${PITCH})*|r)([whqest])?(\\.)?(?:@([1-5]+))?(~)?$`);
+const TOKEN_RE = new RegExp(`^(${PITCH}(?:\\+${PITCH})*|r)([whqest])?(\\.)?(?:@([1-5]+))?([>']*)(~)?$`);
+const DYNAMICS = new Set<string>(['pp', 'p', 'mp', 'mf', 'f', 'ff']);
+/** Levels a hairpin without a closing dynamic moves by. */
+const LEVELS: Dynamic[] = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
 
 const BAR_TOKENS = new Set(['|', '||', '|]']);
 
 interface VoiceResult {
   notes: Omit<ScoreNote, 'id'>[];
   rests: ScoreRest[];
+  marks: Mark[];
   length: number;
   errors: string[];
 }
@@ -38,6 +42,18 @@ export function parseVoice(text: string, hand: Hand, voice: number, measureBeats
   let barStart = 0;
   let barNumber = pickup > 0 ? 0 : 1;
   let ties = new Map<number, Omit<ScoreNote, 'id'>>();
+  const marks: Mark[] = [];
+  let level: Dynamic | null = null;
+  let hairpin: { from: number; kind: 'cresc' | 'dim'; level: Dynamic | null } | null = null;
+  const hairpins: { from: number; to: number; start: Dynamic | null; end: Dynamic | null; kind: 'cresc' | 'dim' }[] = [];
+  const levels: { at: number; level: Dynamic }[] = [];
+  let slurFrom: number | null = null;
+  const closeHairpin = (end: Dynamic | null) => {
+    if (!hairpin) return;
+    marks.push({ t: 'hairpin', hand, voice, from: hairpin.from, to: pos, kind: hairpin.kind });
+    hairpins.push({ from: hairpin.from, to: pos, start: hairpin.level, end, kind: hairpin.kind });
+    hairpin = null;
+  };
 
   const checkBar = (isLast: boolean) => {
     const len = pos - barStart;
@@ -55,12 +71,43 @@ export function parseVoice(text: string, hand: Hand, voice: number, measureBeats
       if (pos - barStart > EPS || i <= lastMusic) checkBar(i > lastMusic);
       return;
     }
-    const m = TOKEN_RE.exec(tok);
+    if (tok.startsWith('!')) {
+      const mark = tok.slice(1);
+      if (DYNAMICS.has(mark)) {
+        closeHairpin(mark as Dynamic);
+        level = mark as Dynamic;
+        levels.push({ at: pos, level });
+        marks.push({ t: 'dyn', hand, voice, at: pos, text: level });
+      } else if (mark === '<' || mark === '>') {
+        closeHairpin(null);
+        hairpin = { from: pos, kind: mark === '<' ? 'cresc' : 'dim', level };
+      } else if (mark === '/') {
+        closeHairpin(null);
+      } else {
+        errors.push(`${label}: cannot read "${tok}"`);
+      }
+      return;
+    }
+    let body = tok;
+    const slurOpen = body.startsWith('(');
+    if (slurOpen) body = body.slice(1);
+    const slurClose = body.endsWith(')');
+    if (slurClose) body = body.slice(0, -1);
+    const m = TOKEN_RE.exec(body);
     if (!m) {
       errors.push(`${label}: cannot read "${tok}"`);
       return;
     }
-    const [, pitchPart, durLetter, dot, fingerPart, tie] = m;
+    const [, pitchPart, durLetter, dot, fingerPart, artic, tie] = m;
+    if (slurOpen) {
+      if (slurFrom !== null) errors.push(`${label}: a slur opens at "${tok}" inside another`);
+      slurFrom = pos;
+    }
+    if (slurClose) {
+      if (slurFrom === null) errors.push(`${label}: a slur closes at "${tok}" without opening`);
+      else marks.push({ t: 'slur', hand, voice, from: slurFrom, to: pos });
+      slurFrom = null;
+    }
     if (dot && !durLetter) {
       errors.push(`${label}: "${tok}" has a dot but no duration letter`);
       return;
@@ -101,6 +148,8 @@ export function parseVoice(text: string, hand: Hand, voice: number, measureBeats
       const note: Omit<ScoreNote, 'id'> = { midi, spelling, start: pos, dur, hand, voice };
       const finger = fingers[k];
       if (finger) note.finger = finger;
+      if (artic.includes("'")) note.staccato = true;
+      if (artic.includes('>')) note.accent = true;
       notes.push(note);
       if (tie) nextTies.set(midi, note);
     });
@@ -109,8 +158,47 @@ export function parseVoice(text: string, hand: Hand, voice: number, measureBeats
   });
 
   if (pos - barStart > EPS) checkBar(true);
+  closeHairpin(null);
+  if (slurFrom !== null) errors.push(`${label}: a slur opens and never closes`);
 
-  return { notes, rests, length: pos, errors };
+  // Loudness: the dynamic in force, moving through a hairpin to the dynamic that ends it, or a level beyond.
+  if (levels.length) {
+    const levelAt = (at: number): Dynamic | null => {
+      let found: Dynamic | null = null;
+      for (const l of levels) if (l.at <= at + EPS) found = l.level;
+      return found;
+    };
+    for (const n of notes) {
+      const dyn = levelAt(n.start);
+      if (!dyn) continue;
+      n.dyn = dyn;
+      n.loud = DYNAMIC_LEVEL[dyn];
+      const h = hairpins.find((hp) => n.start >= hp.from - EPS && n.start < hp.to - EPS);
+      if (h && h.to > h.from) {
+        const from = h.start ?? dyn;
+        const step = h.kind === 'dim' ? -1 : 1;
+        const to = h.end ?? LEVELS[Math.max(0, Math.min(LEVELS.length - 1, LEVELS.indexOf(from) + step))];
+        n.loud = DYNAMIC_LEVEL[from] + ((DYNAMIC_LEVEL[to] - DYNAMIC_LEVEL[from]) * (n.start - h.from)) / (h.to - h.from);
+      }
+    }
+  }
+
+  return { notes, rests, marks, length: pos, errors };
+}
+
+/** The written value of each note, chord and rest in one voice, in beats, before ties join notes. */
+export function writtenValues(text: string): { dur: number; rest: boolean; tie: boolean }[] {
+  const out: { dur: number; rest: boolean; tie: boolean }[] = [];
+  let lastDur = 1;
+  for (const tok of text.trim().split(/\s+/)) {
+    const m = TOKEN_RE.exec(tok.replace(/^\(|\)$/g, ''));
+    if (!m) continue;
+    const [, pitchPart, durLetter, dot, , , tie] = m;
+    const dur = durLetter ? DURATIONS[durLetter] * (dot ? 1.5 : 1) : lastDur;
+    lastDur = dur;
+    out.push({ dur, rest: pitchPart === 'r', tie: Boolean(tie) });
+  }
+  return out;
 }
 
 export interface BuildResult {
@@ -153,6 +241,16 @@ export function buildScore(def: SongDef): BuildResult {
   const raw = results.flatMap((r) => r.notes);
   raw.sort((a, b) => a.start - b.start || a.midi - b.midi);
   const notes: ScoreNote[] = raw.map((n, id) => ({ ...n, id }));
+  // Each note under a hairpin or a slur knows which.
+  const marks = results.flatMap((r) => r.marks);
+  marks.forEach((mk, k) => {
+    if (mk.t === 'dyn') return;
+    for (const n of notes) {
+      if (n.hand !== mk.hand || n.voice !== mk.voice) continue;
+      if (mk.t === 'hairpin' && n.start >= mk.from - EPS && n.start < mk.to - EPS) n.hairpin = k;
+      if (mk.t === 'slur' && n.start >= mk.from - EPS && n.start <= mk.to + EPS) n.slur = k;
+    }
+  });
   const rests = results.flatMap((r) => r.rests).sort((a, b) => a.start - b.start);
 
   const measures: Measure[] = [];
@@ -187,6 +285,7 @@ export function buildScore(def: SongDef): BuildResult {
       hands,
       voices,
       range,
+      marks,
     },
     errors,
     warnings,

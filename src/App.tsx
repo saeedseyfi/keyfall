@@ -5,11 +5,13 @@ import { Courses } from './pages/Courses';
 import { FreePlay } from './pages/FreePlay';
 import { Home } from './pages/Home';
 import { LessonPage } from './pages/LessonPage';
+import { SightPage } from './pages/SightPage';
 import { Options } from './pages/Options';
 import { PlayPage } from './pages/PlayPage';
 import { Songs } from './pages/Songs';
+import { Teacher } from './pages/Teacher';
 import { Trainer } from './pages/Trainer';
-import { CourseIcon, FreeIcon, HomeIcon, OptionsIcon, SongsIcon, TrainerIcon } from './ui/Icons';
+import { CourseIcon, FreeIcon, HomeIcon, OptionsIcon, SongsIcon, TeacherIcon, TrainerIcon } from './ui/Icons';
 import { UpdateNotice } from './ui/Install';
 
 interface NavItem {
@@ -24,8 +26,9 @@ const NAV: NavItem[] = [
   { hash: 'home', page: 'home', label: 'Home', icon: <HomeIcon /> },
   { hash: 'songs', page: 'songs', label: 'Songs', icon: <SongsIcon /> },
   { hash: 'courses', page: 'courses', label: 'Course', icon: <CourseIcon /> },
-  { hash: 'trainer', page: 'trainer', label: 'Note trainer', short: 'Trainer', icon: <TrainerIcon /> },
+  { hash: 'trainer', page: 'trainer', label: 'Trainer', icon: <TrainerIcon /> },
   { hash: 'free-play', page: 'free', label: 'Free play', icon: <FreeIcon /> },
+  { hash: 'teacher', page: 'teacher', label: 'Teacher', icon: <TeacherIcon /> },
   { hash: 'options', page: 'options', label: 'Options', icon: <OptionsIcon /> },
 ];
 
@@ -76,12 +79,16 @@ function pageFor(route: Route): ReactNode {
       return <Trainer />;
     case 'free':
       return <FreePlay />;
+    case 'teacher':
+      return <Teacher />;
     case 'options':
       return <Options />;
     case 'play':
       return <PlayPage id={route.id} />;
     case 'lesson':
       return <LessonPage id={route.id} />;
+    case 'sight':
+      return <SightPage id={route.id} />;
   }
 }
 
@@ -89,16 +96,18 @@ const TITLES: Record<Route['page'], string> = {
   home: 'Keyfall',
   songs: 'Songs · Keyfall',
   courses: 'Course · Keyfall',
-  trainer: 'Note trainer · Keyfall',
+  trainer: 'Trainer · Keyfall',
   free: 'Free play · Keyfall',
+  teacher: 'Teacher · Keyfall',
   options: 'Options · Keyfall',
   play: 'Keyfall',
   lesson: 'Keyfall',
+  sight: 'Sight-reading · Keyfall',
 };
 
 export function App() {
   const route = useRoute();
-  const full = route.page === 'play' || route.page === 'lesson';
+  const full = route.page === 'play' || route.page === 'lesson' || route.page === 'sight';
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const key = route.page + ('id' in route ? `-${route.id}` : '');
