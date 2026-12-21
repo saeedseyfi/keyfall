@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyName } from '../lib/music/generate';
 import { buildScore } from '../lib/music/parse';
-import { technique, techniqueTitle, type TechniqueSpec } from './technique';
+import { skillById } from './skills';
+import { TECHNIQUE_GROUPS, technique, techniqueById, techniqueTitle, type TechniqueSpec } from './technique';
 
 const KEYS: KeyName[] = ['C', 'G', 'D', 'A', 'F', 'Am', 'Em', 'Dm'];
 
@@ -66,5 +67,24 @@ describe('technique', () => {
     const penta = buildScore(technique({ kind: 'pentascale', key: 'G', hands: 'R', value: 'q', bpm: 100 })).score;
     const last = penta.notes.filter((n) => n.start === penta.notes[penta.notes.length - 1].start);
     expect(last.map((n) => n.midi)).toEqual([67, 71, 74]);
+  });
+});
+
+describe('technique groups', () => {
+  it('belong to technique skills, and an id always names the same exercise', () => {
+    const ids = new Map<string, unknown>();
+    for (const group of TECHNIQUE_GROUPS) {
+      expect(skillById(group.skill)?.strand, group.skill).toBe('technique');
+      for (const item of group.items) {
+        for (const hands of item.hands) {
+          const def = technique({ ...item.spec, hands });
+          if (ids.has(def.id)) expect(def, def.id).toEqual(ids.get(def.id));
+          ids.set(def.id, def);
+          expect(techniqueById(def.id)).toEqual(def);
+          const { errors, warnings } = buildScore(def);
+          expect([...errors, ...warnings], def.id).toEqual([]);
+        }
+      }
+    }
   });
 });

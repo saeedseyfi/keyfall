@@ -3,6 +3,7 @@
 import { lessonById } from '../content/course';
 import { skillById } from '../content/skills';
 import { songById } from '../content/songs';
+import { techniqueById } from '../content/technique';
 import { dayKey, type Progress } from './store';
 
 export interface SinceLesson {
@@ -40,7 +41,7 @@ export function sinceLastLesson(p: Progress, now = new Date()): SinceLesson {
   const songs = Object.entries(p.songs)
     .filter(([, s]) => after(s.last))
     .sort(([, a], [, b]) => b.last.localeCompare(a.last))
-    .map(([id, s]) => ({ id, title: songById(id)?.title ?? id, stars: s.stars, plays: s.plays }));
+    .map(([id, s]) => ({ id, title: songById(id)?.title ?? techniqueById(id)?.title ?? id, stars: s.stars, plays: s.plays }));
 
   return {
     from,

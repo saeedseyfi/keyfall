@@ -1,5 +1,7 @@
 // The course: units of short lessons. Each lesson is a list of steps: something to
-// read, keys to find, a question, or a piece to play in the practice screen.
+// read, keys to find, a question, a piece to play in the practice screen, an ear test,
+// a rhythm to tap, a tune to play back by ear, or a piece to sight-read.
+import type { EarDrill } from '../lib/music/generate';
 import type { SongDef } from '../lib/music/score';
 import type { Guide, SessionConfig } from '../lib/practice/session';
 import type { Stage } from './skills';
@@ -33,7 +35,17 @@ export type Step =
       config?: Partial<SessionConfig>;
       /** What the screen shows besides the sheet, and the most help the step's stars allow. */
       guide?: Guide;
-    };
+    }
+  | { kind: 'ear'; title: string; body: string; drill: EarDrill; count?: number }
+  /** A rhythm level from RHYTHM_LEVELS, read and tapped with the clicks, or heard and tapped back. */
+  | { kind: 'tap'; title: string; body: string; level: number; echo?: boolean; count?: number }
+  /** A tune length from PLAYBACK_LEVELS. */
+  | { kind: 'playback'; title: string; body: string; level: number; count?: number }
+  /** A level from SIGHT_LEVELS: a new piece each time. */
+  | { kind: 'sight'; title: string; body: string; level: number };
+
+/** Steps that earn stars; a lesson's stars are the fewest earned on any of them. */
+export const SCORED: ReadonlySet<Step['kind']> = new Set(['play', 'ear', 'tap', 'playback', 'sight']);
 
 export interface Lesson {
   id: string;

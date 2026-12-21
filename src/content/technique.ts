@@ -206,7 +206,7 @@ export function technique(spec: TechniqueSpec): SongDef {
     }
   };
   const key = spec.kind === 'contrary' || spec.kind === 'chromatic' ? 'C' : spec.key;
-  const id = ['tech', spec.kind, key, spec.hands, spec.octaves ?? 1, spec.harmonic ? 'harmonic' : '', spec.value ?? 'e'].filter((p) => p !== '').join('-');
+  const id = ['tech', spec.kind, key, spec.hands, spec.octaves ?? 1, spec.harmonic ? 'harmonic' : '', spec.value ?? 'e', spec.bpm].filter((p) => p !== '').join('-');
   return {
     id,
     title: techniqueTitle(spec),
@@ -218,4 +218,70 @@ export function technique(spec: TechniqueSpec): SongDef {
     rh: hands.includes('R') ? write('R') : undefined,
     lh: hands.includes('L') ? write('L') : undefined,
   };
+}
+
+type Hands = TechniqueSpec['hands'];
+const ALONE: Hands[] = ['R', 'L'];
+
+/** An exercise and the hands it is played with: each alone, or together. */
+export interface TechniqueItem {
+  spec: Omit<TechniqueSpec, 'hands'>;
+  hands: Hands[];
+}
+
+/** The exams' technique by the skill it belongs to on the skills map, at the speeds the skill asks for. */
+export interface TechniqueGroup {
+  skill: string;
+  items: TechniqueItem[];
+}
+
+const alone = (keys: KeyName[], spec: Omit<TechniqueSpec, 'hands' | 'key'>): TechniqueItem[] => keys.map((key) => ({ spec: { ...spec, key }, hands: ALONE }));
+
+export const TECHNIQUE_GROUPS: TechniqueGroup[] = [
+  { skill: 'tech.five-finger', items: alone(['C'], { kind: 'pentascale', value: 'q', bpm: 80 }) },
+  { skill: 'tech.pentascales-a', items: alone(['C', 'G', 'D', 'Am'], { kind: 'pentascale', value: 'q', bpm: 100 }) },
+  { skill: 'tech.c-triad', items: [...alone(['C'], { kind: 'broken-triads', bpm: 60 }), ...alone(['C'], { kind: 'solid-triads', bpm: 72 })] },
+  { skill: 'tech.pentascales-b', items: alone(['D', 'A', 'F', 'Em', 'Dm'], { kind: 'pentascale', value: 'e', bpm: 60 }) },
+  { skill: 'tech.scales-1oct', items: alone(['C', 'G', 'Am', 'Dm'], { kind: 'scale', octaves: 1, value: 'e', bpm: 60 }) },
+  {
+    skill: 'tech.contrary-1oct',
+    items: [
+      { spec: { kind: 'contrary', key: 'C', octaves: 0, value: 'e', bpm: 60 }, hands: ['both'] },
+      { spec: { kind: 'contrary', key: 'C', octaves: 1, value: 'e', bpm: 60 }, hands: ['both'] },
+    ],
+  },
+  {
+    // Triplets at quarter note = 50 are three notes a beat: the bars of three here go at 150.
+    skill: 'tech.broken-triads',
+    items: [...alone(['C', 'G', 'Am'], { kind: 'broken-triads', bpm: 150 }), ...alone(['C', 'Dm'], { kind: 'arpeggio', octaves: 0, bpm: 58 })],
+  },
+  {
+    skill: 'tech.scales-2oct',
+    items: [
+      ...alone(['C', 'G', 'F', 'Am', 'Em', 'Dm'], { kind: 'scale', octaves: 2, value: 'e', bpm: 69 }),
+      ...alone(['Am', 'Em', 'Dm'], { kind: 'scale', octaves: 2, harmonic: true, value: 'e', bpm: 69 }),
+    ],
+  },
+  { skill: 'tech.contrary-2oct', items: [{ spec: { kind: 'contrary', key: 'C', octaves: 2, value: 'e', bpm: 69 }, hands: ['both'] }] },
+  { skill: 'tech.chromatic', items: alone(['C'], { kind: 'chromatic', value: 'e', bpm: 69 }) },
+  { skill: 'tech.arpeggios', items: alone(['G', 'Am'], { kind: 'arpeggio', octaves: 1, bpm: 58 }) },
+  { skill: 'tech.triads-l1', items: [...alone(['C', 'G', 'F', 'Am', 'Em', 'Dm'], { kind: 'broken-triads', bpm: 150 }), ...alone(['C', 'G', 'F', 'Am', 'Em', 'Dm'], { kind: 'solid-triads', bpm: 100 })] },
+];
+
+let byId: Map<string, SongDef> | null = null;
+
+/** A technique exercise from the groups by its id, as the practice screen's route names it. */
+export function techniqueById(id: string): SongDef | undefined {
+  if (!byId) {
+    byId = new Map();
+    for (const group of TECHNIQUE_GROUPS) {
+      for (const item of group.items) {
+        for (const hands of item.hands) {
+          const def = technique({ ...item.spec, hands });
+          byId.set(def.id, def);
+        }
+      }
+    }
+  }
+  return byId.get(id);
 }

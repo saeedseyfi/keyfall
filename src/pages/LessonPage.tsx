@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { LESSONS, lessonById, type Lesson, type Step, type Unit } from '../content/course';
+import { LESSONS, SCORED, lessonById, type Lesson, type Step, type Unit } from '../content/course';
+import { PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS } from '../content/drills';
 import { input } from '../lib/input/hub';
 import { DEFAULT_CONFIG, windowsFor } from '../lib/practice/session';
 import { back } from '../lib/router';
 import { recordLesson, useProgress, useSettings } from '../lib/store';
 import { rangeFor } from '../ui/geometry';
+import { EarTest } from '../ui/drills/EarTest';
+import { PlaybackTest } from '../ui/drills/PlaybackTest';
+import { TapTest } from '../ui/drills/TapTest';
 import { CheckIcon, CloseIcon, Stars } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { MiniStaff, miniNotes } from '../ui/MiniStaff';
 import { Practice } from '../ui/Practice';
+import { SightReading } from '../ui/SightReading';
 
 /** Keys shown for find steps: C3 to B5, so each target appears once per octave. */
 const FIND_RANGE: [number, number] = [48, 83];
@@ -43,8 +48,8 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
       setStepDone(false);
       return;
     }
-    const plays = steps.map((s, i) => (s.kind === 'play' ? (stars.current.get(i) ?? 0) : null)).filter((v): v is number => v !== null);
-    const total = plays.length ? Math.min(...plays) : 3;
+    const earned = steps.map((s, i) => (SCORED.has(s.kind) ? (stars.current.get(i) ?? 0) : null)).filter((v): v is number => v !== null);
+    const total = earned.length ? Math.min(...earned) : 3;
     recordLesson(lesson.id, total);
     setFinished(total);
   };
@@ -64,7 +69,7 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
         <div className="lesson-done">
           <Stars value={finished} />
           <h1>{complete ? 'Lesson complete' : 'Not complete yet'}</h1>
-          <p className="muted">{complete ? lesson.title : 'Earn at least one star on every piece in the lesson to complete it.'}</p>
+          <p className="muted">{complete ? lesson.title : 'Earn at least one star on every piece and drill in the lesson to complete it.'}</p>
           <div className="row">
             {complete ? (
               following && (
@@ -86,6 +91,31 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
     );
   }
 
+  const earn = (s: number) => {
+    stars.current.set(at, Math.max(stars.current.get(at) ?? 0, s));
+    setStepDone(true);
+  };
+  const skip = (
+    <button className="btn ghost small" onClick={next}>
+      {at + 1 < steps.length ? 'Next step' : 'Finish'}
+    </button>
+  );
+
+  if (step.kind === 'sight') {
+    return (
+      <SightReading
+        key={at}
+        level={SIGHT_LEVELS[step.level]}
+        title={step.title}
+        subtitle={`${lesson.title} · step ${at + 1} of ${steps.length}`}
+        onBack={() => back('courses')}
+        onResult={(r) => earn(r.complete ? r.stars : 0)}
+        onContinue={next}
+        actions={skip}
+      />
+    );
+  }
+
   if (step.kind === 'play') {
     return (
       <Practice
@@ -104,13 +134,9 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
         windows={windowsFor(unit.stage)}
         stars={earlier}
         onBack={() => back('courses')}
-        onResult={(r) => stars.current.set(at, Math.max(stars.current.get(at) ?? 0, r.complete ? r.stars : 0))}
+        onResult={(r) => earn(r.complete ? r.stars : 0)}
         onContinue={next}
-        actions={
-          <button className="btn ghost small" onClick={next}>
-            {at + 1 < steps.length ? 'Next step' : 'Finish'}
-          </button>
-        }
+        actions={skip}
       />
     );
   }
@@ -135,6 +161,17 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
         {step.kind === 'read' && <ReadStep step={step} />}
         {step.kind === 'find' && <FindStep key={at} step={step} onDone={() => setStepDone(true)} />}
         {step.kind === 'quiz' && <QuizStep key={at} step={step} onDone={() => setStepDone(true)} />}
+        {(step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback') && (
+          <div className="step">
+            <h1>{step.title}</h1>
+            <p>{step.body}</p>
+            {step.kind === 'ear' && <EarTest key={at} drill={step.drill} count={step.count} onDone={earn} />}
+            {step.kind === 'tap' && (
+              <TapTest key={at} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} count={step.count} windows={windowsFor(unit.stage)} onDone={earn} />
+            )}
+            {step.kind === 'playback' && <PlaybackTest key={at} spec={PLAYBACK_LEVELS[step.level].spec} count={step.count} onDone={earn} />}
+          </div>
+        )}
       </main>
       <footer className="lesson-foot">
         <button className="btn primary wide" disabled={step.kind !== 'read' && !stepDone} onClick={next}>

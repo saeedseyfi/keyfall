@@ -1208,6 +1208,8 @@ input[type='range'] {
 /* Note trainer -------------------------------------------------------------------- */
 
 .trainer .seg {
+  display: flex;
+  width: fit-content;
   margin-bottom: 16px;
 }
 .trainer-card {
@@ -1939,7 +1941,7 @@ textarea.text-input {
   transform: translateX(-50%);
   pointer-events: none;
 }
-.preview {
+.look-through {
   position: absolute;
   left: 50%;
   bottom: 16px;
@@ -2352,4 +2354,117 @@ textarea.text-input {
   .song-card:hover {
     transform: none;
   }
+}
+
+/* Drills -------------------------------------------------------------------------- */
+
+.drill-card {
+  align-items: stretch;
+}
+.drill {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.drill .row {
+  align-items: center;
+}
+.drill-q {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.drill .feedback {
+  min-height: 1.5em;
+  margin: 0;
+  font-weight: 600;
+}
+.drill .feedback.good {
+  color: var(--coral-ink);
+}
+.drill-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  text-align: center;
+}
+.drill-done p {
+  margin: 0;
+  font-size: 17px;
+}
+.tap-pad {
+  min-height: 120px;
+  border: 2px dashed var(--line-strong);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+  user-select: none;
+  cursor: pointer;
+}
+.tap-pad:not(:disabled) {
+  border-color: var(--coral);
+  color: var(--ink);
+}
+.tap-pad:not(:disabled):active {
+  background: var(--coral-soft);
+}
+.tap-pad:disabled {
+  cursor: default;
+}
+.dots {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+.dots i {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+}
+.dots i.on {
+  border-color: var(--coral);
+  background: var(--coral);
+}
+.sheet.static {
+  overflow-x: auto;
+  border: 0;
+  border-radius: 12px;
+  cursor: default;
+}
+.sheet.static .sheet-music {
+  position: static;
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.drill-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drill-list .card p {
+  margin: 6px 0 14px;
+}
+.tech-list {
+  margin: 12px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.tech-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.tech-list .btn .stars {
+  margin-left: 6px;
 }

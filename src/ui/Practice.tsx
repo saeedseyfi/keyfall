@@ -591,7 +591,7 @@ export function Practice({
             </div>
           )}
           {previewing && (
-            <div className="preview" role="status">
+            <div className="look-through" role="status">
               <span>
                 Look through the piece: <b>{previewLeft}</b> s
               </span>

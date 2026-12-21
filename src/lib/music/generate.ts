@@ -193,6 +193,18 @@ export function onsetsOf(bars: RhythmValue[][]): number[] {
   return out;
 }
 
+/** A rhythm to listen to, on one key. */
+export function rhythmSounds(bars: RhythmValue[][], midi = 72): Sound[] {
+  const out: Sound[] = [];
+  let at = 0;
+  for (const p of rhythmParts(bars).flat()) {
+    const dur = BEATS[p.dur];
+    if (!p.rest) out.push({ midi, at, dur: dur * 0.9, velocity: 0.8 });
+    at += dur;
+  }
+  return out;
+}
+
 /** A rhythm written on one pitch, to show on a staff or play. */
 export function rhythmSong(bars: RhythmValue[][], time: [number, number], bpm: number, pitch = 'B4'): SongDef {
   const rh = rhythmParts(bars)
