@@ -1,35 +1,29 @@
-// The app shell: navigation around the list pages; songs and lessons take the whole screen.
+// The app shell: navigation around the list pages; practice takes the whole screen.
 import { useEffect, useRef, type ReactNode } from 'react';
-import { useRoute, type Route } from './lib/router';
-import { Courses } from './pages/Courses';
-import { FreePlay } from './pages/FreePlay';
-import { Home } from './pages/Home';
+import { isFull, useRoute, type Route } from './lib/router';
+import { DoPage, PlayPage } from './pages/DoPage';
 import { LessonPage } from './pages/LessonPage';
-import { SightPage } from './pages/SightPage';
+import { NowPage } from './pages/NowPage';
 import { Options } from './pages/Options';
-import { PlayPage } from './pages/PlayPage';
-import { Songs } from './pages/Songs';
-import { Teacher } from './pages/Teacher';
-import { Trainer } from './pages/Trainer';
-import { CourseIcon, FreeIcon, HomeIcon, OptionsIcon, SongsIcon, TeacherIcon, TrainerIcon } from './ui/Icons';
+import { Path } from './pages/Path';
+import { Progress } from './pages/Progress';
+import { TakePage } from './pages/TakePage';
+import { TestPage } from './pages/TestPage';
+import { Today } from './pages/Today';
+import { OptionsIcon, PathIcon, ProgressIcon, TodayIcon } from './ui/Icons';
 import { UpdateNotice } from './ui/Install';
 
 interface NavItem {
-  hash: string;
   page: Route['page'];
   label: string;
-  short?: string;
   icon: ReactNode;
 }
 
 const NAV: NavItem[] = [
-  { hash: 'home', page: 'home', label: 'Home', icon: <HomeIcon /> },
-  { hash: 'songs', page: 'songs', label: 'Songs', icon: <SongsIcon /> },
-  { hash: 'courses', page: 'courses', label: 'Course', icon: <CourseIcon /> },
-  { hash: 'trainer', page: 'trainer', label: 'Trainer', icon: <TrainerIcon /> },
-  { hash: 'free-play', page: 'free', label: 'Free play', icon: <FreeIcon /> },
-  { hash: 'teacher', page: 'teacher', label: 'Teacher', icon: <TeacherIcon /> },
-  { hash: 'options', page: 'options', label: 'Options', icon: <OptionsIcon /> },
+  { page: 'today', label: 'Today', icon: <TodayIcon /> },
+  { page: 'path', label: 'Path', icon: <PathIcon /> },
+  { page: 'progress', label: 'Progress', icon: <ProgressIcon /> },
+  { page: 'options', label: 'Options', icon: <OptionsIcon /> },
 ];
 
 function Logo() {
@@ -46,19 +40,16 @@ function Logo() {
 function Nav({ page }: { page: Route['page'] }) {
   return (
     <nav className="nav" aria-label="Main">
-      <a className="brand" href="#home">
+      <a className="brand" href="#today">
         <Logo />
         <span>Keyfall</span>
       </a>
       <ul>
         {NAV.map((n) => (
-          <li key={n.hash}>
-            <a href={`#${n.hash}`} aria-current={page === n.page ? 'page' : undefined}>
+          <li key={n.page}>
+            <a href={`#${n.page}`} aria-current={page === n.page ? 'page' : undefined}>
               {n.icon}
-              <span className="nav-long">{n.label}</span>
-              <span className="nav-short" aria-hidden="true">
-                {n.short ?? n.label}
-              </span>
+              <span>{n.label}</span>
             </a>
           </li>
         ))}
@@ -69,51 +60,47 @@ function Nav({ page }: { page: Route['page'] }) {
 
 function pageFor(route: Route): ReactNode {
   switch (route.page) {
-    case 'home':
-      return <Home />;
-    case 'songs':
-      return <Songs />;
-    case 'courses':
-      return <Courses />;
-    case 'trainer':
-      return <Trainer />;
-    case 'free':
-      return <FreePlay />;
-    case 'teacher':
-      return <Teacher />;
+    case 'today':
+      return <Today />;
+    case 'path':
+      return <Path />;
+    case 'progress':
+      return <Progress />;
     case 'options':
       return <Options />;
-    case 'play':
-      return <PlayPage id={route.id} />;
+    case 'now':
+      return <NowPage id={route.id} />;
     case 'lesson':
       return <LessonPage id={route.id} />;
-    case 'sight':
-      return <SightPage id={route.id} />;
+    case 'play':
+      return <PlayPage id={route.id} />;
+    case 'do':
+      return <DoPage id={route.id} />;
+    case 'test':
+      return <TestPage id={route.id} />;
+    case 'take':
+      return <TakePage id={route.id} />;
+    case 'video':
+      return null;
   }
 }
 
-const TITLES: Record<Route['page'], string> = {
-  home: 'Keyfall',
-  songs: 'Songs · Keyfall',
-  courses: 'Course · Keyfall',
-  trainer: 'Trainer · Keyfall',
-  free: 'Free play · Keyfall',
-  teacher: 'Teacher · Keyfall',
+const TITLES: Partial<Record<Route['page'], string>> = {
+  path: 'Path · Keyfall',
+  progress: 'Progress · Keyfall',
   options: 'Options · Keyfall',
-  play: 'Keyfall',
-  lesson: 'Keyfall',
-  sight: 'Sight-reading · Keyfall',
+  test: 'Test · Keyfall',
 };
 
 export function App() {
   const route = useRoute();
-  const full = route.page === 'play' || route.page === 'lesson' || route.page === 'sight';
+  const full = isFull(route);
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const key = route.page + ('id' in route ? `-${route.id}` : '');
 
   useEffect(() => {
-    document.title = TITLES[route.page];
+    document.title = TITLES[route.page] ?? 'Keyfall';
     if (first.current) {
       first.current = false;
       return;

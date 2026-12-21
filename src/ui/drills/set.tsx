@@ -1,11 +1,24 @@
 // A set of drill items: which one is showing, the score of each, and the stars for the set.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { drillStars } from '../../content/drills';
 import { Stars } from '../Icons';
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 
-export function useDrillSet(count: number, onDone?: (stars: number) => void) {
+/** Told once a set is finished: its stars, and the share of it that was right. */
+export type DrillDone = (stars: number, share: number) => void;
+
+/** What every drill takes. */
+export interface DrillProps {
+  count?: number;
+  onDone?: DrillDone;
+  /** Shown with the result in place of the stars. */
+  outcome?: ReactNode;
+  /** A test: one set only. */
+  once?: boolean;
+}
+
+export function useDrillSet(count: number, onDone?: DrillDone) {
   const [seed, setSeed] = useState(newSeed);
   const [at, setAt] = useState(0);
   const [scores, setScores] = useState<number[]>([]);
@@ -13,10 +26,11 @@ export function useDrillSet(count: number, onDone?: (stars: number) => void) {
   onDoneRef.current = onDone;
   const finished = at >= count;
   const total = scores.reduce((a, b) => a + b, 0);
-  const stars = drillStars(scores.length ? total / count : 0);
+  const share = scores.length ? total / count : 0;
+  const stars = drillStars(share);
   useEffect(() => {
-    if (finished) onDoneRef.current?.(stars);
-  }, [finished, stars]);
+    if (finished) onDoneRef.current?.(stars, share);
+  }, [finished, stars, share]);
   return {
     seed,
     at,
@@ -34,14 +48,17 @@ export function useDrillSet(count: number, onDone?: (stars: number) => void) {
   };
 }
 
-export function DrillSummary({ stars, line, onAgain }: { stars: number; line: string; onAgain: () => void }) {
+export function DrillSummary({ stars, line, outcome, once, onAgain }: { stars: number; line: string; onAgain: () => void } & Pick<DrillProps, 'outcome' | 'once'>) {
   return (
     <div className="drill-done">
-      <Stars value={stars} />
+      {!outcome && <Stars value={stars} />}
       <p>{line}</p>
-      <button className="btn" onClick={onAgain}>
-        Another set
-      </button>
+      {outcome}
+      {!once && (
+        <button className="btn" onClick={onAgain}>
+          Another set
+        </button>
+      )}
     </div>
   );
 }

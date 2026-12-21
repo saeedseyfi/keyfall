@@ -43,10 +43,14 @@ export interface JourneyState {
   checks: Record<string, Check>;
 }
 
+/** Good days kept of an activity: the first, which proved it, and the latest. */
+const KEEP_DAYS = 12;
+
 export function addRun(old: Evidence | undefined, run: Run, on: string): Evidence {
   const good = old?.good ?? [];
+  const more = run.good && !good.includes(on) ? [...good, on] : good;
   return {
-    good: run.good && !good.includes(on) ? [...good, on].slice(-12) : good,
+    good: more.length > KEEP_DAYS ? [...more.slice(0, GOOD_DAYS), ...more.slice(GOOD_DAYS - KEEP_DAYS)] : more,
     last: { on, score: run.score, good: run.good },
     tries: (old?.tries ?? 0) + 1,
   };
@@ -74,6 +78,9 @@ export const GOOD = { accuracy: 0.9, tempo: 0.85, touch: 0.6 };
 /** Reading at sight asks for keeping going more than for every note. */
 export const GOOD_SIGHT = { accuracy: 0.8, tempo: 0.6 };
 
+/** Stops and goings back a good run may have: one in music, none in an exercise. */
+export const breaksAllowed = (sort: 'piece' | 'exercise' | 'technique' | 'sight') => (sort === 'piece' || sort === 'sight' ? 1 : 0);
+
 export function touchShare(touch: TouchResult): number | null {
   const tallies = Object.values(touch).filter((t) => t !== undefined);
   const total = tallies.reduce((s, t) => s + t.total, 0);
@@ -86,10 +93,9 @@ export function runOfTake(p: Played, sort: 'piece' | 'exercise' | 'technique' | 
   const touch = touchShare(p.touch);
   const slow = Math.max(0, least.tempo - p.tempo);
   const score = 1 - 2 * (1 - p.accuracy) - Math.min(0.3, 0.07 * p.breaks) - Math.min(0.3, slow) - (touch === null ? 0 : 0.15 * (1 - touch));
-  const breaks = sort === 'piece' || sort === 'sight' ? 1 : 0;
   return {
     score: Math.max(0, Math.min(1, score)),
-    good: p.accuracy >= least.accuracy && p.tempo >= least.tempo && p.breaks <= breaks && (sort === 'sight' || touch === null || touch >= GOOD.touch),
+    good: p.accuracy >= least.accuracy && p.tempo >= least.tempo && p.breaks <= breaksAllowed(sort) && (sort === 'sight' || touch === null || touch >= GOOD.touch),
   };
 }
 
@@ -147,6 +153,21 @@ export function pieceStatus(s: JourneyState, id: string, unit: UnitPath): ProofS
   return statusOf(s, id, [id], isDone(s, unit.piecesAfter));
 }
 
+/** The day something was proven: by its third good day once every item has one, or by the teacher. */
+export function provenOn(s: JourneyState, id: string, items: string[]): string | undefined {
+  if (s.signed[id]) return s.signed[id];
+  const firsts = items.flatMap((i) => s.runs[i]?.good.slice(0, 1) ?? []);
+  const days = [...new Set(items.flatMap((i) => s.runs[i]?.good ?? []))].sort();
+  if (days.length < GOOD_DAYS || firsts.length < items.length) return undefined;
+  return [days[GOOD_DAYS - 1], ...firsts].sort().pop();
+}
+
+/** Everything the path asks to be proven, unit by unit: its proofs, then its pieces. */
+export const ASKED = PATH.flatMap((u) => [
+  ...u.proofs.map((p) => ({ unit: u, id: p.id, title: p.title, items: p.items })),
+  ...u.pieces.map((id) => ({ unit: u, id, title: activityById(id)!.title, items: [id] })),
+]);
+
 export type UnitState = 'locked' | 'open' | 'ready' | 'passed';
 
 export interface UnitStatus {
@@ -194,6 +215,22 @@ export function lessonStatus(s: JourneyState, lesson: Lesson): LessonStatus {
 /** The next lesson of the current unit, open or not. */
 export function nextLesson(s: JourneyState): Lesson | undefined {
   return currentUnit(s)?.unit.lessons.find((l) => !isDone(s, l.id));
+}
+
+export type SkillState = 'ahead' | 'learning' | 'proven' | 'teacher';
+
+/**
+ * Where a skill stands. One the path proves counts once a proof of it is proven, one only a
+ * teacher can judge once a teacher marks it secure, and any other with its lesson.
+ */
+export function skillState(s: JourneyState, skill: { id: string; judge: string }, secure: (id: string) => boolean): SkillState {
+  if (secure(skill.id)) return 'proven';
+  const taught = PATH.some((u) => u.unit.lessons.some((l) => l.teaches.includes(skill.id) && isDone(s, l.id)));
+  const proofs = PATH.flatMap((u) => u.proofs.filter((p) => p.skills.includes(skill.id)));
+  if (proofs.some((p) => proofStatus(s, p).state === 'proven')) return 'proven';
+  if (!taught) return 'ahead';
+  if (proofs.length) return 'learning';
+  return skill.judge === 'teacher' ? 'teacher' : 'proven';
 }
 
 // Tests -----------------------------------------------------------------------------------

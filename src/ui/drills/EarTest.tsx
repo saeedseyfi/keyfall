@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { playSounds } from '../../lib/audio/sounds';
 import { EAR_QUESTIONS, earItem, type EarDrill, type EarItem } from '../../lib/music/generate';
 import { PlayIcon } from '../Icons';
-import { DrillSummary, useDrillSet } from './set';
+import { DrillSummary, useDrillSet, type DrillProps } from './set';
 
 function playItem(item: EarItem) {
   const first = playSounds(item.sounds, item.bpm);
@@ -14,7 +14,7 @@ function playItem(item: EarItem) {
   }
 }
 
-export function EarTest({ drill, count = 5, onDone }: { drill: EarDrill; count?: number; onDone?: (stars: number) => void }) {
+export function EarTest({ drill, count = 5, onDone, outcome, once }: { drill: EarDrill } & DrillProps) {
   const set = useDrillSet(count, onDone);
   const item = useMemo(() => earItem(drill, set.seed + set.at), [drill, set.seed, set.at]);
   const [heard, setHeard] = useState(false);
@@ -52,6 +52,8 @@ export function EarTest({ drill, count = 5, onDone }: { drill: EarDrill; count?:
       <DrillSummary
         stars={set.stars}
         line={`${set.total} of ${count} right.`}
+        outcome={outcome}
+        once={once}
         onAgain={() => {
           auto.current = true;
           setAnswer(null);

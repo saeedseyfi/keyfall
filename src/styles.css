@@ -2460,26 +2460,18 @@ textarea.text-input {
   font-size: 17px;
 }
 .tap-pad {
-  min-height: 120px;
+  display: grid;
+  place-items: center;
+  min-height: 96px;
   border: 2px dashed var(--line-strong);
   border-radius: 18px;
   background: var(--surface);
   color: var(--muted);
-  font: inherit;
   font-weight: 600;
-  touch-action: manipulation;
-  user-select: none;
-  cursor: pointer;
 }
-.tap-pad:not(:disabled) {
+.tap-pad.tap {
   border-color: var(--coral);
   color: var(--ink);
-}
-.tap-pad:not(:disabled):active {
-  background: var(--coral-soft);
-}
-.tap-pad:disabled {
-  cursor: default;
 }
 .dots {
   display: flex;

@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { buildScore, scoreOf } from '../music/parse';
+import { PATH } from '../../content/path';
+import { songById } from '../../content/songs';
+import { RIGHT_RUNNING, afterPass, loopOf, nextFor, slipsByBar, stagesFor, startDrill, weakSpot, type Drill } from './coach';
+import { PracticeSession } from './session';
+
+const two = buildScore({ id: 'coach-two', title: 't', composer: 't', level: 1, bpm: 60, time: [4, 4], pickup: 1, rh: 'G4q | C4q D4 E4 F4 | G4w | C4h.', lh: 'rq | C3w | G2w | C3h.' }).score;
+const one = buildScore({ id: 'coach-one', title: 't', composer: 't', level: 1, bpm: 60, time: [4, 4], rh: 'C4q D4 E4 F4 | G4w' }).score;
+
+describe('stages', () => {
+  it('start by listening and end at full tempo with everything', () => {
+    for (const score of [one, two]) {
+      for (const reads of [false, true]) {
+        const s = stagesFor(score, reads);
+        expect(s[0].config.mode).toBe('listen');
+        expect(s.at(-1)!.config).toEqual({ mode: 'play', hands: 'both', tempo: 1, accompany: false });
+      }
+    }
+  });
+
+  it('take a piece for two hands one hand at a time first', () => {
+    expect(stagesFor(two, true).map((s) => s.config.hands).slice(1, 4)).toEqual(['R', 'L', 'both']);
+    expect(stagesFor(one, true).some((s) => s.config.hands !== 'both')).toBe(false);
+  });
+
+  it('give less help and more speed as they go', () => {
+    const help = { notes: 2, lights: 1, sheet: 0 };
+    for (const reads of [false, true]) {
+      const s = stagesFor(two, reads);
+      for (let i = 1; i < s.length; i++) expect(help[s[i].guide]).toBeLessThanOrEqual(help[s[i - 1].guide]);
+      const tempi = s.filter((x) => x.config.mode === 'play').map((x) => x.config.tempo);
+      expect(tempi).toEqual([...tempi].sort((a, b) => a - b));
+    }
+    expect(stagesFor(two, true).at(-1)!.guide).toBe('sheet');
+    // Falling notes only until the player can read.
+    expect(stagesFor(two, true).some((x) => x.guide === 'notes')).toBe(false);
+  });
+});
+
+describe('weak spots', () => {
+  it('are the few bars that hold most of the slips', () => {
+    expect(weakSpot([[3, 4]])).toEqual([3, 3]);
+    expect(weakSpot([[2, 1], [5, 2], [6, 3], [9, 1]])).toEqual([5, 6]);
+    expect(weakSpot([[1, 1], [2, 1], [3, 1], [4, 1]])).toEqual([1, 3]);
+  });
+
+  it('are nowhere when the slips are spread out, or next to none', () => {
+    expect(weakSpot([[1, 1], [5, 1], [9, 1], [13, 1]])).toBeNull();
+    expect(weakSpot([[4, 1]])).toBeNull();
+    expect(weakSpot([])).toBeNull();
+  });
+
+  it('decide what comes after a run', () => {
+    expect(nextFor({ mode: 'play', accuracy: 0.9, slips: [[3, 2]] })).toEqual({ kind: 'on' });
+    expect(nextFor({ mode: 'wait', accuracy: 0.85, slips: [[3, 2], [4, 1]] })).toEqual({ kind: 'loop', bars: [3, 4] });
+    expect(nextFor({ mode: 'play', accuracy: 0.5, slips: [[1, 1], [5, 1], [9, 1], [13, 1]] })).toEqual({ kind: 'again' });
+  });
+});
+
+describe('repeating a spot', () => {
+  const passes = (list: number[], from: Drill = startDrill([3, 4], 1)) => list.reduce(afterPass, from);
+
+  it('takes three right passes running', () => {
+    expect(passes([1, 1]).right).toBe(2);
+    expect(passes([1, 1, 1]).right).toBe(RIGHT_RUNNING);
+    expect(passes([1, 1, 0.8, 1]).right).toBe(1);
+  });
+
+  it('slows down after two wrong passes running, but not to a crawl', () => {
+    expect(startDrill([3, 4], 1).tempo).toBe(0.7);
+    expect(startDrill([3, 4], 0.6).tempo).toBe(0.6);
+    expect(passes([0.5]).tempo).toBe(0.7);
+    expect(passes([0.5, 0.5]).tempo).toBe(0.6);
+    expect(passes([0.5, 1, 0.5]).tempo).toBe(0.7);
+    expect(passes(Array(20).fill(0)).tempo).toBeCloseTo(0.4, 5);
+  });
+});
+
+describe('bars', () => {
+  it('are looped and counted by their numbers, past an upbeat', () => {
+    expect(loopOf(two, [1, 1])).toEqual({ start: 1, end: 5 });
+    expect(loopOf(two, [1, 2])).toEqual({ start: 1, end: 9 });
+    expect(loopOf(two, [7, 8])).toBeNull();
+    expect(slipsByBar(two, [1, 2, 6, 5])).toEqual([[1, 2], [2, 2]]);
+  });
+
+  it('loop in a session set up for every piece of the path', () => {
+    for (const id of PATH.flatMap((u) => u.pieces)) {
+      const score = scoreOf(songById(id)!);
+      const bars = score.measures.filter((m) => m.number > 0);
+      const loop = loopOf(score, [bars[0].number, bars[1].number])!;
+      const s = new PracticeSession(score, { ...stagesFor(score, true).at(-1)!.config, loop, countIn: false });
+      s.restart();
+      expect(s.pos, id).toBe(loop.start);
+    }
+  });
+});

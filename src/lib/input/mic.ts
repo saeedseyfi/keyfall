@@ -36,8 +36,10 @@ class Microphone {
   private raf = 0;
   private expected: ReadonlySet<number> = new Set();
   private sensitivity = 0.5;
-  /** Records what the microphone hears, for listening back to a run. */
+  /** Records what the microphone hears, for reading a take and listening back to it. */
   readonly tape = new Tape();
+  /** Reports the keys the app plays itself too, for the sound check. */
+  hearsApp = false;
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -104,7 +106,7 @@ class Microphone {
     const at = now - DETECTION_DELAY_MS;
     for (const midi of off) input.noteOff(midi, 'mic', at);
     for (const midi of on) {
-      if (audio.soundedWithin(midi, ECHO_MS)) continue;
+      if (!this.hearsApp && audio.soundedWithin(midi, ECHO_MS)) continue;
       input.noteOn(midi, 0.7, 'mic', at, sure.includes(midi));
     }
     this.listeners.forEach((fn) => fn());

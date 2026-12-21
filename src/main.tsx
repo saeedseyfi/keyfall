@@ -3,14 +3,12 @@ import '@fontsource-variable/fraunces';
 import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { computerKeys } from './lib/input/keyboard';
 import { midi } from './lib/input/midi';
 import { pwa } from './lib/pwa';
 import { startSound } from './lib/sound';
 import { startPracticeClock } from './lib/store';
 
 startSound();
-computerKeys.start();
 startPracticeClock();
 pwa.start();
 

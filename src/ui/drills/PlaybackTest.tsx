@@ -7,11 +7,11 @@ import { KEYS, degreeMidi, playbackItem, type PlaybackSpec } from '../../lib/mus
 import { rangeFor } from '../geometry';
 import { PlayIcon } from '../Icons';
 import { Keyboard } from '../Keyboard';
-import { DrillSummary, useDrillSet } from './set';
+import { DrillSummary, useDrillSet, type DrillProps } from './set';
 
 const BPM = 80;
 
-export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; count?: number; onDone?: (stars: number) => void }) {
+export function PlaybackTest({ spec, count = 4, onDone, outcome, once }: { spec: PlaybackSpec } & DrillProps) {
   const set = useDrillSet(count, onDone);
   const item = useMemo(() => playbackItem(spec, set.seed + set.at), [spec, set.seed, set.at]);
   const [heard, setHeard] = useState(false);
@@ -81,6 +81,8 @@ export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; 
       <DrillSummary
         stars={set.stars}
         line={`${Math.round((set.total / count) * 100)}% over ${count} tunes.`}
+        outcome={outcome}
+        once={once}
         onAgain={() => {
           reset();
           set.again();
@@ -93,7 +95,7 @@ export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; 
   return (
     <div className="drill">
       <p className="drill-q">
-        In {KEYS[item.key].label}: hear the chord and the tune, then play the tune. It has {item.notes.length} notes.
+        In {KEYS[item.key].label}: hear the chord and the tune, then play the tune on your piano. It has {item.notes.length} notes.
       </p>
       <div className="row">
         <button className="btn" onClick={() => play(!heard)}>

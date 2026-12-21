@@ -1,0 +1,442 @@
+// What practice has shown: time, skills, recordings, and the part a teacher fills in.
+import { useState } from 'react';
+import { SKILLS, STRANDS, type Skill, type Strand } from '../content/skills';
+import { ASKED, GOOD_DAYS, provenOn, skillState, unitStatus, type SkillState } from '../lib/journey';
+import {
+  dayKey,
+  finishTeacherLesson,
+  markSkill,
+  signOff,
+  streakOf,
+  updateTeacher,
+  useProgress,
+  type MarkLevel,
+  type Progress as State,
+  type TeacherTask,
+} from '../lib/store';
+import { useRecordings } from '../lib/takes/library';
+import { daysText, shortDate, sinceLastLesson, summaryText } from '../lib/teacher';
+import { CloseIcon, FreezeIcon, PlayIcon } from '../ui/Icons';
+import { Segmented } from '../ui/Segmented';
+import { PracticeWeek } from '../ui/WeekChart';
+
+export function Progress() {
+  const [part, setPart] = useState<'mine' | 'teacher'>('mine');
+  return (
+    <div className="page progress-page">
+      <header className="page-head">
+        <h1>Your progress</h1>
+        <Segmented
+          label="Show"
+          value={part}
+          onChange={setPart}
+          options={[
+            { value: 'mine', label: 'My practice' },
+            { value: 'teacher', label: 'For my teacher' },
+          ]}
+        />
+      </header>
+      {part === 'mine' ? <Mine /> : <ForTeacher />}
+    </div>
+  );
+}
+
+function Mine() {
+  const progress = useProgress();
+  const streak = streakOf(progress);
+  return (
+    <>
+      <section className="card">
+        <div className="section-head">
+          <h2>Minutes this week</h2>
+          <span className="muted streak">
+            {streak.days} {streak.days === 1 ? 'day' : 'days'} running
+            {streak.freezes > 0 && (
+              <span title="A freeze covers a day you miss.">
+                <FreezeIcon /> {streak.freezes}
+              </span>
+            )}
+          </span>
+        </div>
+        <PracticeWeek />
+      </section>
+      <Skills progress={progress} />
+      <Recordings />
+    </>
+  );
+}
+
+const STATE_TEXT: Record<SkillState, string> = {
+  proven: 'Proven',
+  learning: 'Learning',
+  teacher: 'For your teacher to check',
+  ahead: 'Ahead of you',
+};
+
+/** The skills map, by strand: how many are proven, and each one's state on request. */
+function Skills({ progress }: { progress: State }) {
+  const secure = (id: string) => progress.teacher.marks[id]?.level === 'secure';
+  const states = SKILLS.map((skill) => ({ skill, state: skillState(progress, skill, secure) }));
+  const proven = states.filter((x) => x.state === 'proven').length;
+  return (
+    <section>
+      <div className="section-head">
+        <h2>Skills</h2>
+        <span className="muted">
+          {proven} of {SKILLS.length} proven
+        </span>
+      </div>
+      <div className="strands">
+        {(Object.keys(STRANDS) as Strand[]).map((strand) => {
+          const own = states.filter((x) => x.skill.strand === strand);
+          const n = own.filter((x) => x.state === 'proven').length;
+          const learning = own.filter((x) => x.state === 'learning' || x.state === 'teacher').length;
+          return (
+            <details key={strand} className="strand">
+              <summary>
+                <span className="strand-name">{STRANDS[strand]}</span>
+                <span className="strand-bar" aria-hidden="true">
+                  <i className="proven" style={{ width: `${(n / own.length) * 100}%` }} />
+                  <i className="learning" style={{ width: `${(learning / own.length) * 100}%` }} />
+                </span>
+                <span className="muted">
+                  {n} of {own.length}
+                </span>
+              </summary>
+              <ul className="skill-list">
+                {own.map(({ skill, state }) => (
+                  <SkillRow key={skill.id} skill={skill} state={state} />
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+      </div>
+      <p className="legend muted">
+        <i className="proven" /> Proven <i className="learning" /> Learning
+      </p>
+    </section>
+  );
+}
+
+function SkillRow({ skill, state }: { skill: Skill; state: SkillState }) {
+  return (
+    <li className={state}>
+      <div>
+        <b>{skill.title}</b>
+        <p className="muted">{skill.test}</p>
+      </div>
+      <span className="muted">{STATE_TEXT[state]}</span>
+    </li>
+  );
+}
+
+const SHOWN = 8;
+
+function Recordings() {
+  const list = useRecordings();
+  const [all, setAll] = useState(false);
+  if (!list) return null;
+  return (
+    <section>
+      <div className="section-head">
+        <h2>Recordings</h2>
+        {list.length > SHOWN && (
+          <button className="link-btn" onClick={() => setAll(!all)}>
+            {all ? 'Show the latest' : `Show all ${list.length}`}
+          </button>
+        )}
+      </div>
+      {list.length === 0 ? (
+        <p className="muted">What you play for real is recorded and kept on this device, to look back at and to play to your teacher.</p>
+      ) : (
+        <ul className="path-list">
+          {(all ? list : list.slice(0, SHOWN)).map((r) => (
+            <li key={r.id}>
+              <a className="lesson-row" href={`#take-${r.id}`}>
+                <span className="lesson-mark" aria-hidden="true">
+                  {r.audio ? <PlayIcon /> : null}
+                </span>
+                <span className="lesson-text">
+                  <span className="lesson-title">{r.title}</span>
+                  <span className="muted">{shortDate(dayKey(new Date(r.id)))}</span>
+                </span>
+                <span className={r.run.good ? 'verdict good' : 'verdict muted'}>{r.run.good ? 'Good run' : 'Not yet'}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// For the teacher -------------------------------------------------------------------------
+
+const TEACHER_SKILLS = SKILLS.filter((s) => s.judge === 'teacher');
+
+function ForTeacher() {
+  const progress = useProgress();
+  const t = progress.teacher;
+  const [filed, setFiled] = useState(false);
+  // What the units opened so far taught; the rest can wait.
+  const now = TEACHER_SKILLS.filter((s) => t.marks[s.id] || skillState(progress, s, () => false) !== 'ahead');
+  const later = TEACHER_SKILLS.filter((s) => !now.includes(s));
+
+  return (
+    <>
+      <p className="muted lead">Open this at your lesson. Your teacher sees what you practised, sets this week’s tasks, and signs off what they have heard you do.</p>
+      <Since progress={progress} />
+
+      <section className="panel">
+        <h2>Tasks</h2>
+        <p className="muted">What to practise until the next lesson. They show on Today.</p>
+        <Tasks tasks={t.tasks} />
+      </section>
+
+      <SignOffs progress={progress} />
+
+      <section className="panel">
+        <h2>For your teacher to check</h2>
+        <p className="muted">Skills an app can’t judge.</p>
+        {now.length ? <Marks skills={now} marks={t.marks} /> : <p>These come up as your lessons teach them.</p>}
+        {later.length > 0 && (
+          <details className="later">
+            <summary>Later on</summary>
+            <Marks skills={later} marks={t.marks} />
+          </details>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>This lesson</h2>
+        <label className="field wide" htmlFor="lesson-notes">
+          <span>Notes</span>
+          <textarea
+            id="lesson-notes"
+            className="text-input"
+            rows={4}
+            value={t.notes}
+            placeholder="Keep the wrist level with the keys."
+            onChange={(e) => {
+              setFiled(false);
+              updateTeacher((x) => ({ ...x, notes: e.target.value }));
+            }}
+          />
+        </label>
+        <label className="field" htmlFor="next-lesson">
+          <span>Next lesson</span>
+          <input id="next-lesson" className="text-input" type="date" value={t.next} onChange={(e) => updateTeacher((x) => ({ ...x, next: e.target.value }))} />
+        </label>
+        <button
+          className="btn primary"
+          onClick={() => {
+            finishTeacherLesson();
+            setFiled(true);
+          }}
+        >
+          Finish the lesson
+        </button>
+        <small className="muted">{filed ? 'Filed. The summary now starts from today.' : 'Files the notes and tasks, and starts the summary afresh.'}</small>
+      </section>
+
+      {t.lessons.length > 0 && (
+        <section className="panel">
+          <h2>Earlier lessons</h2>
+          <ul className="history">
+            {[...t.lessons].reverse().map((l, i) => (
+              <li key={`${l.on}-${i}`}>
+                <details>
+                  <summary>{shortDate(l.on)}</summary>
+                  {l.notes && <p className="history-notes">{l.notes}</p>}
+                  {l.tasks.length > 0 && (
+                    <ul className="plain-list">
+                      {l.tasks.map((x) => (
+                        <li key={x.id}>{x.text}</li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+function Since({ progress }: { progress: State }) {
+  const since = sinceLastLesson(progress);
+  const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no');
+  const text = summaryText(progress);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied('yes');
+    } catch {
+      setCopied('failed');
+    }
+  };
+  return (
+    <section className="card">
+      <div className="section-head">
+        <h2>Since {progress.teacher.lessons.length ? 'your last lesson' : 'a week ago'}</h2>
+        <span className="muted">{shortDate(since.from)}</span>
+      </div>
+      <div className="stats teacher-stats">
+        <div className="stat">
+          <span className="stat-label">Days practised</span>
+          <span className="stat-value">
+            {since.practised} <small>of {since.days.length}</small>
+          </span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Minutes</span>
+          <span className="stat-value">{since.minutes}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Proven</span>
+          <span className="stat-value">{since.proven.length}</span>
+        </div>
+      </div>
+      {since.played.length > 0 && (
+        <>
+          <h3 className="list-head">Played for real</h3>
+          <ul className="plain-list">
+            {since.played.map((x) => (
+              <li key={x.id}>
+                {x.title} <span className="muted">{daysText(x.days)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {since.lessons.length > 0 && (
+        <>
+          <h3 className="list-head">Lessons finished</h3>
+          <ul className="plain-list">
+            {since.lessons.map((l) => (
+              <li key={l.id}>{l.title}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {since.tests.map((x) => (
+        <p key={x.unit}>
+          Test on {x.title}: {x.marks} of 150, {x.passed ? 'passed' : 'not passed yet'}.
+        </p>
+      ))}
+      <div className="row summary-actions">
+        <button className="btn" onClick={copy}>
+          {copied === 'yes' ? 'Copied' : 'Copy as text'}
+        </button>
+      </div>
+      {copied === 'failed' && <textarea className="text-input summary-text" readOnly value={text} rows={8} onFocus={(e) => e.currentTarget.select()} />}
+    </section>
+  );
+}
+
+function newId(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+function Tasks({ tasks }: { tasks: TeacherTask[] }) {
+  const [text, setText] = useState('');
+  const set = (next: TeacherTask[]) => updateTeacher((t) => ({ ...t, tasks: next }));
+  const add = () => {
+    const clean = text.trim();
+    if (!clean) return;
+    set([...tasks, { id: newId(), text: clean, done: false }]);
+    setText('');
+  };
+  return (
+    <>
+      {tasks.length > 0 && (
+        <ul className="tasks">
+          {tasks.map((task) => (
+            <li key={task.id}>
+              <label className="check">
+                <input type="checkbox" checked={task.done} onChange={(e) => set(tasks.map((x) => (x.id === task.id ? { ...x, done: e.target.checked } : x)))} />
+                <span>{task.text}</span>
+              </label>
+              <button className="icon-btn" aria-label={`Remove ${task.text}`} onClick={() => set(tasks.filter((x) => x.id !== task.id))}>
+                <CloseIcon />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="task-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <label className="sr-only" htmlFor="task-text">
+          New task
+        </label>
+        <input id="task-text" className="text-input" value={text} placeholder="Minuet in G, bars 1 to 8, hands separately" onChange={(e) => setText(e.target.value)} />
+        <button className="btn" type="submit" disabled={!text.trim()}>
+          Add
+        </button>
+      </form>
+    </>
+  );
+}
+
+/** What the open units ask for and a teacher can vouch for instead of the app. */
+function SignOffs({ progress }: { progress: State }) {
+  const open = ASKED.filter(({ unit, id, items }) => {
+    const { state } = unitStatus(progress, unit);
+    return progress.signed[id] || ((state === 'open' || state === 'ready') && !provenOn(progress, id, items));
+  });
+  if (!open.length) return null;
+  return (
+    <section className="panel">
+      <h2>To sign off</h2>
+      <p className="muted">The app counts these as proven after good runs on {GOOD_DAYS} days. A teacher who has heard them played well can sign them off.</p>
+      <ul className="marks">
+        {open.map(({ id, title }) => (
+          <li key={id}>
+            <b>{title}</b>
+            <label className="check">
+              <input type="checkbox" checked={!!progress.signed[id]} onChange={(e) => signOff(id, e.target.checked)} />
+              {progress.signed[id] ? `Signed off ${shortDate(progress.signed[id])}` : 'Sign off'}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Marks({ skills, marks }: { skills: Skill[]; marks: Record<string, { level: MarkLevel; on: string }> }) {
+  return (
+    <ul className="marks">
+      {skills.map((s) => {
+        const mark = marks[s.id];
+        return (
+          <li key={s.id}>
+            <div>
+              <b>{s.title}</b>
+              <p className="muted">{s.test}</p>
+            </div>
+            <Segmented<MarkLevel | 'none'>
+              label={s.title}
+              value={mark?.level ?? 'none'}
+              onChange={(v) => markSkill(s.id, v === 'none' ? null : v)}
+              options={[
+                { value: 'none', label: 'Not yet' },
+                { value: 'working', label: 'Working on it' },
+                { value: 'secure', label: 'Secure' },
+              ]}
+            />
+            {mark && <small className="muted">Marked {shortDate(mark.on)}</small>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

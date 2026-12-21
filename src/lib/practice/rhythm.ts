@@ -1,4 +1,4 @@
-// Judges a rhythm tapped on any key against the rhythm asked for.
+// Judges a rhythm played on one key against the rhythm asked for.
 import type { Windows } from './session';
 
 export interface TapResult {
@@ -14,21 +14,6 @@ export interface TapResult {
   accuracy: number;
   /** How much slower (above 1) or faster the taps went than the tempo asked for. */
   stretch: number;
-}
-
-/** A tap's time in ms, and whether the microphone heard it. */
-export interface Tap {
-  time: number;
-  mic: boolean;
-}
-
-/**
- * The tap times to judge. A microphone also hears taps on the screen and on keys, so its taps
- * count only when there are no others.
- */
-export function tapTimes(taps: readonly Tap[]): number[] {
-  const others = taps.some((t) => !t.mic);
-  return taps.filter((t) => !others || !t.mic).map((t) => t.time);
 }
 
 /**

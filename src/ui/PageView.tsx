@@ -1,14 +1,13 @@
 // Sheet music as a page: systems of whole bars one under another, with a cursor that moves
 // along them, so the player reads ahead as on paper. Played notes take the hand's colour,
 // missed ones turn red; a click moves to the bar under the pointer.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { measureAt } from '../lib/music/parse';
 import type { Hand } from '../lib/music/score';
-import { layoutSheet, type Item } from '../lib/notation/layout';
-import { sliceScore, systemsOf } from '../lib/notation/pages';
 import { HIT, MISSED, PENDING, type PracticeSession } from '../lib/practice/session';
 import { useFrame } from './frame';
 import { renderItems } from './SheetView';
+import { systemsFor, useWidth } from './systems';
 
 interface Props {
   session: PracticeSession;
@@ -20,40 +19,10 @@ interface Props {
 
 export function PageView({ session, showFingers, userHands, onSeek }: Props) {
   const score = session.score;
-  const wrap = useRef<HTMLDivElement>(null);
+  const [wrap, width] = useWidth<HTMLDivElement>();
   const cursor = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
   const userKey = userHands.join('');
-  const systems = useMemo(() => {
-    if (width <= 0) return [];
-    const sp = Math.max(6.5, Math.min(10, width / 90));
-    const hands = score.hands.length ? score.hands : (['R'] as Hand[]);
-    const whole = layoutSheet(score, { height: 0, sp, showFingers, hands });
-    const margin = 3 * sp;
-    let top = 0;
-    const parts = systemsOf(score, whole.x0, whole.pxPerBeat, width, margin);
-    return parts.map((sys, i) => {
-      const part = sliceScore(score, sys.from, sys.to);
-      // Stretch a system across the page unless it holds too little to fill it.
-      const fill = (width - whole.x0 - margin) / (sys.to - sys.from);
-      const natural = whole.x0 + (sys.to - sys.from) * whole.pxPerBeat;
-      const layout = layoutSheet(part.score, { height: 0, sp, showFingers, hands, pxPerBeat: natural > 0.6 * width ? fill : undefined, final: i === parts.length - 1 });
-      // Map each note back to its id in the whole piece; only the first system shows the time signature.
-      const items = layout.items
-        .filter((it) => i === 0 || !(it.t === 'glyph' && it.name.startsWith('timeSig')))
-        .map((it) => ('note' in it && it.note !== undefined ? ({ ...it, note: part.ids[it.note] } as Item) : it));
-      top += layout.height;
-      return { ...sys, layout, items, top: top - layout.height };
-    });
-  }, [score, width, showFingers]);
+  const systems = useMemo(() => systemsFor(score, width, showFingers), [score, width, showFingers]);
 
   const music = useMemo(() => {
     const users = new Set(userKey.split(''));
@@ -74,7 +43,7 @@ export function PageView({ session, showFingers, userHands, onSeek }: Props) {
     heads.current = map;
     shown.current = new Int8Array(score.notes.length).fill(-1);
     sysShown.current = -1;
-  }, [music, score]);
+  }, [music, score, wrap]);
 
   useFrame(() => {
     const s = session;

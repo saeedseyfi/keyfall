@@ -17,6 +17,8 @@ export interface Source {
   lookFor?(at: number, expected: ReadonlySet<number>): { at: number; db: number; found: Found[]; keys: Float32Array } | null;
   /** How loud a stretch was, in dB, from one time to another. */
   level(from: number, to: number): number;
+  /** The key press itself, when the keyboard reported it: how hard it was, from 0 to 1, and when it ended in ms. */
+  struck?(attack: number, midi: number): { velocity: number; at: number; end: number } | null;
 }
 
 /** `unsure` is a note the recording can't tell apart from another struck with it, such as its octave. */
@@ -113,7 +115,8 @@ function place(source: Source, chords: Chord[], matches: Match[], k: number): Pl
 }
 
 /** Whether a key found where it was not expected was surely struck. */
-function clearly(f: Found, expected: Iterable<number>): boolean {
+function clearly(source: Source, f: Found, expected: Iterable<number>): boolean {
+  if (source.struck) return true;
   if (f.share < CLEAR.share || f.fundamental < CLEAR.fundamental || f.kept < CLEAR.kept) return false;
   for (const e of expected) if (related(f.midi, e) || related(e, f.midi)) return false;
   return true;
@@ -159,7 +162,7 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
   for (const p of placed) {
     const { notes } = chords[p.chord];
     const midis = notes.map((n) => n.midi);
-    const strangers = p.others.filter((f) => clearly(f, midis)).map((f) => f.midi);
+    const strangers = p.others.filter((f) => clearly(source, f, midis)).map((f) => f.midi);
     for (const n of notes) {
       const share = p.shares.get(n.midi) ?? 0;
       let verdict: Verdict = 'missed';
@@ -195,7 +198,7 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
     const next = placed.findIndex((p) => p.at > a.at);
     const near = placed.slice(Math.max(0, next - 2), next + 2).flatMap((p) => chords[p.chord].notes.map((n) => n.midi));
     for (const f of source.keysIn(j, new Set())) {
-      if (clearly(f, near) && !near.includes(f.midi)) extra.push({ midi: f.midi, beat: chords[placed[Math.max(0, next - 1)].chord].beat });
+      if (clearly(source, f, near) && !near.includes(f.midi)) extra.push({ midi: f.midi, beat: chords[placed[Math.max(0, next - 1)].chord].beat });
     }
   });
 
@@ -211,11 +214,18 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
       if (over > 0.8 * typical + 0.35) stops.push({ beat: to, seconds: over });
     }
   }
-  // Touch, by ear: how loud each chord was, and when it died away.
+  // Touch: from the keys themselves, or by ear from how loud each chord was and when it died away.
   const touch = new Map<number, Touch>();
   const levels = placed.map((p) => p.db).sort((a, b) => a - b);
   const middle = levels[Math.floor(levels.length / 2)];
   placed.forEach((p, k) => {
+    if (source.struck) {
+      for (const n of chords[p.chord].notes) {
+        const press = p.attacks.map((j) => source.struck!(j, n.midi)).find((x) => x);
+        if (press) touch.set(n.id, { velocity: press.velocity, down: press.at, up: press.end });
+      }
+      return;
+    }
     const next = placed[k + 1]?.at ?? p.at + 2 * typical;
     let gone = next;
     for (let t = p.at + 0.06; t + 0.11 < next; t += 0.01) {
@@ -244,6 +254,6 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
     bpm: placed.length > 1 ? 60 / typical : null,
     stops,
     restarts,
-    touch: judgeTouch(score, touch, typical * 1000, true),
+    touch: judgeTouch(score, touch, typical * 1000, !source.struck),
   };
 }

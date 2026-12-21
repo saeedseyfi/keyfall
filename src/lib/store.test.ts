@@ -5,10 +5,14 @@ import {
   FREEZES,
   dayKey,
   exportState,
+  finishBlock,
   finishTeacherLesson,
   importState,
   lessonsDone,
   markSkill,
+  recordRun,
+  savePlan,
+  signOff,
   store,
   streakOf,
   updateTeacher,
@@ -71,14 +75,14 @@ describe('lessons', () => {
 describe('a copy in a file', () => {
   it('brings back the same settings and progress', () => {
     store.reset();
-    store.setSettings({ dailyGoal: 20, view: 'sheet' });
+    store.setSettings({ dailyGoal: 30, clicks: false });
     store.updateProgress((p) => ({ ...p, days: { '2026-12-01': 600 } }));
     markSkill('tech.posture', 'working', '2026-12-01');
     const file = exportState();
     store.reset();
     expect(importState(file)).toBe(true);
-    expect(store.settings.dailyGoal).toBe(20);
-    expect(store.settings.view).toBe('sheet');
+    expect(store.settings.dailyGoal).toBe(30);
+    expect(store.settings.clicks).toBe(false);
     expect(store.progress.days).toEqual({ '2026-12-01': 600 });
     expect(store.progress.teacher.marks['tech.posture']).toEqual({ level: 'working', on: '2026-12-01' });
   });
@@ -88,9 +92,17 @@ describe('a copy in a file', () => {
     const old = { app: 'keyfall', version: 1, settings: { dailyGoal: 15 }, progress: { days: { '2026-11-30': 120 } } };
     expect(importState(JSON.stringify(old))).toBe(true);
     expect(store.settings.dailyGoal).toBe(15);
-    expect(store.settings.view).toBe(DEFAULT_SETTINGS.view);
+    expect(store.settings.clicks).toBe(DEFAULT_SETTINGS.clicks);
     expect(store.progress.teacher).toEqual(EMPTY_PROGRESS.teacher);
-    expect(store.progress.songs).toEqual({});
+    expect(store.progress.runs).toEqual({});
+    expect(store.progress.plan).toBeNull();
+  });
+
+  it('keeps what an older version saved and this one has no use for', () => {
+    store.reset();
+    const old = { app: 'keyfall', settings: {}, progress: { songs: { twinkle: { stars: 3 } } } };
+    expect(importState(JSON.stringify(old))).toBe(true);
+    expect(JSON.parse(exportState()).progress.songs).toEqual({ twinkle: { stars: 3 } });
   });
 
   it('drops task lists that are not lists', () => {
@@ -109,6 +121,22 @@ describe('a copy in a file', () => {
     expect(importState(JSON.stringify({ settings: {}, progress: {} }))).toBe(false);
     expect(importState(JSON.stringify({ app: 'keyfall', settings: {}, progress: { days: [] } }))).toBe(false);
     expect(store.settings.dailyGoal).toBe(30);
+  });
+});
+
+describe('evidence', () => {
+  it('adds a run by its day, signs off and takes back, and ticks blocks', () => {
+    store.reset();
+    recordRun('twinkle', { score: 0.9, good: true }, '2026-12-14');
+    recordRun('twinkle', { score: 0.5, good: false }, '2026-12-15');
+    expect(store.progress.runs.twinkle).toEqual({ good: ['2026-12-14'], last: { on: '2026-12-15', score: 0.5, good: false }, tries: 2 });
+    signOff('twinkle', true, '2026-12-16');
+    expect(store.progress.signed).toEqual({ twinkle: '2026-12-16' });
+    signOff('twinkle', false);
+    expect(store.progress.signed).toEqual({});
+    savePlan({ on: '2026-12-16', blocks: [{ id: 'video', kind: 'video', minutes: 2 }] });
+    finishBlock('video');
+    expect(store.progress.plan?.blocks[0].done).toBe(true);
   });
 });
 

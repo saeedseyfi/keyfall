@@ -1,39 +1,45 @@
-// Hash routes with plain names (#songs, #play-ode-to-joy), so links survive being
-// embedded in pages that only pass a simple fragment through.
+// Hash routes with plain names (#path, #lesson-find-c), so links survive being embedded in
+// pages that only pass a simple fragment through.
 import { useMemo, useSyncExternalStore } from 'react';
 
 export type Route =
-  | { page: 'home' }
-  | { page: 'songs' }
-  | { page: 'play'; id: string }
-  | { page: 'courses' }
+  | { page: 'today' }
+  | { page: 'path' }
+  | { page: 'progress' }
+  | { page: 'options' }
+  /** The day's practice, at a block of the plan or at the first one left. */
+  | { page: 'now'; id: string }
   | { page: 'lesson'; id: string }
-  | { page: 'sight'; id: string }
-  | { page: 'trainer' }
-  | { page: 'free' }
-  | { page: 'teacher' }
-  | { page: 'options' };
+  /** Learning a piece or exercise with the coach. */
+  | { page: 'play'; id: string }
+  /** Doing an activity for real. */
+  | { page: 'do'; id: string }
+  | { page: 'test'; id: string }
+  | { page: 'take'; id: string }
+  | { page: 'video' };
+
+const WITH_ID = ['now', 'lesson', 'play', 'do', 'test', 'take'] as const;
+
+/** Pages Keyfall once had, and where their work is done now. */
+const MOVED: Record<string, Route> = {
+  songs: { page: 'path' },
+  courses: { page: 'path' },
+  teacher: { page: 'progress' },
+};
 
 export function parseHash(hash: string): Route {
-  const h = hash.replace(/^#/, '');
-  if (h.startsWith('play-')) return { page: 'play', id: h.slice(5) };
-  if (h.startsWith('lesson-')) return { page: 'lesson', id: h.slice(7) };
-  if (h.startsWith('sight-')) return { page: 'sight', id: h.slice(6) };
+  const h = decodeURIComponent(hash.replace(/^#/, ''));
+  for (const page of WITH_ID) if (h.startsWith(`${page}-`)) return { page, id: h.slice(page.length + 1) };
   switch (h) {
-    case 'songs':
-      return { page: 'songs' };
-    case 'courses':
-      return { page: 'courses' };
-    case 'trainer':
-      return { page: 'trainer' };
-    case 'free-play':
-      return { page: 'free' };
-    case 'teacher':
-      return { page: 'teacher' };
+    case 'path':
+    case 'progress':
     case 'options':
-      return { page: 'options' };
+    case 'video':
+      return { page: h };
+    case 'now':
+      return { page: 'now', id: '' };
     default:
-      return { page: 'home' };
+      return MOVED[h] ?? { page: 'today' };
   }
 }
 
@@ -51,18 +57,20 @@ export function go(name: string) {
   window.location.hash = name;
 }
 
-// The last list page visited, so Back from a song or lesson returns there.
+/** Pages that take the whole screen, and leave for the page they were opened from. */
+export const isFull = (r: Route) => !['today', 'path', 'progress', 'options'].includes(r.page);
+
+// The last list page visited, so leaving a full-screen page returns there.
 let lastPage = '';
 if (typeof window !== 'undefined') {
   const remember = () => {
-    const h = window.location.hash.replace(/^#/, '');
-    if (!h.startsWith('play-') && !h.startsWith('lesson-')) lastPage = h || 'home';
+    const h = window.location.hash;
+    if (!isFull(parseHash(h))) lastPage = h.replace(/^#/, '') || 'today';
   };
   remember();
   window.addEventListener('hashchange', remember);
 }
 
-/** Leaves a song or lesson for the page it was opened from. */
 export function back(fallback: string) {
   go(lastPage || fallback);
 }

@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react';
-import { dayKey, exportState, importState, store, useSettings, type LabelStyle, type ViewChoice } from '../lib/store';
+import { dayKey, exportState, importState, store, useSettings, type LabelStyle } from '../lib/store';
+import { clearRecordings } from '../lib/takes/library';
 import { InputPanel } from '../ui/InputPanel';
 import { InstallPanel } from '../ui/Install';
-import { Segmented } from '../ui/Practice';
+import { useMicState } from '../ui/Listening';
+import { Segmented } from '../ui/Segmented';
+import { SoundCheck } from '../ui/SoundCheck';
 
 /** Saves progress and settings to a file, and loads them back from one. */
 function CopyPanel() {
@@ -87,6 +90,8 @@ function CopyPanel() {
 export function Options() {
   const s = useSettings();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const listening = useMicState() === 'on';
   const set = store.setSettings;
 
   return (
@@ -96,14 +101,20 @@ export function Options() {
       </header>
 
       <section className="panel">
-        <h2>How you play</h2>
+        <h2>Your piano</h2>
         <InputPanel />
+        {listening && !checking && (
+          <button className="btn" onClick={() => setChecking(true)}>
+            Sound check
+          </button>
+        )}
+        {listening && checking && <SoundCheck onDone={() => setChecking(false)} />}
         <label className="field" htmlFor="latency">
           <span>
             Timing offset <b>{s.latencyMs} ms</b>
           </span>
           <input id="latency" type="range" min={0} max={250} step={10} value={s.latencyMs} onChange={(e) => set({ latencyMs: Number(e.target.value) })} />
-          <small className="muted">If Play mode marks your notes late while they sound on time, raise this until it stops.</small>
+          <small className="muted">The sound check sets it. If notes played on time still count as late, raise it.</small>
         </label>
       </section>
 
@@ -148,48 +159,29 @@ export function Options() {
             { value: 'none', label: 'Off' },
           ]}
         />
-        <span className="field-label">While practising, show</span>
-        <Segmented<ViewChoice>
-          label="While practising, show"
-          value={s.view}
-          onChange={(v) => set({ view: v })}
-          options={[
-            { value: 'both', label: 'Sheet and notes' },
-            { value: 'sheet', label: 'Sheet' },
-            { value: 'notes', label: 'Notes' },
-          ]}
-        />
-        <label className="check">
-          <input type="checkbox" checked={s.lightKeys} onChange={(e) => set({ lightKeys: e.target.checked })} />
-          Light up the keys to play
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={s.fadeNotes} onChange={(e) => set({ fadeNotes: e.target.checked })} />
-          Fade the falling notes under the sheet as you earn stars on a piece
-        </label>
         <label className="check">
           <input type="checkbox" checked={s.fingers} onChange={(e) => set({ fingers: e.target.checked })} />
           Fingering numbers
         </label>
-        <label className="check">
-          <input type="checkbox" checked={s.keyHints} onChange={(e) => set({ keyHints: e.target.checked })} />
-          Computer key letters on the keyboard
-        </label>
       </section>
 
       <section className="panel">
-        <h2>Daily goal</h2>
+        <h2>Practice a day</h2>
+        <p className="muted">Today’s plan is made to fit.</p>
         <Segmented<number>
           label="Minutes a day"
           value={s.dailyGoal}
           onChange={(v) => set({ dailyGoal: v })}
-          options={[5, 10, 15, 20, 30].map((m) => ({ value: m, label: `${m} min` }))}
+          options={[10, 20, 30, 45].map((m) => ({ value: m, label: `${m} min` }))}
         />
       </section>
 
       <section className="panel">
         <h2>Progress</h2>
-        <p className="muted">Stars, practice time and settings are saved in this browser. Save a copy to keep them safe or to move them to another device.</p>
+        <p className="muted">
+          What you have proven, your practice time and settings are saved in this browser. Save a copy to keep them safe or to move them to another device.
+          Recordings stay on this device.
+        </p>
         <CopyPanel />
         {confirmReset ? (
           <div className="row">
@@ -197,6 +189,7 @@ export function Options() {
               className="btn danger"
               onClick={() => {
                 store.reset();
+                void clearRecordings();
                 setConfirmReset(false);
               }}
             >

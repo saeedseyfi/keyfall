@@ -1,0 +1,34 @@
+// Today's plan as the pages show it.
+import { useEffect, useMemo } from 'react';
+import { activityById } from '../content/activities';
+import { lessonById } from '../content/course';
+import { PATH, pathOf } from '../content/path';
+import { keepPlan, type Block, type DayPlan } from '../lib/journey';
+import { dayKey, savePlan, useProgress, useSettings } from '../lib/store';
+
+/** The day's plan, made or added to when it needs to be. */
+export function usePlan(): DayPlan {
+  const progress = useProgress();
+  const minutes = useSettings().dailyGoal;
+  const today = dayKey();
+  const plan = useMemo(() => keepPlan(progress.plan, progress, { today, minutes, lastVideo: progress.looks.at(-1)?.on }), [progress, minutes, today]);
+  useEffect(() => savePlan(plan), [plan]);
+  return plan;
+}
+
+export function blockText(b: Block): { what: string; title: string } {
+  switch (b.kind) {
+    case 'lesson':
+      return { what: 'New lesson', title: lessonById(b.lesson)?.lesson.title ?? b.lesson };
+    case 'prove':
+      return { what: b.review ? 'Keep it fresh' : 'Play for real', title: b.title };
+    case 'piece':
+      return { what: 'Your piece', title: activityById(b.piece)?.title ?? b.piece };
+    case 'test':
+      return { what: 'Test', title: `Unit ${PATH.indexOf(pathOf(b.unit)!) + 1}: ${pathOf(b.unit)!.unit.title}` };
+    case 'video':
+      return { what: 'On video', title: 'Your hands and posture' };
+  }
+}
+
+export const minutesText = (n: number) => `${Math.max(1, Math.round(n))} min`;

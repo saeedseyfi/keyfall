@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeTaps, tapTimes } from './rhythm';
+import { judgeTaps } from './rhythm';
 import { WINDOWS } from './session';
 
 // Quarter, two eighths, half: at 60 bpm a beat is 1000 ms.
@@ -27,19 +27,5 @@ describe('judgeTaps', () => {
     // Far too slow: the tempo stretches a quarter at most, so the notes fall outside the windows.
     expect(judgeTaps(ONSETS, [0, 2000, 3000, 4000], 1000, WINDOWS, false).stretch).toBe(1.25);
     expect(judgeTaps(ONSETS, [], 1000, WINDOWS, false)).toMatchObject({ missed: 4, accuracy: 0 });
-  });
-});
-
-describe('tapTimes', () => {
-  it('takes the microphone’s taps only when there are no others', () => {
-    expect(tapTimes([{ time: 0, mic: true }, { time: 500, mic: true }])).toEqual([0, 500]);
-    // Taps on the screen, which the microphone hears as well.
-    const both = [
-      { time: 0, mic: false },
-      { time: 15, mic: true },
-      { time: 500, mic: false },
-      { time: 510, mic: true },
-    ];
-    expect(tapTimes(both)).toEqual([0, 500]);
   });
 });

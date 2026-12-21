@@ -1,6 +1,5 @@
-import type { Source } from '../input/hub';
 import type { Score, ScoreNote } from '../music/score';
-import { hasTouchMarks, judgeTouch, type Touch, type TouchResult } from './touch';
+import { slipsByBar, type Slips } from './coach';
 
 export type Mode = 'wait' | 'play' | 'listen';
 export type HandChoice = 'R' | 'L' | 'both';
@@ -84,17 +83,11 @@ export interface Goal {
 /** A library song's goal: in time, with both hands, at full tempo, without the falling notes. */
 export const SONG_GOAL: Goal = { mode: 'play', hands: 'both', tempo: 1, guide: 'lights' };
 
-/** What a run was played with, set against a goal. */
-export interface RunSetup extends Goal {
-  /** Most of the credited notes were played on the computer keys or a touchscreen, not on a piano. */
-  onScreen?: boolean;
-}
-
 /**
- * What kept a run from more stars: notes played on screen instead of a piano, Wait mode
- * instead of Play mode, more help than the goal's, a slower tempo, or not all of the hands.
+ * What kept a run from more stars: Wait mode instead of Play mode, more help than the goal's,
+ * a slower tempo, or not all of the hands.
  */
-export type StarCap = 'input' | 'mode' | 'guide' | 'tempo' | 'hands';
+export type StarCap = 'mode' | 'guide' | 'tempo' | 'hands';
 
 export type JudgementKind = 'hit' | 'perfect' | 'good' | 'ok' | 'wrong' | 'miss';
 
@@ -116,16 +109,13 @@ export interface Stats {
   offsetSum: number;
 }
 
-/** A key played during a run, timed in milliseconds of the run with its pauses left out. */
+/** A key played during a take, in milliseconds from its start. */
 export interface TakeNote {
   midi: number;
   velocity: number;
   at: number;
   end: number;
 }
-
-/** The most keys a take keeps, so a run left going doesn't grow without end. */
-const TAKE_MAX = 5000;
 
 export interface RunResult {
   mode: Mode;
@@ -150,14 +140,8 @@ export interface RunResult {
   windows: Windows;
   /** The most help shown during the run. */
   guide: Guide;
-  /** Where most of the credited notes were played: on a piano (MIDI or the microphone) or on screen (the computer keys or a touchscreen); null when not known. */
-  input: 'piano' | 'screen' | null;
-  /** Dynamics and touch, judged from a MIDI keyboard; null when no note came from one. */
-  touch: TouchResult | null;
-  /** Whether the piece marks dynamics or touch at all. */
-  touchMarks: boolean;
-  /** What was played on MIDI, the computer keys or the screen, to listen back to. */
-  take: TakeNote[];
+  /** Notes missed and wrong keys, by bar number. */
+  slips: Slips;
   /** The run covered the whole piece without seeking or looping. */
   complete: boolean;
   seconds: number;
@@ -190,13 +174,11 @@ export function starsFor(accuracy: number): number {
 
 /**
  * The most stars a run can earn against a goal, and the first reason for the lowest cap.
- * Notes played on screen earn one; Wait mode, where the goal is Play mode, earns one; each
- * step of help beyond the goal's (lit keys, then falling notes) costs a star; a slower tempo
+ * Wait mode, where the goal is Play mode, earns one; each step of help beyond the goal's (lit keys, then falling notes) costs a star; a slower tempo
  * earns two (one below three quarters of the goal's); playing fewer of the goal's hands earns two.
  */
-export function starCap(run: RunSetup, goal: Goal, handCount: number): { max: number; reason: StarCap | null } {
+export function starCap(run: Goal, goal: Goal, handCount: number): { max: number; reason: StarCap | null } {
   const caps: [number, StarCap][] = [];
-  if (run.onScreen) caps.push([1, 'input']);
   if (goal.mode === 'play' && run.mode !== 'play') caps.push([1, 'mode']);
   if (goal.guide && run.guide && HELP[run.guide] > HELP[goal.guide]) caps.push([3 - (HELP[run.guide] - HELP[goal.guide]), 'guide']);
   if (run.tempo < goal.tempo - EPS) caps.push([run.tempo >= 0.75 * goal.tempo - EPS ? 2 : 1, 'tempo']);
@@ -260,13 +242,8 @@ export class PracticeSession {
   private timing: NoteTiming[] = [];
   /** The most help shown since the run began. */
   private runGuide: Guide;
-  /** Credited notes of this run played on a piano and on screen. */
-  private played = { piano: 0, screen: 0 };
-  /** How each credited note was played on a MIDI keyboard, and which note each held key was credited to. */
-  private touch = new Map<number, Touch>();
-  private held = new Map<number, number>();
-  private take: TakeNote[] = [];
-  private takeHeld = new Map<number, TakeNote>();
+  /** The beats of the run's missed notes and wrong keys. */
+  private slips: number[] = [];
   private missCursor = 0;
   private judgeListeners = new Set<Listener>();
   private finishListeners = new Set<FinishListener>();
@@ -418,11 +395,7 @@ export class PracticeSession {
     this.runIntact = b < EPS && !this.config.loop;
     this.runSeconds = 0;
     this.runGuide = this.config.guide;
-    this.played = { piano: 0, screen: 0 };
-    this.touch.clear();
-    this.held.clear();
-    this.take = [];
-    this.takeHeld.clear();
+    this.slips = [];
   }
 
   private firstStepFrom(beat: number): number {
@@ -493,6 +466,7 @@ export class PracticeSession {
       if (this.isUser[n.id] && this.status[n.id] === PENDING) {
         this.status[n.id] = MISSED;
         this.stats.missed++;
+        this.slips.push(n.start);
         this.emit({ kind: 'miss', midi: n.midi, noteId: n.id });
       }
       this.missCursor++;
@@ -523,10 +497,7 @@ export class PracticeSession {
     const s = this.stats;
     const accuracy = accuracyOf(this.config.mode, s);
     const earned = starsFor(accuracy);
-    const { piano, screen } = this.played;
-    const input = piano + screen === 0 ? null : screen > piano ? 'screen' : 'piano';
-    const run: RunSetup = { ...this.config, guide: this.runGuide, onScreen: input === 'screen' };
-    const cap = this.goal ? starCap(run, this.goal, this.score.hands.length) : { max: 3, reason: null };
+    const cap = this.goal ? starCap({ ...this.config, guide: this.runGuide }, this.goal, this.score.hands.length) : { max: 3, reason: null };
     return {
       mode: this.config.mode,
       hands: this.config.hands,
@@ -545,10 +516,7 @@ export class PracticeSession {
       capped: earned > cap.max ? cap.reason : null,
       windows: this.config.windows,
       guide: this.runGuide,
-      input,
-      touch: this.touch.size ? judgeTouch(this.score, this.touch, 1000 / this.beatsPerSecond) : null,
-      touchMarks: hasTouchMarks(this.score),
-      take: this.take.map((n) => ({ ...n, end: Math.min(n.end, this.runSeconds * 1000) })),
+      slips: slipsByBar(this.score, this.slips),
       complete: this.runIntact && this.runStart < EPS,
       seconds: this.runSeconds,
     };
@@ -557,52 +525,14 @@ export class PracticeSession {
   // Input ------------------------------------------------------------------------
 
   /**
-   * Judges a key press at clock time `now` from an input `source`, which the result uses to
-   * tell a piano from the screen. Returns null when the press is not judged (listen mode,
-   * paused, count-in).
+   * Judges a key press at clock time `now`. Returns null when the press is not judged (listen
+   * mode, paused, count-in).
    */
-  noteOn(midi: number, now?: number, source?: Source, velocity?: number): Judgement | null {
+  noteOn(midi: number, now?: number): Judgement | null {
     const mode = this.config.mode;
     if (mode === 'listen' || this.finished) return null;
     if (mode !== 'wait' && (!this.playing || this.countingIn)) return null;
-    const j = mode === 'wait' ? this.waitNoteOn(midi) : this.playNoteOn(midi, this.posAt(now) - this.latencyBeats());
-    if (j?.noteId !== undefined && source) this.played[source === 'midi' || source === 'mic' ? 'piano' : 'screen']++;
-    // Only a MIDI keyboard reports how hard a key went down and when it came up.
-    if (j?.noteId !== undefined && source === 'midi' && velocity !== undefined) {
-      this.touch.set(j.noteId, { velocity, down: now ?? 0 });
-      this.held.set(midi, j.noteId);
-    }
-    // The take keeps every key of the run, right or wrong; the microphone's sound is recorded instead.
-    if ((this.playing || j?.noteId !== undefined) && source !== 'mic' && this.take.length < TAKE_MAX) {
-      const n: TakeNote = { midi, velocity: velocity ?? 0.75, at: this.runMs(now), end: Infinity };
-      this.closeTake(midi, n.at);
-      this.take.push(n);
-      this.takeHeld.set(midi, n);
-    }
-    return j;
-  }
-
-  /** Run time in ms at clock time `now`. */
-  private runMs(now?: number): number {
-    const ahead = now !== undefined && this.playing ? Math.min(MAX_FRAME_MS, Math.max(-500, now - this.clock)) : 0;
-    return Math.max(0, this.runSeconds * 1000 + ahead);
-  }
-
-  private closeTake(midi: number, at: number) {
-    const n = this.takeHeld.get(midi);
-    if (!n) return;
-    n.end = Math.max(n.at, at);
-    this.takeHeld.delete(midi);
-  }
-
-  /** A key coming up at clock time `now`, for judging staccato and legato. */
-  noteOff(midi: number, now: number) {
-    this.closeTake(midi, this.runMs(now));
-    const id = this.held.get(midi);
-    if (id === undefined) return;
-    this.held.delete(midi);
-    const t = this.touch.get(id);
-    if (t) t.up = now;
+    return mode === 'wait' ? this.waitNoteOn(midi) : this.playNoteOn(midi, this.posAt(now) - this.latencyBeats());
   }
 
   /** Transport position at clock time `now`, which may lie a little in the past (a detector's delay). */
@@ -619,6 +549,7 @@ export class PracticeSession {
     if (matches.length === 0) {
       if (step.ids.some((id) => this.score.notes[id].midi === midi)) return null;
       this.stats.wrong++;
+      this.slips.push(step.time);
       const j: Judgement = { kind: 'wrong', midi };
       this.emit(j);
       return j;
@@ -673,6 +604,7 @@ export class PracticeSession {
     const best = this.pendingMatch(midi, at);
     if (!best) {
       this.stats.wrong++;
+      this.slips.push(Math.max(0, Math.min(at, this.score.length - EPS)));
       const j: Judgement = { kind: 'wrong', midi };
       this.emit(j);
       return j;

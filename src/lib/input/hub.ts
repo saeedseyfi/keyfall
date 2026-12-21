@@ -1,6 +1,6 @@
-// One stream of note events from every input: MIDI, computer keys, touch and microphone.
+// One stream of note events from the player's piano, by MIDI or through the microphone.
 
-export type Source = 'midi' | 'keys' | 'touch' | 'mic';
+export type Source = 'midi' | 'mic';
 
 export interface NoteEvent {
   midi: number;
