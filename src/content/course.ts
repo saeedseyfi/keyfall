@@ -1,7 +1,8 @@
 // The course: units of short lessons. Each lesson is a list of steps: something to
 // read, keys to find, a question, or a piece to play in the practice screen.
 import type { SongDef } from '../lib/music/score';
-import type { SessionConfig } from '../lib/practice/session';
+import type { Guide, SessionConfig } from '../lib/practice/session';
+import type { Stage } from './skills';
 import { songById } from './songs';
 
 export interface StaffFigure {
@@ -24,7 +25,15 @@ export type Step =
       chord?: boolean;
     }
   | { kind: 'quiz'; title: string; question: string; staff?: StaffFigure; options: string[]; answer: number; explain: string }
-  | { kind: 'play'; title: string; body: string; song: SongDef; config?: Partial<SessionConfig> };
+  | {
+      kind: 'play';
+      title: string;
+      body: string;
+      song: SongDef;
+      config?: Partial<SessionConfig>;
+      /** What the screen shows besides the sheet, and the most help the step's stars allow. */
+      guide?: Guide;
+    };
 
 export interface Lesson {
   id: string;
@@ -36,6 +45,8 @@ export interface Lesson {
 export interface Unit {
   id: string;
   title: string;
+  /** The stage of the skills map the unit teaches, which sets how strictly Play mode judges timing. */
+  stage: Stage;
   lessons: Lesson[];
 }
 
@@ -60,6 +71,7 @@ export const UNITS: Unit[] = [
   {
     id: 'keyboard',
     title: 'The keyboard',
+    stage: 1,
     lessons: [
       {
         id: 'find-c',
@@ -157,6 +169,7 @@ export const UNITS: Unit[] = [
   {
     id: 'rhythm',
     title: 'Rhythm',
+    stage: 1,
     lessons: [
       {
         id: 'beat',
@@ -235,6 +248,7 @@ export const UNITS: Unit[] = [
   {
     id: 'reading',
     title: 'Reading notes',
+    stage: 1,
     lessons: [
       {
         id: 'treble',
@@ -364,6 +378,7 @@ export const UNITS: Unit[] = [
   {
     id: 'first-songs',
     title: 'First songs',
+    stage: 1,
     lessons: [
       {
         id: 'first-mary',
@@ -438,6 +453,7 @@ export const UNITS: Unit[] = [
   {
     id: 'hands-together',
     title: 'Hands together',
+    stage: 2,
     lessons: [
       {
         id: 'hold-and-move',
@@ -519,6 +535,7 @@ export const UNITS: Unit[] = [
   {
     id: 'sharps-flats',
     title: 'Sharps, flats and keys',
+    stage: 2,
     lessons: [
       {
         id: 'black-keys',
@@ -607,6 +624,7 @@ export const UNITS: Unit[] = [
   {
     id: 'chords',
     title: 'Chords',
+    stage: 2,
     lessons: [
       {
         id: 'first-chord',
@@ -697,6 +715,7 @@ export const UNITS: Unit[] = [
   {
     id: 'musicianship',
     title: 'Practise like a musician',
+    stage: 2,
     lessons: [
       {
         id: 'dynamics',

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LESSONS, lessonById, type Lesson, type Step, type Unit } from '../content/course';
 import { input } from '../lib/input/hub';
-import { DEFAULT_CONFIG } from '../lib/practice/session';
+import { DEFAULT_CONFIG, windowsFor } from '../lib/practice/session';
 import { back } from '../lib/router';
 import { recordLesson, useProgress, useSettings } from '../lib/store';
 import { rangeFor } from '../ui/geometry';
@@ -94,7 +94,14 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
         title={step.title}
         subtitle={`${lesson.title} · step ${at + 1} of ${steps.length}`}
         initial={step.config}
-        goal={{ mode: step.config?.mode ?? DEFAULT_CONFIG.mode, hands: step.config?.hands ?? DEFAULT_CONFIG.hands, tempo: step.config?.tempo ?? DEFAULT_CONFIG.tempo }}
+        goal={{
+          mode: step.config?.mode ?? DEFAULT_CONFIG.mode,
+          hands: step.config?.hands ?? DEFAULT_CONFIG.hands,
+          tempo: step.config?.tempo ?? DEFAULT_CONFIG.tempo,
+          guide: step.guide,
+        }}
+        guide={step.guide}
+        windows={windowsFor(unit.stage)}
         stars={earlier}
         onBack={() => back('courses')}
         onResult={(r) => stars.current.set(at, Math.max(stars.current.get(at) ?? 0, r.complete ? r.stars : 0))}

@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import type { Source } from '../input/hub';
 import { buildScore } from '../music/parse';
 import type { SongDef } from '../music/score';
-import { HIT, MISSED, PENDING, PracticeSession, SKIPPED, SONG_GOAL, clickUnit, starCap, starsFor, type Judgement, type RunResult } from './session';
+import {
+  HIT,
+  MISSED,
+  PENDING,
+  PracticeSession,
+  SKIPPED,
+  SONG_GOAL,
+  WINDOWS,
+  clickUnit,
+  starCap,
+  starsFor,
+  windowsFor,
+  type Goal,
+  type Judgement,
+  type RunResult,
+  type SessionConfig,
+} from './session';
 
 const def: SongDef = {
   id: 'test',
@@ -30,6 +47,37 @@ function run(s: PracticeSession, fromMs: number, toMs: number) {
   for (let t = fromMs; t <= toMs; t += 10) s.update(t);
   return toMs;
 }
+
+/** The right hand's notes as [ms, key], each on its beat. */
+const RH_PRESSES: [number, number][] = [
+  [0, 60],
+  [1000, 62],
+  [2000, 64],
+  [3000, 65],
+  [4000, 67],
+  [4000, 71],
+  [6000, 72],
+];
+
+/** A right-hand session against a goal, played through in Play mode from `source`; `during` runs after the second note. */
+function playThrough(config: Partial<SessionConfig>, goal: Goal, source?: Source, during?: (s: PracticeSession) => void): RunResult {
+  const { score } = setup();
+  const s = new PracticeSession(score, { mode: 'play', hands: 'R', countIn: false, ...config }, goal);
+  const finished: RunResult[] = [];
+  s.onFinish((r) => finished.push(r));
+  s.play(0);
+  let t = 0;
+  RH_PRESSES.forEach(([at, midi], i) => {
+    t = run(s, t, at);
+    s.noteOn(midi, at, source);
+    if (i === 1) during?.(s);
+  });
+  run(s, t, 9000);
+  expect(finished.length).toBe(1);
+  return finished[0];
+}
+
+const RH_GOAL: Goal = { mode: 'play', hands: 'R', tempo: 1 };
 
 describe('wait mode', () => {
   it('holds the transport at the next note until it is played', () => {
@@ -152,6 +200,24 @@ describe('play mode', () => {
     run(open.s, 290, 1400);
     expect(open.s.stats).toMatchObject({ hit: 1, missed: 1 }); // D4 went by unplayed
   });
+
+  it('judges by the timing windows it is given', () => {
+    expect(windowsFor(1)).toBe(WINDOWS);
+    expect(windowsFor(0)).toBe(WINDOWS);
+    expect(windowsFor(9)).toEqual({ perfect: 45, good: 90, ok: 135 });
+
+    const loose = setup({ mode: 'play', hands: 'R', countIn: false });
+    loose.s.play(0);
+    expect(loose.s.noteOn(60, run(loose.s, 0, 150))?.kind).toBe('ok');
+
+    const strict = setup({ mode: 'play', hands: 'R', countIn: false, windows: windowsFor(4) });
+    strict.s.play(0);
+    expect(strict.s.noteOn(60, run(strict.s, 0, 150))?.kind).toBe('wrong');
+    expect(strict.s.stats.missed).toBe(1); // C4 closed 135 ms after its beat
+    expect(strict.s.noteOn(62, run(strict.s, 160, 1100))?.kind).toBe('ok');
+    expect(strict.s.noteOn(64, run(strict.s, 1110, 2080))?.kind).toBe('good');
+    expect(strict.s.noteOn(65, run(strict.s, 2090, 3040))?.kind).toBe('perfect');
+  });
 });
 
 describe('stars against a goal', () => {
@@ -171,6 +237,54 @@ describe('stars against a goal', () => {
     expect(starCap({ ...step, mode: 'play', tempo: 1, hands: 'both' }, step, 2)).toEqual({ max: 3, reason: null });
     expect(starCap({ ...step, hands: 'L' }, step, 2)).toEqual({ max: 2, reason: 'hands' });
     expect(starCap({ ...step, tempo: 0.5 }, step, 2)).toEqual({ max: 1, reason: 'tempo' });
+  });
+
+  it('caps the stars of a run with more help than the goal, and of one played on screen', () => {
+    const full = { mode: 'play', hands: 'both', tempo: 1 } as const;
+    const sheet: Goal = { ...full, guide: 'sheet' };
+    expect(starCap({ ...full, guide: 'sheet' }, sheet, 2)).toEqual({ max: 3, reason: null });
+    expect(starCap({ ...full, guide: 'lights' }, sheet, 2)).toEqual({ max: 2, reason: 'guide' });
+    expect(starCap({ ...full, guide: 'notes' }, sheet, 2)).toEqual({ max: 1, reason: 'guide' });
+    expect(starCap({ ...full, guide: 'notes' }, SONG_GOAL, 2)).toEqual({ max: 2, reason: 'guide' });
+    expect(starCap({ ...full, guide: 'lights' }, SONG_GOAL, 2)).toEqual({ max: 3, reason: null });
+    expect(starCap({ ...full, guide: 'notes' }, full, 2)).toEqual({ max: 3, reason: null });
+    expect(starCap({ ...full, onScreen: true }, SONG_GOAL, 2)).toEqual({ max: 1, reason: 'input' });
+    // The lowest cap counts.
+    expect(starCap({ ...full, tempo: 0.8, guide: 'notes' }, sheet, 2)).toEqual({ max: 1, reason: 'guide' });
+    expect(starCap({ ...full, tempo: 0.7, guide: 'lights' }, sheet, 2)).toEqual({ max: 1, reason: 'tempo' });
+  });
+
+  it('caps a run played on the computer keys or the screen at one star', () => {
+    expect(playThrough({}, RH_GOAL, 'midi')).toMatchObject({ accuracy: 1, stars: 3, capped: null, input: 'piano' });
+    expect(playThrough({}, RH_GOAL, 'mic')).toMatchObject({ stars: 3, input: 'piano' });
+    expect(playThrough({}, RH_GOAL, 'keys')).toMatchObject({ accuracy: 1, stars: 1, capped: 'input', input: 'screen' });
+    expect(playThrough({}, RH_GOAL, 'touch')).toMatchObject({ stars: 1, capped: 'input', input: 'screen' });
+    expect(playThrough({}, RH_GOAL)).toMatchObject({ stars: 3, capped: null, input: null });
+  });
+
+  it('counts the most help shown while a run is under way', () => {
+    const goal: Goal = { ...RH_GOAL, guide: 'sheet' };
+    expect(playThrough({ guide: 'sheet' }, goal, 'midi')).toMatchObject({ stars: 3, guide: 'sheet' });
+    expect(playThrough({ guide: 'lights' }, goal, 'midi')).toMatchObject({ stars: 2, capped: 'guide', guide: 'lights' });
+    // Falling notes shown for a moment mid-run count, though hidden again.
+    const peek = (s: PracticeSession) => {
+      s.setConfig({ guide: 'notes' });
+      s.setConfig({ guide: 'sheet' });
+    };
+    expect(playThrough({ guide: 'sheet' }, goal, 'midi', peek)).toMatchObject({ stars: 1, capped: 'guide', guide: 'notes' });
+
+    // Help put away before the run begins, or before starting over, doesn't count.
+    const { score } = setup();
+    const s = new PracticeSession(score, { mode: 'play', hands: 'R', countIn: false, guide: 'notes' }, goal);
+    s.setConfig({ guide: 'sheet' });
+    expect(s.result().guide).toBe('sheet');
+    s.play(0);
+    run(s, 0, 500);
+    s.setConfig({ guide: 'notes' });
+    s.setConfig({ guide: 'sheet' });
+    expect(s.result().guide).toBe('notes');
+    s.restart();
+    expect(s.result().guide).toBe('sheet');
   });
 
   it('reports the cap in the result', () => {
