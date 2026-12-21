@@ -113,6 +113,21 @@ export function parseVoice(text: string, hand: Hand, voice: number, measureBeats
   return { notes, rests, length: pos, errors };
 }
 
+/** The written value of each note, chord and rest in one voice, in beats, before ties join notes. */
+export function writtenValues(text: string): { dur: number; rest: boolean; tie: boolean }[] {
+  const out: { dur: number; rest: boolean; tie: boolean }[] = [];
+  let lastDur = 1;
+  for (const tok of text.trim().split(/\s+/)) {
+    const m = TOKEN_RE.exec(tok);
+    if (!m) continue;
+    const [, pitchPart, durLetter, dot, , tie] = m;
+    const dur = durLetter ? DURATIONS[durLetter] * (dot ? 1.5 : 1) : lastDur;
+    lastDur = dur;
+    out.push({ dur, rest: pitchPart === 'r', tie: Boolean(tie) });
+  }
+  return out;
+}
+
 export interface BuildResult {
   score: Score;
   errors: string[];
