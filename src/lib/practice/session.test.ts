@@ -400,3 +400,15 @@ describe('helpers', () => {
     expect(clickUnit([2, 2])).toBe(2);
   });
 });
+
+describe('unison', () => {
+  it('credits a note written in both hands with one press in Play mode', () => {
+    const { score } = buildScore({ ...def, rh: 'C4q D4 E4 F4 | G4w', lh: 'C4q B3 A3 G3 | F3w' });
+    const s = new PracticeSession(score, { mode: 'play', hands: 'both', countIn: false });
+    s.play(0);
+    expect(s.noteOn(60, 0, 'midi')?.kind).toBe('perfect');
+    expect(s.stats.hit).toBe(2);
+    run(s, 0, 600);
+    expect(s.stats.missed).toBe(0);
+  });
+});

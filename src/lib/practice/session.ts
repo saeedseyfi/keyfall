@@ -616,11 +616,17 @@ export class PracticeSession {
     const abs = Math.abs(offsetMs);
     const { perfect, good } = this.config.windows;
     const kind: JudgementKind = abs <= perfect ? 'perfect' : abs <= good ? 'good' : 'ok';
-    this.status[best.id] = HIT;
-    this.stats.hit++;
-    this.stats[kind]++;
-    this.stats.offsetSum += offsetMs;
-    this.timing.push({ id: best.id, offsetMs });
+    // One key plays the same note written in both hands, as where contrary motion starts.
+    const unison = this.score.notes.filter(
+      (n) => n.midi === midi && this.isUser[n.id] && this.status[n.id] === PENDING && Math.abs(n.start - best.start) < EPS,
+    );
+    for (const n of unison) {
+      this.status[n.id] = HIT;
+      this.stats.hit++;
+      this.stats[kind]++;
+      this.stats.offsetSum += offsetMs;
+      this.timing.push({ id: n.id, offsetMs });
+    }
     const j: Judgement = { kind, midi, noteId: best.id, offsetMs };
     this.emit(j);
     return j;

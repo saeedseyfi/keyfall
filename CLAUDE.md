@@ -31,6 +31,7 @@ npm run bench -- --set tune --only songs          # microphone benchmark (bench/
 - `PracticeSession` (src/lib/practice/session.ts) is the practice engine: the transport in beats, the Wait, Play and Listen modes, which notes are the player's and which are accompaniment (`isUser`), judging, loops and results. It never reads the clock: callers pass the time to `update(now)` and `noteOn(midi, time)`, which is how session.test.ts drives it.
 - A session can take a `Goal`, the setup a piece is meant for: `SONG_GOAL` for library songs, a lesson step's preset for lessons. `starCap` limits the stars of a run with an easier setup, and the result says which (`capped`): Wait mode, a slower tempo, one hand, more help than the goal's `guide`, or notes played on the computer keys or the screen rather than a piano. The session counts the most help (`guide`: falling notes, lit keys or the sheet alone) shown while a run is under way, and `noteOn` takes the input source.
 - Play mode judges timing by `windows`, which narrow with each stage of the skills map (`windowsFor`): a lesson takes its unit's stage, a library song its level.
+- src/lib/music/generate.ts makes seeded material for drills: rhythms, sight-reading pieces in five-finger positions, ear-test items and tunes to play back. src/lib/practice/rhythm.ts judges a rhythm tapped on any key.
 - `featuresOf` (src/lib/music/features.ts) reads what a piece asks of the player from its notation: metre, note values, key, accidentals, ledger notes, chords, shifts, the thumb passing under and hands together.
 - `layoutSheet` (src/lib/notation/layout.ts) places a Score on a grand staff with x proportional to time, so the sheet scrolls under a fixed cursor. glyphs.ts is generated from the Bravura font by scripts/extract-glyphs.mjs: change the script and run `npm run glyphs` instead of editing it.
 
@@ -64,6 +65,7 @@ src/lib/audio/engine.ts owns the shared AudioContext, created on first use from 
 ### Content
 - src/content/songs.ts is the song library. Songs are public-domain melodies in Keyfall's own arrangements, without lyrics.
 - src/content/skills.ts is the skills map: what a player learns on the way to ABRSM Grade 1 and RCM Level 1, in nine strands and four stages, each skill with a test, who can judge it (the app, a MIDI keyboard or a teacher), the skills it needs and its sources.
+- src/content/technique.ts writes out the exams' technique (five-finger patterns, scales, contrary motion, triads, arpeggios and the chromatic scale) with the usual fingering.
 - src/content/course.ts is the course: units of lessons made of `read`, `find`, `quiz` and `play` steps. A `play` step opens the practice screen with an exercise or a library song.
 - The content tests require every song and exercise to parse without errors or warnings and every song to lay out on the sheet.
 
