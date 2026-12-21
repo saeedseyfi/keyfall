@@ -116,6 +116,17 @@ export interface Stats {
   offsetSum: number;
 }
 
+/** A key played during a run, timed in milliseconds of the run with its pauses left out. */
+export interface TakeNote {
+  midi: number;
+  velocity: number;
+  at: number;
+  end: number;
+}
+
+/** The most keys a take keeps, so a run left going doesn't grow without end. */
+const TAKE_MAX = 5000;
+
 export interface RunResult {
   mode: Mode;
   hands: HandChoice;
@@ -145,6 +156,8 @@ export interface RunResult {
   touch: TouchResult | null;
   /** Whether the piece marks dynamics or touch at all. */
   touchMarks: boolean;
+  /** What was played on MIDI, the computer keys or the screen, to listen back to. */
+  take: TakeNote[];
   /** The run covered the whole piece without seeking or looping. */
   complete: boolean;
   seconds: number;
@@ -252,6 +265,8 @@ export class PracticeSession {
   /** How each credited note was played on a MIDI keyboard, and which note each held key was credited to. */
   private touch = new Map<number, Touch>();
   private held = new Map<number, number>();
+  private take: TakeNote[] = [];
+  private takeHeld = new Map<number, TakeNote>();
   private missCursor = 0;
   private judgeListeners = new Set<Listener>();
   private finishListeners = new Set<FinishListener>();
@@ -406,6 +421,8 @@ export class PracticeSession {
     this.played = { piano: 0, screen: 0 };
     this.touch.clear();
     this.held.clear();
+    this.take = [];
+    this.takeHeld.clear();
   }
 
   private firstStepFrom(beat: number): number {
@@ -531,6 +548,7 @@ export class PracticeSession {
       input,
       touch: this.touch.size ? judgeTouch(this.score, this.touch, 1000 / this.beatsPerSecond) : null,
       touchMarks: hasTouchMarks(this.score),
+      take: this.take.map((n) => ({ ...n, end: Math.min(n.end, this.runSeconds * 1000) })),
       complete: this.runIntact && this.runStart < EPS,
       seconds: this.runSeconds,
     };
@@ -554,11 +572,32 @@ export class PracticeSession {
       this.touch.set(j.noteId, { velocity, down: now ?? 0 });
       this.held.set(midi, j.noteId);
     }
+    // The take keeps every key of the run, right or wrong; the microphone's sound is recorded instead.
+    if ((this.playing || j?.noteId !== undefined) && source !== 'mic' && this.take.length < TAKE_MAX) {
+      const n: TakeNote = { midi, velocity: velocity ?? 0.75, at: this.runMs(now), end: Infinity };
+      this.closeTake(midi, n.at);
+      this.take.push(n);
+      this.takeHeld.set(midi, n);
+    }
     return j;
+  }
+
+  /** Run time in ms at clock time `now`. */
+  private runMs(now?: number): number {
+    const ahead = now !== undefined && this.playing ? Math.min(MAX_FRAME_MS, Math.max(-500, now - this.clock)) : 0;
+    return Math.max(0, this.runSeconds * 1000 + ahead);
+  }
+
+  private closeTake(midi: number, at: number) {
+    const n = this.takeHeld.get(midi);
+    if (!n) return;
+    n.end = Math.max(n.at, at);
+    this.takeHeld.delete(midi);
   }
 
   /** A key coming up at clock time `now`, for judging staccato and legato. */
   noteOff(midi: number, now: number) {
+    this.closeTake(midi, this.runMs(now));
     const id = this.held.get(midi);
     if (id === undefined) return;
     this.held.delete(midi);

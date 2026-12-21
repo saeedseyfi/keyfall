@@ -435,3 +435,37 @@ describe('touch', () => {
     expect(s.result().touch).toBeNull();
   });
 });
+
+describe('take', () => {
+  const marked = buildScore({ id: 'm', title: 'm', composer: 'm', level: 1, bpm: 60, time: [4, 4], rh: 'C4q D4 E4 F4 | G4w' }).score;
+  const run = (s: PracticeSession, from: number, to: number) => {
+    for (let t = from; t < to; t += 16) s.update(t);
+    s.update(to);
+  };
+
+  it('keeps every key of a run in run time, without its pauses or the microphone', () => {
+    const s = new PracticeSession(marked, { mode: 'wait' });
+    s.update(0);
+    s.noteOn(60, 0, 'midi', 0.4);
+    run(s, 16, 1000);
+    s.noteOff(60, 1000);
+    s.pause();
+    s.update(5000);
+    s.play(5000);
+    s.noteOn(62, 5000, 'keys', 0.75);
+    s.noteOn(64, 5010, 'mic', 0.7);
+    s.noteOn(70, 5040, 'keys', 0.75);
+    run(s, 5056, 5500);
+    const take = s.result().take;
+    expect(take.map((n) => n.midi)).toEqual([60, 62, 70]);
+    expect(take[0]).toMatchObject({ velocity: 0.4, at: 0 });
+    expect(take[0].end).toBeCloseTo(1000, 3);
+    expect(take[1].at).toBeCloseTo(1000, 3);
+    expect(take[2].at).toBeCloseTo(1040, 3);
+    // Keys still down at the end close with the run.
+    expect(take[1].end).toBeCloseTo(1500, 3);
+    s.restart();
+    expect(s.result().take).toEqual([]);
+  });
+});
+

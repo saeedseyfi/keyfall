@@ -85,6 +85,8 @@ export interface Progress {
   lastSong?: string;
   setups: Record<string, PracticeSetup>;
   teacher: Teacher;
+  /** The one thing to change next time, noted after listening back, by piece id. */
+  focus: Record<string, string>;
 }
 
 interface State {
@@ -117,6 +119,7 @@ export const EMPTY_PROGRESS: Progress = {
   trainer: { best: 0, answered: 0, correct: 0 },
   setups: {},
   teacher: { next: '', tasks: [], notes: '', lessons: [], marks: {} },
+  focus: {},
 };
 
 const KEY = 'keyfall:v1';
@@ -323,6 +326,15 @@ export function recordLesson(id: string, stars: number) {
 
 export function saveSetup(id: string, setup: PracticeSetup) {
   store.updateProgress((p) => ({ ...p, setups: { ...p.setups, [id]: setup } }));
+}
+
+export function setFocus(id: string, text: string) {
+  store.updateProgress((p) => {
+    const focus = { ...p.focus };
+    if (text) focus[id] = text;
+    else delete focus[id];
+    return { ...p, focus };
+  });
 }
 
 export function updateTeacher(fn: (t: Teacher) => Teacher) {

@@ -2193,6 +2193,18 @@ textarea.text-input {
   justify-content: center;
   margin-top: 14px;
 }
+.listen-back {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+}
+.listen-back .field {
+  text-align: start;
+}
+.practice-title .focus-line {
+  color: var(--ink);
+}
 
 /* Timing of each note, in the results */
 .timing {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { audio } from '../lib/audio/engine';
 import { piano } from '../lib/audio/piano';
 import { Scheduler } from '../lib/audio/scheduler';
+import type { Recording } from '../lib/audio/tape';
 import { input } from '../lib/input/hub';
 import { computerKeys, fitBase } from '../lib/input/keyboard';
 import { mic } from '../lib/input/mic';
@@ -24,13 +25,14 @@ import {
   type SessionConfig,
   type Windows,
 } from '../lib/practice/session';
-import { markActivity, store, useSettings, type LabelStyle, type Settings, type ViewChoice } from '../lib/store';
+import { markActivity, store, useProgress, useSettings, type LabelStyle, type Settings, type ViewChoice } from '../lib/store';
 import { FallingNotes } from './FallingNotes';
 import { FrameBus, FrameContext, useFrame } from './frame';
 import { rangeFor } from './geometry';
 import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon, Stars } from './Icons';
 import { InputButton, useKeysBase } from './InputPanel';
 import { Keyboard } from './Keyboard';
+import { ListenBack } from './ListenBack';
 import { PageView } from './PageView';
 import { SheetView } from './SheetView';
 import { TimingChart } from './TimingChart';
@@ -255,6 +257,15 @@ export function Practice({
   const [playing, setPlaying] = useState(false);
   const [atStart, setAtStart] = useState(true);
   const [result, setResult] = useState<RunResult | null>(null);
+  // The microphone records each run from its start, for listening back.
+  const [recording, setRecording] = useState<Recording | null>(null);
+  const taping = useRef(false);
+  const dropTape = useCallback(() => {
+    mic.tape.discard();
+    taping.current = false;
+    setRecording(null);
+  }, []);
+  const focus = useProgress().focus[def.id];
   const [expected, setExpected] = useState<{ keys: Map<number, Hand>; fingers: Map<number, number> }>({ keys: new Map(), fingers: new Map() });
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
   const [toast, setToast] = useState<string | null>(null);
@@ -283,9 +294,10 @@ export function Practice({
       scheduler.reset();
       setConfigState({ ...session.config });
       setResult(null);
+      dropTape();
       onConfigRef.current?.(session.config);
     },
-    [session, scheduler],
+    [session, scheduler, dropTape],
   );
 
   const toggle = useCallback(() => {
@@ -306,15 +318,17 @@ export function Practice({
       session.seek(beat);
       scheduler.reset();
       setResult(null);
+      dropTape();
     },
-    [session, scheduler],
+    [session, scheduler, dropTape],
   );
 
   const restart = useCallback(() => {
     session.restart();
     scheduler.reset();
     setResult(null);
-  }, [session, scheduler]);
+    dropTape();
+  }, [session, scheduler, dropTape]);
 
   const seekBar = useCallback(
     (delta: number) => {
@@ -362,6 +376,8 @@ export function Practice({
       );
     });
     const offFinish = session.onFinish((r) => {
+      setRecording(taping.current ? mic.tape.stop() : null);
+      taping.current = false;
       setResult(r);
       onResultRef.current?.(r);
     });
@@ -472,6 +488,12 @@ export function Practice({
       if (session.playing !== wasPlaying) {
         wasPlaying = session.playing;
         setPlaying(session.playing);
+        if (!session.playing) mic.tape.pause();
+        else if (taping.current) mic.tape.resume();
+        else if (session.config.mode !== 'listen') {
+          mic.tape.start();
+          taping.current = true;
+        }
       }
       const start = !session.playing && session.pos < 1e-6;
       if (start !== wasAtStart) {
@@ -492,6 +514,8 @@ export function Practice({
       session.pause();
       piano.cancelScheduled();
       mic.setExpected([]);
+      mic.tape.discard();
+      taping.current = false;
     };
   }, [session, scheduler, bus, score]);
 
@@ -551,6 +575,11 @@ export function Practice({
           <div className="practice-title">
             <h1>{title}</h1>
             {subtitle && <p>{subtitle}</p>}
+            {focus && (
+              <p className="focus-line">
+                <b>Working on:</b> {focus}
+              </p>
+            )}
           </div>
           {actions}
           <InputButton />
@@ -706,6 +735,7 @@ export function Practice({
             onNew={onNew}
             onBack={onBack}
             sight={sight}
+            listen={<ListenBack take={result.take} recording={recording} id={def.id} />}
           />
         )}
       </div>
@@ -868,6 +898,7 @@ function Results({
   onNew,
   onBack,
   sight,
+  listen,
 }: {
   result: RunResult;
   score: Score;
@@ -877,6 +908,7 @@ function Results({
   onNew?: () => void;
   onBack?: () => void;
   sight: boolean;
+  listen: ReactNode;
 }) {
   const pct = Math.round(result.accuracy * 100);
   const heading = !result.complete
@@ -963,6 +995,7 @@ function Results({
         {touch && <p>{touch}</p>}
         {result.mode === 'play' && result.timing.length > 1 && <TimingChart timing={result.timing} score={score} windows={result.windows} />}
         {tip && <p className="muted">{tip}</p>}
+        {listen}
         <div className="row">
           <button className="btn" onClick={onAgain} autoFocus>
             Play again
