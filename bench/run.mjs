@@ -1,8 +1,8 @@
 // Runs the microphone benchmark (bench/mic.ts) on every core, prints a report and writes
 // it to bench/results/<label>.json. Fetch the recordings first with `npm run bench:fetch`.
 //
-//   npm run bench -- [--label name] [--set tune|test] [--only maestro,songs,iowa]
-//                    [--conditions "clean,quiet room"] [--preset baseline]
+//   npm run bench -- [--label name] [--set tune|test] [--only maestro,songs,iowa,silence]
+//                    [--conditions "clean,quiet room,noisy room,far"] [--preset baseline|v1]
 //                    [--tuning '{"sensitivity":0.5}']
 import { mkdir, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';

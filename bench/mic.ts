@@ -7,7 +7,7 @@ import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector, type DetectorTuning } from
 import { scoreOf as parseSong } from '../src/lib/music/parse';
 import type { Hand, Score, ScoreNote, SongDef } from '../src/lib/music/score';
 import { spellMidi } from '../src/lib/music/theory';
-import { micAccepts, micExpected, pendingUserNotes } from '../src/lib/practice/listening';
+import { MIC_DELAY_MS, MIC_REACH, micAccepts, micExpected, pendingUserNotes } from '../src/lib/practice/listening';
 import { HIT, PracticeSession, WINDOWS, type Judgement } from '../src/lib/practice/session';
 
 const DATA = new URL('./data/', import.meta.url);
@@ -21,13 +21,22 @@ export type Tuning = Partial<DetectorTuning> & {
   sensitivity?: number;
   /** The practice screen's microphone rule before this benchmark: any key due within 0.35 s is judged. */
   legacyAccept?: boolean;
+  /** The session's input delay in play mode; MIC_DELAY_MS, as on the practice screen, when unset. */
+  inputDelayMs?: number;
+  /** How far from the player's notes a sure key counts as a wrong note; MIC_REACH when unset. */
+  micReach?: number;
 };
 
-/** Keyfall's detector and microphone rule as they were before the benchmark. */
+/** Earlier versions of Keyfall's detector and microphone rules, for comparison. */
 export const PRESETS: Record<string, Tuning> = {
+  /** Before the benchmark. */
   baseline: {
     onsetRatio: 2,
     onsetFloor: 1e-5,
+    onsetAbove: 0,
+    levelGate: 0.0015,
+    inputDelayMs: 0,
+    micReach: Infinity,
     onsetEmphasis: false,
     expectedBoost: 1.5,
     expectedEase: 0.6,
@@ -40,18 +49,29 @@ export const PRESETS: Record<string, Tuning> = {
     sensitivity: 0.5,
     legacyAccept: true,
   },
+  /** As the first benchmark tuned them: fixed loudness floors, a note missed before the microphone's report of it could arrive, and any sure key judged. */
+  v1: {
+    onsetFloor: 1e-5,
+    onsetAbove: 0,
+    levelGate: 0.0015,
+    inputDelayMs: 0,
+    micReach: Infinity,
+  },
 };
 
 export interface Condition {
   name: string;
   /** Room noise added this many dB below the music; Infinity for none. */
   snr: number;
+  /** Then everything made this many dB quieter, as heard from further away; 0 when unset. */
+  gain?: number;
 }
 
 export const CONDITIONS: Condition[] = [
   { name: 'clean', snr: Infinity },
   { name: 'quiet room', snr: 30 },
   { name: 'noisy room', snr: 15 },
+  { name: 'far', snr: 30, gain: -20 },
 ];
 
 /**
@@ -64,7 +84,11 @@ export type Set = 'tune' | 'test';
 export type Task =
   | { kind: 'maestro'; id: string; condition: Condition }
   | { kind: 'song'; id: string; condition: Condition }
-  | { kind: 'iowa'; dyn: 'pp' | 'mf' | 'ff'; condition: Condition; set: Set };
+  | { kind: 'iowa'; dyn: 'pp' | 'mf' | 'ff'; condition: Condition; set: Set }
+  | { kind: 'silence'; level: number; set: Set };
+
+/** Levels of the room noise played alone, dB full scale: a quiet room and a noisy one, at a phone's microphone. */
+export const SILENCE_LEVELS = [-75, -45];
 
 // Audio ----------------------------------------------------------------------------
 
@@ -104,6 +128,13 @@ function withNoise(x: Float32Array, rate: number, snr: number, offset: number, f
   return out;
 }
 
+/** `x` made `db` dB louder (quieter when negative). */
+function scaled(x: Float32Array, db = 0): Float32Array {
+  if (db === 0) return x;
+  const g = Math.pow(10, db / 20);
+  return x.map((v) => v * g);
+}
+
 interface Heard {
   midi: number;
   /** When the app says the key was struck: the frame's time less the detection delay. */
@@ -121,7 +152,7 @@ function listen(
   expected: (now: number) => ReadonlySet<number>,
   heard: (h: Heard) => void,
 ) {
-  const { sensitivity = 0.5, legacyAccept: _legacy, ...rest } = tuning;
+  const { sensitivity = 0.5, legacyAccept: _legacy, inputDelayMs: _delay, micReach: _reach, ...rest } = tuning;
   const det = new PitchDetector({ sampleRate: rate, fftSize: FFT_SIZE, tuning: rest });
   det.sensitivity = sensitivity;
   const hop = Math.round(rate / 60);
@@ -159,8 +190,12 @@ function random(seed: number): () => number {
   };
 }
 
-/** A score of the performance at 120 bpm (a beat is half a second); keys outside the detector's range go to the other hand. */
-function scoreOf(notes: Note[], opts: { snap: number; wrong: number; seed: number }) {
+/**
+ * A score of the performance at 120 bpm (a beat is half a second); keys outside the
+ * detector's range go to the other hand. With `late`, every note is written that many
+ * seconds before it was played.
+ */
+function scoreOf(notes: Note[], opts: { snap: number; wrong: number; seed: number; late?: number }) {
   const rand = random(opts.seed);
   const sorted = notes.slice().sort((a, b) => a.on - b.on || a.midi - b.midi);
   // Chords: a performance spreads them over a few milliseconds, a score does not.
@@ -184,7 +219,7 @@ function scoreOf(notes: Note[], opts: { snap: number; wrong: number; seed: numbe
     id,
     midi: it.written,
     spelling: spellMidi(it.written),
-    start: it.on * 2,
+    start: (it.on - (opts.late ?? 0)) * 2,
     dur: (it.off - it.on) * 2,
     hand: (it.played >= LO && it.played <= HI ? 'R' : 'L') as Hand,
     voice: 0,
@@ -291,17 +326,18 @@ function densityOf(notes: Note[]): (t: number) => number {
 
 /** The microphone rule in use: the app's, or the one it had before the benchmark. */
 function accepts(session: PracticeSession, h: Heard, tuning: Tuning): boolean {
-  if (!tuning.legacyAccept) return micAccepts(session, h.midi, h.sure, h.at * 1000);
+  if (!tuning.legacyAccept) return micAccepts(session, h.midi, h.sure, h.at * 1000, tuning.micReach ?? MIC_REACH);
   const step = session.currentStep();
   if (step) return step.ids.some((id) => session.score.notes[id].midi === h.midi && !session.stepHit.has(id));
   const win = Math.max(0.4, 0.35 * session.beatsPerSecond);
   return pendingUserNotes(session, session.pos - win, session.pos + win).some((n) => n.midi === h.midi);
 }
 
-function playMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number): ModeResult {
+function playMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number, late = 0): ModeResult {
   const duration = x.length / piece.rate;
-  const { score, items } = scoreOf(piece.notes, { snap: 0, wrong: 0.1, seed });
-  const session = new PracticeSession(score, { mode: 'play', hands: 'R', countIn: false, accompany: false, latencyMs: 0 });
+  const { score, items } = scoreOf(piece.notes, { snap: 0, wrong: 0.1, seed, late });
+  const inputDelayMs = tuning.inputDelayMs ?? MIC_DELAY_MS;
+  const session = new PracticeSession(score, { mode: 'play', hands: 'R', countIn: false, accompany: false, latencyMs: 0, inputDelayMs });
   const judged: { j: Judgement; at: number }[] = [];
   let at = 0;
   session.onJudgement((j) => judged.push({ j, at }));
@@ -497,15 +533,22 @@ export interface MaestroResult {
   play: ModeResult;
   wait: ModeResult;
   transcription: Transcription;
+  /** Play mode with every note played LATE seconds after it is written (Keyfall's songs only). */
+  late?: ModeResult;
 }
+
+/** How late the songs are played in the late run: inside the widest timing window. */
+const LATE = 0.15;
 
 const seedOf = (id: string) => 1 + [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7);
 
-/** Play mode, wait mode and transcription of one recording. */
-function runPiece(id: string, piece: Piece, samples: Float32Array, condition: Condition, tuning: Tuning): MaestroResult {
+/** Play mode, wait mode and transcription of one recording, and with `late`, play mode played late. */
+function runPiece(id: string, piece: Piece, samples: Float32Array, condition: Condition, tuning: Tuning, late = false): MaestroResult {
   const seed = seedOf(id);
-  const x = withNoise(samples, piece.rate, condition.snr, seed % 240);
-  return { play: playMode(piece, x, tuning, seed), wait: waitMode(piece, x, tuning, seed), transcription: transcribe(piece, x, tuning) };
+  const x = scaled(withNoise(samples, piece.rate, condition.snr, seed % 240), condition.gain);
+  const result: MaestroResult = { play: playMode(piece, x, tuning, seed), wait: waitMode(piece, x, tuning, seed), transcription: transcribe(piece, x, tuning) };
+  if (late) result.late = playMode(piece, x, tuning, seed, LATE);
+  return result;
 }
 
 function runMaestro(id: string, condition: Condition, tuning: Tuning): MaestroResult {
@@ -589,7 +632,7 @@ function runSong(id: string, condition: Condition, tuning: Tuning): MaestroResul
   const def = songDefs().find((d) => d.id === id);
   if (!def) throw new Error(`Unknown song ${id}`);
   const { piece, samples } = renderSong(def, seedOf(id));
-  return runPiece(id, piece, samples, condition, tuning);
+  return runPiece(id, piece, samples, condition, tuning, true);
 }
 
 // Iowa: single notes of a real Steinway ---------------------------------------------
@@ -620,7 +663,7 @@ function runIowa(dyn: string, condition: Condition, set: Set, tuning: Tuning): N
     let onsetIdx = 0;
     while (onsetIdx < s.length && Math.abs(s[onsetIdx]) < 0.1 * peak) onsetIdx++;
     const onset = onsetIdx / audio.rate;
-    const x = withNoise(s, audio.rate, condition.snr, midi * 1.3, onsetIdx, Math.min(s.length, onsetIdx + audio.rate));
+    const x = scaled(withNoise(s, audio.rate, condition.snr, midi * 1.3, onsetIdx, Math.min(s.length, onsetIdx + audio.rate)), condition.gain);
     const after = (h: Heard) => h.at > onset - 0.1;
 
     // Waiting for the note, as in wait mode.
@@ -662,9 +705,38 @@ function runIowa(dyn: string, condition: Condition, set: Set, tuning: Tuning): N
   return out;
 }
 
+// Room noise alone ------------------------------------------------------------------
+
+export interface SilenceResult {
+  minutes: number;
+  /** Keys reported with nothing expected, and how many of them were sure (each a wrong note in play mode). */
+  keys: number;
+  sure: number;
+  /** Middle C reported while it was expected, as in wait mode waiting for it. */
+  waited: number;
+}
+
+/** The living-room noise alone at `level` dB full scale, half of it for each set: what the detector reports when nothing is played. */
+function runSilence(level: number, set: Set, tuning: Tuning): SilenceResult {
+  noise ??= readWav('demand-living.wav');
+  const half = Math.floor(noise.samples.length / 2);
+  const part = set === 'tune' ? noise.samples.subarray(0, half) : noise.samples.subarray(half);
+  const x = scaled(part, level - 10 * Math.log10(power(part)));
+  const result: SilenceResult = { minutes: x.length / noise.rate / 60, keys: 0, sure: 0, waited: 0 };
+  listen(x, noise.rate, tuning, () => new Set(), (h) => {
+    result.keys++;
+    if (h.sure) result.sure++;
+  });
+  const middleC = new Set([60]);
+  listen(x, noise.rate, tuning, () => middleC, (h) => {
+    if (h.midi === 60) result.waited++;
+  });
+  return result;
+}
+
 // Tasks and the report ----------------------------------------------------------------
 
-/** Every task of a set, for the named kinds (maestro, songs, iowa) and conditions, or all of them. */
+/** Every task of a set, for the named kinds (maestro, songs, iowa, silence) and conditions, or all of them. */
 export function tasks(opts: { set: Set; only?: string[]; conditions?: string[] }): Task[] {
   const manifest: { pieces: string[] } = JSON.parse(readFileSync(new URL('manifest.json', DATA), 'utf8'));
   const conditions = CONDITIONS.filter((c) => !opts.conditions || opts.conditions.includes(c.name));
@@ -678,12 +750,16 @@ export function tasks(opts: { set: Set; only?: string[]; conditions?: string[] }
     for (const condition of conditions) for (const id of manifest.pieces.filter((p) => p.startsWith(`${split}-`))) out.push({ kind: 'maestro', id, condition });
   }
   if (wants('songs')) for (const condition of conditions) for (const s of songs) out.push({ kind: 'song', id: s.id, condition });
+  if (wants('silence')) for (const level of SILENCE_LEVELS) out.push({ kind: 'silence', level, set: opts.set });
   return out;
 }
 
-export function runTask(task: Task, tuning: Tuning): MaestroResult | NoteResult[] {
+export type TaskResult = MaestroResult | NoteResult[] | SilenceResult;
+
+export function runTask(task: Task, tuning: Tuning): TaskResult {
   if (task.kind === 'maestro') return runMaestro(task.id, task.condition, tuning);
   if (task.kind === 'song') return runSong(task.id, task.condition, tuning);
+  if (task.kind === 'silence') return runSilence(task.level, task.set, tuning);
   return runIowa(task.dyn, task.condition, task.set, tuning);
 }
 
@@ -759,16 +835,26 @@ function pieceReport(heading: string, pieces: MaestroResult[], lines: string[]):
   lines.push(`transcription (onsets within 50 ms): precision ${pct(tr.matchRange, tr.est)}, recall ${pct(tr.matchRange, tr.refRange)} in range (${pct(tr.matchRange, tr.refAll)} of all keys), F1 ${(100 * f(p, rRange)).toFixed(1)} in range, ${(100 * f(p, rAll)).toFixed(1)} over all keys`);
   lines.push('      recall by onsets a second: ' + BINS.map(([, , name]) => `${name}: ${pct(tr.bins[name].match, tr.bins[name].ref)} of ${tr.bins[name].ref}`).join(' | '));
   cond.transcription = { ...tr, precision: p, recallRange: rRange, recallAll: rAll, f1Range: f(p, rRange), f1All: f(p, rAll) };
+  const lates = pieces.flatMap((m) => (m.late ? [m.late] : []));
+  if (lates.length) {
+    const t = sumModes(lates);
+    lines.push(
+      `play, every note ${LATE * 1000} ms late: right notes credited ${pct(t.credited, t.correct)} of ${t.correct}` +
+        ` | false wrong notes ${(t.falseWrong / t.minutes).toFixed(2)}/min (${pct(t.falseWrong, t.correct)} of right notes)`,
+    );
+    cond.late = { ...t, offsets: undefined };
+  }
   return cond;
 }
 
 /** A plain-text report and the numbers behind it. */
-export function summarize(results: { task: Task; result: MaestroResult | NoteResult[] }[]) {
+export function summarize(results: { task: Task; result: TaskResult }[]) {
   const lines: string[] = [];
   const summary: Record<string, unknown> = {};
-  const names = [...new Set(results.map((r) => r.task.condition.name))];
+  const conditionOf = (task: Task) => ('condition' in task ? task.condition.name : null);
+  const names = [...new Set(results.map((r) => conditionOf(r.task)).filter((n) => n !== null))];
   for (const name of names) {
-    const of = results.filter((r) => r.task.condition.name === name);
+    const of = results.filter((r) => conditionOf(r.task) === name);
     const cond: Record<string, unknown> = {};
     const maestro = of.filter((r) => r.task.kind === 'maestro').map((r) => r.result as MaestroResult);
     if (maestro.length) cond.maestro = pieceReport(`MAESTRO, ${name}: ${maestro.length} performances`, maestro, lines);
@@ -815,6 +901,19 @@ export function summarize(results: { task: Task; result: MaestroResult | NoteRes
       cond.iowa = dyns;
     }
     summary[name] = cond;
+  }
+  const silences = results.filter((r) => r.task.kind === 'silence');
+  if (silences.length) {
+    lines.push('\n== Room noise alone');
+    const levels: Record<string, unknown> = {};
+    for (const r of silences) {
+      const level = (r.task as { level: number }).level;
+      const s = r.result as SilenceResult;
+      const perMin = (n: number) => (n / s.minutes).toFixed(2);
+      lines.push(`${level} dBFS, ${s.minutes.toFixed(1)} min: keys heard ${perMin(s.keys)}/min (sure ${perMin(s.sure)}/min) | waiting for middle C: heard ${perMin(s.waited)}/min`);
+      levels[level] = { ...s, keysPerMinute: s.keys / s.minutes, surePerMinute: s.sure / s.minutes, waitedPerMinute: s.waited / s.minutes };
+    }
+    summary['room noise alone'] = levels;
   }
   return { text: lines.join('\n'), summary };
 }

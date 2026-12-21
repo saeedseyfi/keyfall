@@ -1,6 +1,8 @@
 // Note detection from microphone audio. For each frame (the latest fftSize samples):
 // 1. Find the latest attack inside the frame and analyse only the audio after it, so a
-//    new note is not smeared over its neighbours by the step at its start.
+//    new note is not smeared over its neighbours by the step at its start. An attack must
+//    also rise clear of the room's background, learnt while no key sounds: a fixed level
+//    would leave a quiet microphone deaf.
 // 2. Score every key by the energy at its partials, take the strongest, subtract its
 //    partials (keeping any excess above a smooth envelope, which belongs to other
 //    notes) and repeat. This iterative estimation removes octave and overtone ghosts.
@@ -30,6 +32,8 @@ const BLOCK = 256;
 /** Shortest stretch after an attack worth analysing. */
 const MIN_LENGTH = 2048;
 const REFRACTORY_MS = 200;
+/** How fast the room's background may rise, dB a second: it falls at once. */
+const BACKGROUND_RISE_DB = 2;
 const RELEASE_FRAMES = 4;
 /** How much an attack must raise a key's score to count as a press. */
 const RISE = 1.6;
@@ -57,8 +61,12 @@ interface Candidate {
 export interface DetectorTuning {
   /** Energy jump, after over before, that marks an attack. */
   onsetRatio: number;
-  /** Least energy (mean square) of the audio after an attack. */
+  /** Least energy (mean square) of the audio after an attack, however quiet the room. */
   onsetFloor: number;
+  /** How far the energy after an attack must rise over the room's background (mean squares); 0 for no such test. */
+  onsetAbove: number;
+  /** Least level (RMS) of the audio analysed for keys, at the middle sensitivity: the eager end lowers it 12 dB, the strict end raises it 12 dB. */
+  levelGate: number;
   /** Look for attacks in the differentiated signal, where a new note stands out over held ones. */
   onsetEmphasis: boolean;
   /** How far ahead expected keys are ranked, how much lower their threshold is, and the least share of the strongest key's score they need. */
@@ -79,7 +87,9 @@ export interface DetectorTuning {
 
 export const DEFAULT_TUNING: DetectorTuning = {
   onsetRatio: 1.5,
-  onsetFloor: 1e-5,
+  onsetFloor: 1e-8,
+  onsetAbove: 4,
+  levelGate: 1e-4,
   onsetEmphasis: true,
   expectedBoost: 1.5,
   expectedEase: 0.6,
@@ -144,6 +154,10 @@ export class PitchDetector {
   private fund: Float32Array;
   private share: Float32Array;
   private frames = 0;
+  /** The room's background: the median block energy of quiet frames, quick to fall and slow to rise. */
+  private background = 0;
+  private lastT = 0;
+  private sorted = new Float32Array(0);
 
   constructor(opts: DetectorOptions) {
     this.lo = opts.lo ?? 36;
@@ -197,6 +211,7 @@ export class PitchDetector {
     this.pending.fill(0);
     this.lastOn.fill(-1e9);
     this.frames = 0;
+    this.background = 0;
   }
 
   /**
@@ -218,7 +233,8 @@ export class PitchDetector {
       e[b] = sum / BLOCK;
       d[b] = emphasis ? diff / BLOCK : e[b];
     }
-    const { onsetRatio, onsetFloor } = this.tuning;
+    const { onsetRatio, onsetAbove } = this.tuning;
+    const onsetFloor = Math.max(this.tuning.onsetFloor, onsetAbove * this.background);
     for (let b = d.length - 2; b >= 4; b--) {
       const after = (d[b] + d[b + 1]) / 2;
       const before = (d[b - 1] + d[b - 2] + d[b - 3] + d[b - 4]) / 4;
@@ -226,6 +242,19 @@ export class PitchDetector {
       if (attack) return (b + 1) * BLOCK;
     }
     return -1;
+  }
+
+  /** Learns the room's background from a frame with no attack in it and no key sounding. */
+  private trackBackground(t: number, attack: number) {
+    const dt = Math.max(0, Math.min(1, (t - this.lastT) / 1000));
+    this.lastT = t;
+    if (attack >= 0 || this.active.includes(1)) return;
+    if (this.sorted.length !== this.energy.length) this.sorted = new Float32Array(this.energy.length);
+    this.sorted.set(this.energy);
+    this.sorted.sort();
+    const median = this.sorted[this.sorted.length >> 1];
+    const ceiling = this.background > 0 ? this.background * Math.pow(10, (BACKGROUND_RISE_DB * dt) / 10) : Infinity;
+    this.background = Math.min(median, ceiling);
   }
 
   private setLength(length: number) {
@@ -315,6 +344,7 @@ export class PitchDetector {
     const sure: number[] = [];
 
     const attack = this.attackStart(frame);
+    this.trackBackground(t, attack);
     const start = Math.max(0, attack);
     const length = N - start;
     // Too little of a new attack to analyse yet: leave every key as it is for now.
@@ -345,7 +375,7 @@ export class PitchDetector {
 
     // Take the strongest key that passes, cancel it, repeat.
     const selected = new Map<number, number>();
-    const gate = 0.0015 * Math.pow(0.25, this.sensitivity * 2 - 1);
+    const gate = this.tuning.levelGate * Math.pow(0.25, this.sensitivity * 2 - 1);
     if (level >= gate && this.frames > 3) {
       const tOn = 9 - 5 * this.sensitivity;
       this.residual.set(this.mags);

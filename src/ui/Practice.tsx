@@ -9,7 +9,7 @@ import { computerKeys, fitBase } from '../lib/input/keyboard';
 import { mic } from '../lib/input/mic';
 import { measureAt, scoreOf } from '../lib/music/parse';
 import type { Hand, Score, SongDef } from '../lib/music/score';
-import { micAccepts, micExpected } from '../lib/practice/listening';
+import { MIC_DELAY_MS, micAccepts, micExpected } from '../lib/practice/listening';
 import {
   PracticeSession,
   SONG_GOAL,
@@ -368,6 +368,8 @@ export function Practice({ def, title, subtitle, onBack, onResult, onContinue, i
           mic.setExpected(want);
         }
       }
+      const inputDelayMs = mic.state === 'on' ? MIC_DELAY_MS : 0;
+      if (session.config.inputDelayMs !== inputDelayMs) session.setConfig({ inputDelayMs });
 
       if (session.playing !== wasPlaying) {
         wasPlaying = session.playing;

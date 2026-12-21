@@ -19,7 +19,7 @@ A piano learning app for the browser. Notes fall onto an on-screen keyboard whil
 | Input | How |
 | --- | --- |
 | MIDI keyboard | Connect by USB or Bluetooth and press Connect MIDI. Needs a browser with Web MIDI, such as Chrome or Edge. |
-| Acoustic piano | Keyfall listens through the microphone. Use headphones so the app's own sound is not heard as your playing. A key it hears clearly that the music does not ask for counts as a wrong note. `bench/README.md` has its accuracy on real recordings. |
+| Acoustic piano | Keyfall listens through the microphone. Use headphones so the app's own sound is not heard as your playing. A key it hears clearly that the music does not ask for counts as a wrong note when it is within an octave of your part. `bench/README.md` has its accuracy on real recordings. |
 | Computer keys | Z to / play the white keys from C3, with the row above for the black keys. Q to ] carry on an octave higher. |
 | Touch or mouse | Press the keys on screen. |
 

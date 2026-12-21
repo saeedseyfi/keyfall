@@ -19,10 +19,13 @@ function startingState(): MicState {
 
 /** Keys the app itself played this recently are not taken for the player's. */
 const ECHO_MS = 400;
+/** The meter's empty and full ends, dB full scale. */
+const METER_FLOOR_DB = -80;
+const METER_TOP_DB = -20;
 
 class Microphone {
   state: MicState = startingState();
-  /** Signal level, 0 to 1, for a meter. */
+  /** Signal level, 0 to 1 on a decibel scale, for a meter. */
   level = 0;
   private listeners = new Set<() => void>();
   private stream: MediaStream | null = null;
@@ -91,7 +94,8 @@ class Microphone {
     this.analyser.getFloatTimeDomainData(this.frame);
     let sum = 0;
     for (let i = this.frame.length - 2048; i < this.frame.length; i++) sum += this.frame[i] * this.frame[i];
-    this.level = Math.min(1, Math.sqrt(sum / 2048) * 4);
+    const db = 10 * Math.log10(sum / 2048 + 1e-12);
+    this.level = Math.min(1, Math.max(0, (db - METER_FLOOR_DB) / (METER_TOP_DB - METER_FLOOR_DB)));
     const now = performance.now();
     const { on, off, sure } = this.detector.process(this.frame, this.expected, now);
     const at = now - DETECTION_DELAY_MS;
