@@ -7,3 +7,8 @@ coverage
 
 # Benchmark recordings, fetched by bench/fetch.mjs
 bench/data
+
+# The recordings of the test of "proven" (bench/proven), which are private, and its Python
+bench/proven/takes
+bench/proven/.venv
+__pycache__

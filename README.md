@@ -65,7 +65,7 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 | `src/pages` | One component per page |
 | `src/sw.js` | The service worker that keeps the app offline |
 | `public` | The web app manifest, the icons, the install dialog's screenshots and the piano's recordings |
-| `bench` | The benchmarks: real piano recordings run through the detector and the practice rules, and through the reader of takes |
+| `bench` | The benchmarks: real piano recordings run through the detector and the practice rules, and through the reader of takes. `bench/proven` is the test of what "proven" means, on real playing |
 
 ## Writing songs
 
