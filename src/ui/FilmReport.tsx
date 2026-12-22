@@ -6,6 +6,7 @@ import type { Film } from '../lib/takes/library';
 import { shortDate } from '../lib/teacher';
 import { checkById, faultOf, linesOf, markOf, type CheckId, type Joint, type Verdict } from '../lib/video/checks';
 import { VIEW_NAME, type Look, type View } from '../lib/video/views';
+import { saveOrSend } from './copy';
 import { CheckIcon, CloseIcon, PauseIcon, PlayIcon } from './Icons';
 
 /** Shapes a frame like its pictures; the stylesheet keeps it within the screen. */
@@ -126,17 +127,6 @@ function Clip({ film, clip }: { film: Film; clip: Blob }) {
     if (playing) v.pause();
     else void v.play().catch(() => setPlaying(false));
   };
-  const save = async () => {
-    const file = new File([clip], name, { type: clip.type });
-    if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] }).catch(() => undefined);
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = url!;
-    a.download = name;
-    a.click();
-  };
   return (
     <section className="film-clip">
       <div className="film-frame" style={frameOf(film.aspect)} onClick={toggle}>
@@ -147,7 +137,7 @@ function Clip({ film, clip }: { film: Film; clip: Blob }) {
         <button className="btn" onClick={toggle}>
           {playing ? <PauseIcon /> : <PlayIcon />} {playing ? 'Pause' : 'Watch the film'}
         </button>
-        <button className="btn ghost" onClick={() => void save()}>
+        <button className="btn ghost" onClick={() => void saveOrSend(new File([clip], name, { type: clip.type }))}>
           Save or send
         </button>
       </div>

@@ -44,8 +44,8 @@ export interface ChordTime {
 export interface Reading {
   /** One for each note of the hands played, in score order. */
   notes: HeardNote[];
-  /** Keys struck that belong nowhere in the score, by the beat they came at. */
-  extra: { midi: number; beat: number }[];
+  /** Keys struck that belong nowhere in the score, by the beat they came at and the seconds into the take. */
+  extra: { midi: number; beat: number; at?: number }[];
   /** Chords as they were played, in time order, those repeated included. */
   chords: ChordTime[];
   /** Right notes over right, missed, wrong and half the extra ones; unsure notes are left out. */
@@ -202,7 +202,7 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
     const next = placed.findIndex((p) => p.at > a.at);
     const near = placed.slice(Math.max(0, next - 2), next + 2).flatMap((p) => chords[p.chord].notes.map((n) => n.midi));
     for (const f of source.keysIn(j, new Set())) {
-      if (clearly(source, f, near) && !near.includes(f.midi)) extra.push({ midi: f.midi, beat: chords[placed[Math.max(0, next - 1)].chord].beat });
+      if (clearly(source, f, near) && !near.includes(f.midi)) extra.push({ midi: f.midi, beat: chords[placed[Math.max(0, next - 1)].chord].beat, at: a.at });
     }
   });
 
