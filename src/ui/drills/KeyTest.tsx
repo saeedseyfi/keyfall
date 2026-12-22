@@ -1,7 +1,7 @@
 // Finding keys on the piano: a key by its name, in any octave, or a note on the staff, in its
 // own. The first key played answers; a wrong one is named, and the player goes on looking.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { input } from '../../lib/input/hub';
+import { onAnswer } from '../../lib/input/answer';
 import { mic } from '../../lib/input/mic';
 import { rng } from '../../lib/music/generate';
 import { keyName, spellMidi } from '../../lib/music/theory';
@@ -48,32 +48,32 @@ export function KeyTest({ pool, count = 12, onDone, outcome, once }: { pool: Key
   const q = list[Math.min(set.at, count - 1)];
   const [wrong, setWrong] = useState<number | null>(null);
   const [right, setRight] = useState(false);
-  const asked = useRef(performance.now());
+  const since = useRef(performance.now());
   const times = useRef<number[]>([]);
   const live = useRef({ q, right, wrong, set });
   live.current = { q, right, wrong, set };
 
   useEffect(() => {
-    asked.current = performance.now();
-    mic.setExpected(q.name ? [-24, -12, 0, 12, 24].map((o) => q.midi + o) : [q.midi]);
+    since.current = performance.now();
+    // A key asked for by name counts in any octave, and listening for it in all of them would find it in many others.
+    mic.setExpected(q.name ? [] : [q.midi]);
     return () => mic.setExpected([]);
   }, [q, set.at]);
 
   useEffect(() => {
     let timer = 0;
-    const off = input.subscribe((e) => {
+    const asked = (midi: number) => answers(live.current.q, midi);
+    const off = onAnswer(asked, (e, isRight) => {
       const s = live.current;
-      if (!e.on || s.right || s.set.finished) return;
-      if (!answers(s.q, e.midi)) {
-        // The microphone can take a partial or the last note for a key: only a sure one answers.
-        if (e.source === 'mic' && !e.sure) return;
+      if (s.right || s.set.finished) return;
+      if (!isRight) {
         s.set.record(0);
         setWrong(e.midi);
         return;
       }
       markActivity();
       s.set.record(1);
-      if (s.wrong === null) times.current.push(performance.now() - asked.current);
+      if (s.wrong === null) times.current.push(performance.now() - since.current);
       setRight(true);
       live.current.right = true;
       timer = window.setTimeout(() => {

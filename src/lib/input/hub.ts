@@ -11,6 +11,8 @@ export interface NoteEvent {
   time: number;
   /** Microphone only: the detector is sure of this key, so it may count as a wrong note. */
   sure?: boolean;
+  /** Microphone only: about as strong as any other key struck with it, so not likely a partial of one. */
+  strong?: boolean;
 }
 
 type NoteListener = (e: NoteEvent) => void;
@@ -32,11 +34,11 @@ class InputHub {
     return () => this.pedalListeners.delete(fn);
   }
 
-  noteOn(midi: number, velocity: number, source: Source, time = performance.now(), sure?: boolean) {
+  noteOn(midi: number, velocity: number, source: Source, time = performance.now(), heard?: Pick<NoteEvent, 'sure' | 'strong'>) {
     const set = this.held.get(midi) ?? new Set<Source>();
     set.add(source);
     this.held.set(midi, set);
-    this.emit({ midi, on: true, velocity, source, time, sure });
+    this.emit({ midi, on: true, velocity, source, time, ...heard });
   }
 
   noteOff(midi: number, source: Source, time = performance.now()) {

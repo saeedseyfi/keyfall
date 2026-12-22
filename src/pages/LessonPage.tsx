@@ -6,7 +6,8 @@ import { SCORED, lessonById, type Lesson, type Step, type Unit } from '../conten
 import { PLAYBACK_LEVELS, RHYTHM_LEVELS } from '../content/drills';
 import { PATH } from '../content/path';
 import { skillById } from '../content/skills';
-import { input } from '../lib/input/hub';
+import { onAnswer } from '../lib/input/answer';
+import { input, type NoteEvent } from '../lib/input/hub';
 import { mic } from '../lib/input/mic';
 import { countFor, lastLook, lessonStatus, runOfDrill } from '../lib/journey';
 import { DEFAULT_CONFIG, windowsFor } from '../lib/practice/session';
@@ -325,7 +326,9 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
     let timer = 0;
     let got: number[] = [];
     let complete = false;
-    mic.setExpected(step.targets);
+    // Listening for several keys at once would find one of them in many others.
+    const listen = () => mic.setExpected(step.chord ? step.targets : step.ordered ? step.targets.slice(got.length, got.length + 1) : []);
+    listen();
     const show = (midi: number, kind: 'good' | 'bad') => {
       setFlash(new Map([[midi, kind]]));
       window.clearTimeout(timer);
@@ -334,6 +337,7 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
     const update = (next: number[]) => {
       got = next;
       setFound(next);
+      listen();
     };
     const finish = () => {
       complete = true;
@@ -344,30 +348,34 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
       show(midi, 'bad');
       setMisses((m) => m + 1);
     };
+    const inRange = (midi: number) => midi >= FIND_RANGE[0] && midi <= FIND_RANGE[1];
     // A chord counts when its notes sound together, or within a moment of each other.
     const struck = new Map<number, number>();
-    const off = input.subscribe((e) => {
-      if (!e.on || complete || e.midi < FIND_RANGE[0] || e.midi > FIND_RANGE[1]) return;
-      const wanted = step.ordered ? e.midi === step.targets[got.length] : step.targets.includes(e.midi);
-      if (!wanted) {
-        // The last key found, still ringing, is no mistake; nor is anything the microphone isn't sure of.
-        if (got.includes(e.midi) || (e.source === 'mic' && !e.sure)) return;
+    const chord = (e: NoteEvent) => {
+      if (!e.on || complete || !inRange(e.midi)) return;
+      if (!step.targets.includes(e.midi)) {
+        if (e.source === 'midi' || e.sure) miss(e.midi);
+        return;
+      }
+      struck.set(e.midi, e.time);
+      const sounding = step.targets.filter((t) => input.isHeld(t) || e.time - (struck.get(t) ?? -Infinity) < 1500);
+      update(sounding);
+      if (sounding.length === step.targets.length) finish();
+    };
+    const wanted = (midi: number) => (step.ordered ? midi === step.targets[got.length] : step.targets.includes(midi));
+    const single = (e: NoteEvent, right: boolean) => {
+      // The last key found, still ringing, is no mistake.
+      if (complete || !inRange(e.midi) || (got.includes(e.midi) && !(step.ordered && right))) return;
+      if (!right) {
         miss(e.midi);
         if (step.ordered) update([]);
         return;
       }
-      if (step.chord) {
-        struck.set(e.midi, e.time);
-        const sounding = step.targets.filter((t) => input.isHeld(t) || e.time - (struck.get(t) ?? -Infinity) < 1500);
-        update(sounding);
-        if (sounding.length === step.targets.length) finish();
-        return;
-      }
-      if (!step.ordered && got.includes(e.midi)) return;
       show(e.midi, 'good');
       update([...got, e.midi]);
       if (got.length === step.targets.length) finish();
-    });
+    };
+    const off = step.chord ? input.subscribe(chord) : onAnswer(wanted, single);
     return () => {
       off();
       window.clearTimeout(timer);

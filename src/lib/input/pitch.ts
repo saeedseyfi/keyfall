@@ -39,6 +39,8 @@ const RING_MS = 1000;
 const RELEASE_FRAMES = 4;
 /** How much an attack must raise a key's score to count as a press. */
 const RISE = 1.6;
+/** Least share of the score of the strongest key struck for one to be strong. */
+const STRONG = 0.5;
 /** The detector's settings that the microphone benchmark (bench/) tunes on real recordings. */
 export interface DetectorTuning {
   /** Energy jump, after over before, that marks an attack. */
@@ -59,8 +61,8 @@ export interface DetectorTuning {
   expectedBoost: number;
   expectedEase: number;
   expectedShare: number;
-  /** An expected key beside a stronger unexpected key, or among its partials, faces the tests other keys do. */
-  strictNeighbours: boolean;
+  /** Expected keys face the tests other keys do once an unexpected one is struck that scores this share of the strongest of them without their partials; 0 for never. */
+  strangerShare: number;
   /** Frames in a row a key that is not expected must be picked before it goes down. */
   confirmFrames: number;
   /** How far over the threshold for unexpected keys a key must score to be sure. */
@@ -82,7 +84,7 @@ export const DEFAULT_TUNING: DetectorTuning = {
   expectedBoost: 1.5,
   expectedEase: 0.6,
   expectedShare: 0.08,
-  strictNeighbours: true,
+  strangerShare: 0.5,
   confirmFrames: 2,
   sureMargin: 1,
   sureFundamental: 0.3,
@@ -102,6 +104,8 @@ export interface Detection {
   off: number[];
   /** Keys in `on` heard clearly enough to count even when they were not expected. */
   sure: number[];
+  /** Keys in `on` at least half as strong as the strongest struck with them: a key's partials seldom are. */
+  strong: number[];
 }
 
 /** The value that a share of the values lie below. */
@@ -274,13 +278,14 @@ export class PitchDetector {
     const on: number[] = [];
     const off: number[] = [];
     const sure: number[] = [];
+    const strong: number[] = [];
 
     const attack = this.findAttack(frame);
     this.trackBackground(t, attack !== null);
     const start = attack?.start ?? 0;
     const length = N - start;
     // Too little of a new attack to analyse yet: leave every key as it is for now.
-    if (length < MIN_LENGTH) return { on, off, sure };
+    if (length < MIN_LENGTH) return { on, off, sure, strong };
 
     const fromRest = attack !== null && this.scoreUpTo(frame, attack.before, length, this.beforeRaw);
     const again = attack !== null && this.scoreUpTo(frame, start, length, this.latestRaw);
@@ -306,79 +311,44 @@ export class PitchDetector {
       else this.floor[i] = Math.min(s, f * 1.002);
     }
 
+    /** Whether a key grew at the attack: from rest when it wasn't sounding, else at the latest one. */
+    const struck = (i: number): boolean =>
+      this.active[i]
+        ? again && this.raw[i] > RISE * Math.max(this.latestRaw[i], 1e-9)
+        : fromRest && this.raw[i] > RISE * Math.max(this.beforeRaw[i], 1e-9);
+
     // Take the strongest key that passes, cancel it, repeat.
-    const selected = new Map<number, number>();
+    let selected = new Map<number, number>();
     const gate = this.tuning.levelGate * Math.pow(0.25, this.sensitivity * 2 - 1);
     if (level >= gate && this.frames > 3) {
-      const tOn = 9 - 5 * this.sensitivity;
       this.residual.set(this.mags);
-      let first = 0;
-      /** 1: take it, 0: skip it and look further down, -1: stop looking. */
-      const { expectedBoost, expectedEase, expectedShare, strictNeighbours } = this.tuning;
-      const judge = (i: number, s: number): number => {
-        const c = this.comb.keys[i];
-        let isExpected = expected?.has(c.midi) ?? false;
-        // A key beside a stronger key the player was not asked for, or among its partials,
-        // is most likely an echo of it: no favours.
-        if (isExpected && strictNeighbours) {
-          for (const [j, sj] of selected) {
-            const m = this.comb.keys[j].midi;
-            if (sj > s && !expected?.has(m) && (Math.abs(m - c.midi) <= 2 || related(c.midi, m))) isExpected = false;
-          }
+      this.pickKeys(selected, expected);
+      // Keys asked for pass on less. Where another key was struck too, what they passed on may
+      // be its partials, so then they must stand up to the tests any other key has to pass.
+      const strangers = this.strangers(selected, struck, expected);
+      if (strangers.length) {
+        selected = new Map();
+        this.residual.set(this.mags);
+        for (const [j, s] of strangers) {
+          this.mark(j, s, strangers[0][1]);
+          selected.set(j, s);
+          this.comb.cancel(j, this.residual, this.mags);
         }
-        const threshold = this.active[i] ? tOn * 0.4 : isExpected ? tOn * expectedEase : tOn;
-        if (s < threshold * Math.max(this.floor[i], 1e-9)) return first === 0 ? -1 : 0;
-        // A key whose fundamental is missing is most likely made of other notes' partials.
-        const fundamental = this.comb.contrast(this.residual, c, 1);
-        const upper = Math.max(this.comb.contrast(this.residual, c, 2), this.comb.contrast(this.residual, c, 3), this.comb.contrast(this.residual, c, 4));
-        if (!isExpected && fundamental < 0.1 * upper) return 0;
-        const take = () => {
-          this.margin[i] = s / (tOn * Math.max(this.floor[i], 1e-9));
-          this.fund[i] = fundamental / Math.max(upper, 1e-12);
-          this.share[i] = first === 0 ? 1 : s / first;
-          return 1;
-        };
-        if (first === 0) return take();
-        if (s < (isExpected ? expectedShare : 0.25) * first) return 0;
-        if (isExpected || this.active[i]) return take();
-        // Overtones of a stronger note lose most of their score once it is cancelled.
-        if (s < 0.35 * this.raw[i]) return 0;
-        // So do the edges of a stronger neighbour's peaks.
-        for (const [j, sj] of selected) {
-          if (Math.abs(this.comb.keys[j].midi - this.comb.keys[i].midi) <= 2 && s < 0.5 * sj) return 0;
-        }
-        return take();
-      };
-      // Keys the player is expected to play are tried first among similar scores.
-      const rank = (i: number) => this.sal[i] * (expected?.has(this.comb.keys[i].midi) ? expectedBoost : 1);
-      const order: number[] = [];
-      for (let iter = 0; iter < MAX_NOTES; iter++) {
-        this.comb.salience(this.residual, this.sal, true);
-        order.length = 0;
-        for (let i = 0; i < n; i++) if (!selected.has(i)) order.push(i);
-        order.sort((a, b) => rank(b) - rank(a));
-        let pick = -1;
-        for (const i of order) {
-          if (rank(i) < 0.08 * first) break;
-          const verdict = judge(i, this.sal[i]);
-          if (verdict < 0) break;
-          if (verdict > 0) {
-            pick = i;
-            break;
-          }
-        }
-        if (pick < 0) break;
-        selected.set(pick, this.sal[pick]);
-        if (first === 0) first = this.sal[pick];
-        this.comb.cancel(pick, this.residual, this.mags);
+        this.pickKeys(selected);
       }
     }
 
+    const loudest = Math.max(0, ...[...selected].filter(([i]) => struck(i)).map(([, s]) => s));
+    const press = (i: number) => {
+      const { midi } = this.comb.keys[i];
+      this.lastOn[i] = t;
+      on.push(midi);
+      if (this.isSure(i, selected, expected)) sure.push(midi);
+      if (selected.get(i)! >= STRONG * loudest) strong.push(midi);
+    };
     for (let i = 0; i < n; i++) {
       const midi = this.comb.keys[i].midi;
-      const rising = this.active[i]
-        ? again && this.raw[i] > RISE * Math.max(this.latestRaw[i], 1e-9)
-        : fromRest && this.raw[i] > RISE * Math.max(this.beforeRaw[i], 1e-9);
+      const rising = struck(i);
       if (selected.has(i)) {
         this.absent[i] = 0;
         if (!this.active[i]) {
@@ -387,15 +357,11 @@ export class PitchDetector {
           if (this.pending[i] >= frames && length >= this.minLength[i]) {
             this.pending[i] = 0;
             this.active[i] = 1;
-            this.lastOn[i] = t;
-            on.push(midi);
-            if (this.isSure(i, selected, expected)) sure.push(midi);
+            press(i);
           }
         } else if (rising && t - this.lastOn[i] > REFRACTORY_MS) {
-          this.lastOn[i] = t;
           off.push(midi);
-          on.push(midi);
-          if (this.isSure(i, selected, expected)) sure.push(midi);
+          press(i);
         }
       } else {
         this.pending[i] = 0;
@@ -406,7 +372,110 @@ export class PitchDetector {
         }
       }
     }
-    return { on, off, sure };
+    return { on, off, sure, strong };
+  }
+
+  /** Notes how clearly key i was picked, with its score and that of the strongest key of the frame. */
+  private mark(i: number, s: number, first: number) {
+    const [fundamental, upper] = this.build(i);
+    this.margin[i] = s / (this.threshold * Math.max(this.floor[i], 1e-9));
+    this.fund[i] = fundamental / Math.max(upper, 1e-12);
+    this.share[i] = s / first;
+  }
+
+  /** Heights of key i's fundamental and of the strongest of its next three partials in what is left. */
+  private build(i: number): [number, number] {
+    const c = this.comb.keys[i];
+    const height = (h: number) => this.comb.contrast(this.residual, c, h);
+    return [height(1), Math.max(height(2), height(3), height(4))];
+  }
+
+  private get threshold(): number {
+    return 9 - 5 * this.sensitivity;
+  }
+
+  /** Takes the strongest key that passes out of what is left, and repeats, adding to those taken already. Keys asked for pass on less. */
+  private pickKeys(selected: Map<number, number>, expected?: ReadonlySet<number>) {
+    const { expectedBoost, expectedEase, expectedShare } = this.tuning;
+    const tOn = this.threshold;
+    let first = Math.max(0, ...selected.values());
+    const asked = (i: number) => expected?.has(this.comb.keys[i].midi) ?? false;
+    /** The least score key i goes down at, or stays down. */
+    const least = (i: number) => (this.active[i] ? 0.4 * tOn : asked(i) ? expectedEase * tOn : tOn) * Math.max(this.floor[i], 1e-9);
+    // Keys the player is expected to play are tried first among similar scores.
+    const rank = (scores: Float32Array, i: number) => scores[i] * (asked(i) ? expectedBoost : 1);
+    if (!selected.size) {
+      // Where the strongest key of all scores no more than it does in the room's noise, so do the others.
+      let top = 0;
+      for (let i = 1; i < this.raw.length; i++) if (rank(this.raw, i) > rank(this.raw, top)) top = i;
+      if (this.raw[top] < least(top)) return;
+    }
+    /** 1: take it, 0: skip it and look further down, -1: stop looking. */
+    const judge = (i: number, s: number): number => {
+      const isExpected = asked(i);
+      if (s < least(i)) return first === 0 ? -1 : 0;
+      // A key whose fundamental is missing is most likely made of other notes' partials.
+      const [fundamental, upper] = this.build(i);
+      if (!isExpected && fundamental < 0.1 * upper) return 0;
+      if (first === 0) return 1;
+      if (s < (isExpected ? expectedShare : 0.25) * first) return 0;
+      if (isExpected || this.active[i]) return 1;
+      // Overtones of a stronger note lose most of their score once it is cancelled.
+      if (s < 0.35 * this.raw[i]) return 0;
+      // So do the edges of a stronger neighbour's peaks.
+      for (const [j, sj] of selected) {
+        if (Math.abs(this.comb.keys[j].midi - this.comb.keys[i].midi) <= 2 && s < 0.5 * sj) return 0;
+      }
+      return 1;
+    };
+    const order: number[] = [];
+    while (selected.size < MAX_NOTES) {
+      this.comb.salience(this.residual, this.sal, true);
+      order.length = 0;
+      for (let i = 0; i < this.sal.length; i++) if (!selected.has(i)) order.push(i);
+      order.sort((a, b) => rank(this.sal, b) - rank(this.sal, a));
+      let pick = -1;
+      for (const i of order) {
+        if (rank(this.sal, i) < 0.08 * first) break;
+        const verdict = judge(i, this.sal[i]);
+        if (verdict < 0) break;
+        if (verdict > 0) {
+          pick = i;
+          break;
+        }
+      }
+      if (pick < 0) break;
+      const s = this.sal[pick];
+      if (first === 0) first = s;
+      this.mark(pick, s, first);
+      selected.set(pick, s);
+      this.comb.cancel(pick, this.residual, this.mags);
+    }
+  }
+
+  /** Keys struck that weren't asked for, strongest first: what is left without the keys asked for still makes one as strong as those. */
+  private strangers(selected: ReadonlyMap<number, number>, struck: (i: number) => boolean, expected?: ReadonlySet<number>): [number, number][] {
+    const { strangerShare } = this.tuning;
+    const asked = [...selected].filter(([i]) => expected?.has(this.comb.keys[i].midi));
+    if (!asked.length || !strangerShare) return [];
+    const most = strangerShare * Math.max(...asked.map(([, s]) => s));
+    this.residual.set(this.mags);
+    for (const [i] of asked) this.comb.cancel(i, this.residual, this.mags);
+    const out: [number, number][] = [];
+    while (out.length < MAX_NOTES) {
+      this.comb.salience(this.residual, this.sal, true);
+      let best = -1;
+      for (let i = 0; i < this.sal.length; i++) {
+        if (expected!.has(this.comb.keys[i].midi) || out.some(([j]) => j === i)) continue;
+        if (this.sal[i] > most && (best < 0 || this.sal[i] > this.sal[best])) best = i;
+      }
+      if (best < 0 || !struck(best) || this.sal[best] < this.threshold * Math.max(this.floor[best], 1e-9)) break;
+      const [fundamental, upper] = this.build(best);
+      if (fundamental < 0.1 * upper) break;
+      out.push([best, this.sal[best]]);
+      this.comb.cancel(best, this.residual, this.mags);
+    }
+    return out;
   }
 
   /** Whether key i scored clear of its threshold and near the frame's strongest, has its fundamental, and is no partial of a key sounding or expected. */
