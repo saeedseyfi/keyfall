@@ -6,7 +6,7 @@ import { playSounds } from '../../lib/audio/sounds';
 import { input } from '../../lib/input/hub';
 import { mic } from '../../lib/input/mic';
 import { barBeats, onsetsOf, rhythm, rhythmSong, rhythmSounds, rng } from '../../lib/music/generate';
-import { judgeTaps, type TapResult } from '../../lib/practice/rhythm';
+import { STRETCH, judgeTaps, type TapResult } from '../../lib/practice/rhythm';
 import { WINDOWS, type Windows } from '../../lib/practice/session';
 import { store } from '../../lib/store';
 import { StaticSheet } from '../StaticSheet';
@@ -27,6 +27,8 @@ const KEY = 60;
 function verdict(r: TapResult, echo: boolean): string {
   const n = r.offsets.length;
   const hit = n - r.missed;
+  if (echo && r.stretch > STRETCH[1]) return 'The right rhythm, but much slower than you heard it.';
+  if (echo && r.stretch < STRETCH[0]) return 'The right rhythm, but much faster than you heard it.';
   const parts = [hit === n ? `All ${n} notes in time.` : `${hit} of ${n} notes in time.`];
   if (echo && r.stretch > 1.1) parts.push('You slowed down a little.');
   if (echo && r.stretch < 0.9) parts.push('You sped up a little.');
@@ -66,7 +68,8 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
     // Played back from memory, the rhythm ends when the notes stop.
     if (!run.current.anchored) {
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => live.current.judge(), Math.max(1500, 2 * run.current.msPerBeat));
+      const longest = Math.max(1, ...onsets.slice(1).map((b, i) => b - onsets[i]));
+      timer.current = window.setTimeout(() => live.current.judge(), 1.3 * longest * run.current.msPerBeat + 600);
     }
   };
   live.current = { phase, judge, tap };

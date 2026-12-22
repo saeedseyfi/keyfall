@@ -44,6 +44,8 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome, once }: { spec:
       const s = live.current;
       if (!e.on || !s.heard || s.done || e.time < busyUntil.current) return;
       if (e.midi !== s.item.notes[s.got]) {
+        // The microphone can take a partial or the last note for a key: only a sure one is wrong.
+        if (e.source === 'mic' && !e.sure) return;
         show(e.midi, 'bad');
         setMisses(s.misses + 1);
         setGot(0);
