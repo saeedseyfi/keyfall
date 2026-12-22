@@ -17,13 +17,13 @@ function tone(midi: number): Float32Array {
   return t;
 }
 
-/** Mixes notes [midi, startSeconds, gain] over a little room noise. */
-function mix(seconds: number, notes: [number, number, number?][]): Float32Array {
+/** Mixes notes [midi, startSeconds, gain] over a little room noise, or over none at all. */
+function mix(seconds: number, notes: [number, number, number?][], noise = 0.002): Float32Array {
   const out = new Float32Array(Math.floor(seconds * RATE));
   let seed = 7;
   for (let i = 0; i < out.length; i++) {
     seed = (seed * 16807) % 2147483647;
-    out[i] = ((seed / 2147483647) * 2 - 1) * 0.002;
+    out[i] = ((seed / 2147483647) * 2 - 1) * noise;
   }
   for (const [midi, start, gain = 0.5] of notes) {
     const t = tone(midi);
@@ -148,6 +148,12 @@ describe('PitchDetector', () => {
 
   it('stays quiet with only room noise', () => {
     expect(detect(mix(1.2, []))).toEqual([]);
+  });
+
+  it('hears notes and chords struck out of digital silence, and softer ones after them', () => {
+    const tune = detect(mix(2.6, [[60, 0.4], [62, 0.9, 0.4], [62, 1.4, 0.3], [64, 1.9, 0.2]], 0));
+    expect(tune.map((f) => f.midi)).toEqual([60, 62, 62, 64]);
+    for (const c of [[60, 64, 67], [53, 57, 60], [55, 59, 62, 65]]) expect(keys(detect(mix(1, chord(c), 0)))).toEqual(c);
   });
 
   it('hears soft keys over the rumble of a room', () => {

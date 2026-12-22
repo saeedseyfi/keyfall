@@ -34,6 +34,8 @@ const MIN_BEFORE = 1024;
 const REFRACTORY_MS = 200;
 /** How fast the room's background may rise, dB a second: it falls at once. */
 const BACKGROUND_RISE_DB = 2;
+/** For this long after a key, what rings on isn't taken for the room's background. */
+const RING_MS = 1000;
 const RELEASE_FRAMES = 4;
 /** How much an attack must raise a key's score to count as a press. */
 const RISE = 1.6;
@@ -102,6 +104,9 @@ export interface Detection {
   sure: number[];
 }
 
+/** The value that a share of the values lie below. */
+const quantile = (values: Float32Array, share: number) => Float32Array.from(values).sort()[Math.floor(share * values.length)];
+
 export class PitchDetector {
   readonly lo: number;
   readonly hi: number;
@@ -138,10 +143,13 @@ export class PitchDetector {
   private fund: Float32Array;
   private share: Float32Array;
   private frames = 0;
+  /** Whether the last frame began with digital silence, as a microphone's first ones do. */
+  private opened = true;
   /** The room's background without its rumble: the median block energy of quiet frames, quick to fall and slow to rise. */
   private background = 0;
   private lastT = 0;
-  private sorted = new Float32Array(0);
+  /** When a key last sounded. */
+  private lastKey = -Infinity;
 
   constructor(opts: DetectorOptions) {
     this.lo = opts.lo ?? 36;
@@ -181,7 +189,9 @@ export class PitchDetector {
     this.pending.fill(0);
     this.lastOn.fill(-1e9);
     this.frames = 0;
+    this.opened = true;
     this.background = 0;
+    this.lastKey = -Infinity;
   }
 
   /**
@@ -239,17 +249,15 @@ export class PitchDetector {
     return true;
   }
 
-  /** Learns the room's background from a frame with no attack in it and no key sounding. */
+  /** Learns the room's background from a frame with no attack in it and no key sounding. It stays 0, for unknown, until there is one. */
   private trackBackground(t: number, attacked: boolean) {
     const dt = Math.max(0, Math.min(1, (t - this.lastT) / 1000));
     this.lastT = t;
-    if (attacked || this.active.includes(1)) return;
-    if (this.sorted.length !== this.energy.length) this.sorted = new Float32Array(this.energy.length);
-    this.sorted.set(this.clearEnergy);
-    this.sorted.sort();
-    const median = this.sorted[this.sorted.length >> 1];
-    const ceiling = this.background > 0 ? this.background * Math.pow(10, (BACKGROUND_RISE_DB * dt) / 10) : Infinity;
-    this.background = Math.min(median, ceiling);
+    const sounding = this.active.includes(1);
+    if (sounding) this.lastKey = t;
+    if (sounding || attacked) return;
+    const risen = this.background > 0 ? this.background * Math.pow(10, (BACKGROUND_RISE_DB * dt) / 10) : Infinity;
+    this.background = Math.min(quantile(this.clearEnergy, 0.5), t - this.lastKey < RING_MS ? this.background : risen);
   }
 
   /**
@@ -282,10 +290,17 @@ export class PitchDetector {
     for (let b = start / BLOCK; b < this.energy.length; b++) energy += this.energy[b];
     const level = Math.sqrt((energy * BLOCK) / length);
 
+    // A key's floor starts at its first score. Out of digital silence that may be a note's own,
+    // which would hide it, so until there is sound before it, and for as long as it sounds,
+    // its floor is what the keys that aren't played score.
+    const opening = this.energy[0] === 0;
+    const starts = opening || this.opened;
+    this.opened = opening;
+    const idle = starts ? quantile(this.raw, 0.25) : 0;
     for (let i = 0; i < n; i++) {
       const s = this.raw[i];
       const f = this.floor[i];
-      if (f === 0) this.floor[i] = s;
+      if (starts || f === 0) this.floor[i] = opening || this.active[i] ? Math.min(s, idle) : s;
       else if (s < f) this.floor[i] = f * 0.85 + s * 0.15;
       else this.floor[i] = Math.min(s, f * 1.002);
     }
