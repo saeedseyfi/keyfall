@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { dayKey, exportState, importState, store, useSettings, type LabelStyle } from '../lib/store';
+import { importState, store, useSettings, type LabelStyle } from '../lib/store';
 import { clearRecordings } from '../lib/takes/library';
+import { saveCopy } from '../ui/copy';
 import { InputPanel } from '../ui/InputPanel';
 import { InstallPanel } from '../ui/Install';
 import { useMicState } from '../ui/Listening';
@@ -14,14 +15,7 @@ function CopyPanel() {
   const [message, setMessage] = useState('');
 
   const save = () => {
-    const url = URL.createObjectURL(new Blob([exportState()], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `keyfall-${dayKey()}.json`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveCopy();
     setMessage('');
   };
 
