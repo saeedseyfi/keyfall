@@ -26,6 +26,17 @@ export interface ImproviseWindow {
   home?: number;
 }
 
+/**
+ * Whether a key the microphone heard counts as the player's, in a position starting on `position[0]`.
+ * It hears the app's chords as well, which sound an octave above the position: their partials lie
+ * higher still, and what a triad there suggests lies two octaves below it. A key off the position has
+ * to be a sure one.
+ */
+export function heardByMic(position: readonly number[], midi: number, sure: boolean): boolean {
+  const near = midi >= position[0] - 5 && midi <= position[0] + 10;
+  return near && (sure || position.some((m) => m % 12 === midi % 12));
+}
+
 /** A note up to a quarter of a beat early counts for the bar it leads into. */
 const EARLY = 0.25;
 

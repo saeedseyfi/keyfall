@@ -39,6 +39,7 @@ export const PRESETS: Record<string, Tuning> = {
     inputDelayMs: 0,
     micReach: Infinity,
     onsetEmphasis: false,
+    attackSpread: 0,
     expectedBoost: 1.5,
     expectedEase: 0.6,
     expectedShare: 0.08,
@@ -50,8 +51,9 @@ export const PRESETS: Record<string, Tuning> = {
     sensitivity: 0.5,
     legacyAccept: true,
   },
-  /** As the first benchmark tuned them: fixed loudness floors, a note missed before the microphone's report of it could arrive, and any sure key judged. */
+  /** As the first benchmark tuned them: fixed loudness floors, each attack on its own, a note missed before the microphone's report of it could arrive, and any sure key judged. */
   v1: {
+    attackSpread: 0,
     onsetFloor: 1e-5,
     onsetAbove: 0,
     levelGate: 0.0015,

@@ -7,7 +7,11 @@
 //    partials (keeping any excess above a smooth envelope, which belongs to other
 //    notes) and repeat. This iterative estimation removes octave and overtone ghosts.
 // 3. A key goes down when it is picked in two frames in a row, after an attack that
-//    made its score grow compared with the audio just before the attack.
+//    made its score grow compared with the audio before it. Hands seldom strike together
+//    to the millisecond, so attacks close to each other count as one: the first key would
+//    otherwise be compared with itself when the second is struck, and be lost. A key that
+//    already sounds goes down again only when it grew at the latest attack, or a new note
+//    among its partials would strike it too.
 // 4. A key is reported as sure, so that it may count as a wrong note, only when it scored
 //    clear of its threshold and close to the strongest key of its frame, has its
 //    fundamental, and is not a partial of another key that is sounding or expected.
@@ -23,8 +27,9 @@ export const DETECTION_DELAY_MS = 95;
 
 const MAX_NOTES = 6;
 const BLOCK = 256;
-/** Shortest stretch after an attack worth analysing. */
+/** Shortest stretch after an attack worth analysing, and before one worth comparing with. */
 const MIN_LENGTH = 2048;
+const MIN_BEFORE = 1024;
 const REFRACTORY_MS = 200;
 /** How fast the room's background may rise, dB a second: it falls at once. */
 const BACKGROUND_RISE_DB = 2;
@@ -43,6 +48,8 @@ export interface DetectorTuning {
   levelGate: number;
   /** Look for attacks in the differentiated signal, where a new note stands out over held ones. */
   onsetEmphasis: boolean;
+  /** Attacks up to this many samples before the latest belong with it, and keys at rest are compared with the audio before the first of them; 0 to take the latest alone. */
+  attackSpread: number;
   /** How far ahead expected keys are ranked, how much lower their threshold is, and the least share of the strongest key's score they need. */
   expectedBoost: number;
   expectedEase: number;
@@ -65,6 +72,7 @@ export const DEFAULT_TUNING: DetectorTuning = {
   onsetAbove: 4,
   levelGate: 1e-4,
   onsetEmphasis: true,
+  attackSpread: 4096,
   expectedBoost: 1.5,
   expectedEase: 0.6,
   expectedShare: 0.08,
@@ -108,7 +116,9 @@ export class PitchDetector {
   /** Block energies attacks are looked for in. */
   private onsetEnergy: Float32Array;
   private raw: Float32Array;
+  /** Scores before the attacks that belong together, and up to the latest of them. */
   private beforeRaw: Float32Array;
+  private latestRaw: Float32Array;
   private sal: Float32Array;
   private floor: Float32Array;
   private active: Uint8Array;
@@ -142,6 +152,7 @@ export class PitchDetector {
     this.onsetEnergy = new Float32Array(this.fftSize / BLOCK);
     this.raw = new Float32Array(n);
     this.beforeRaw = new Float32Array(n);
+    this.latestRaw = new Float32Array(n);
     this.sal = new Float32Array(n);
     this.floor = new Float32Array(n);
     this.active = new Uint8Array(n);
@@ -164,11 +175,12 @@ export class PitchDetector {
   }
 
   /**
-   * Where the latest attack in the frame ends, or -1 if there is none. Compares two
-   * blocks with the four before them, which is long enough that the waveform of a
-   * low note does not pass for an attack.
+   * Where the audio after the latest attack in the frame starts, and where the audio before
+   * it and those that belong with it ends, or null if there is no attack. Compares two blocks
+   * with the four before them, which is long enough that the waveform of a low note does not
+   * pass for an attack.
    */
-  private attackStart(frame: Float32Array): number {
+  private findAttack(frame: Float32Array): { start: number; before: number } | null {
     const e = this.energy;
     const d = this.onsetEnergy;
     const emphasis = this.tuning.onsetEmphasis;
@@ -182,22 +194,40 @@ export class PitchDetector {
       e[b] = sum / BLOCK;
       d[b] = emphasis ? diff / BLOCK : e[b];
     }
-    const { onsetRatio, onsetAbove } = this.tuning;
+    const { onsetRatio, onsetAbove, attackSpread } = this.tuning;
     const onsetFloor = Math.max(this.tuning.onsetFloor, onsetAbove * this.background);
+    let latest = -1;
+    let first = -1;
     for (let b = d.length - 2; b >= 4; b--) {
+      if (latest >= 0 && (latest - b) * BLOCK > attackSpread) break;
       const after = (d[b] + d[b + 1]) / 2;
       const before = (d[b - 1] + d[b - 2] + d[b - 3] + d[b - 4]) / 4;
       const attack = emphasis ? after > onsetRatio * before && (e[b] + e[b + 1]) / 2 > onsetFloor : after > onsetRatio * before + onsetFloor;
-      if (attack) return (b + 1) * BLOCK;
+      if (!attack) continue;
+      if (latest < 0) latest = b;
+      first = b;
     }
-    return -1;
+    if (latest < 0) return null;
+    const start = (latest + 1) * BLOCK;
+    const before = first * BLOCK;
+    return { start, before: attackSpread > 0 && before >= MIN_BEFORE ? before : start };
+  }
+
+  /** Scores every key on the audio of `length` samples that ends at `end`, or on what there is of it; false when that is too little. */
+  private scoreUpTo(frame: Float32Array, end: number, length: number, scores: Float32Array): boolean {
+    const n = Math.min(length, end);
+    if (n < MIN_BEFORE) return false;
+    this.comb.setLength(n);
+    this.fft.magnitudes(frame, end - n, end, this.before);
+    this.comb.salience(this.before, scores);
+    return true;
   }
 
   /** Learns the room's background from a frame with no attack in it and no key sounding. */
-  private trackBackground(t: number, attack: number) {
+  private trackBackground(t: number, attacked: boolean) {
     const dt = Math.max(0, Math.min(1, (t - this.lastT) / 1000));
     this.lastT = t;
-    if (attack >= 0 || this.active.includes(1)) return;
+    if (attacked || this.active.includes(1)) return;
     if (this.sorted.length !== this.energy.length) this.sorted = new Float32Array(this.energy.length);
     this.sorted.set(this.energy);
     this.sorted.sort();
@@ -220,21 +250,15 @@ export class PitchDetector {
     const off: number[] = [];
     const sure: number[] = [];
 
-    const attack = this.attackStart(frame);
-    this.trackBackground(t, attack);
-    const start = Math.max(0, attack);
+    const attack = this.findAttack(frame);
+    this.trackBackground(t, attack !== null);
+    const start = attack?.start ?? 0;
     const length = N - start;
     // Too little of a new attack to analyse yet: leave every key as it is for now.
     if (length < MIN_LENGTH) return { on, off, sure };
 
-    // Scores just before the attack, from a window of the same length where possible.
-    const beforeLength = Math.min(length, start);
-    const compare = attack >= 0 && beforeLength >= 1024;
-    if (compare) {
-      this.comb.setLength(beforeLength);
-      this.fft.magnitudes(frame, start - beforeLength, start, this.before);
-      this.comb.salience(this.before, this.beforeRaw);
-    }
+    const fromRest = attack !== null && this.scoreUpTo(frame, attack.before, length, this.beforeRaw);
+    const again = attack !== null && this.scoreUpTo(frame, start, length, this.latestRaw);
     this.comb.setLength(length);
     this.fft.magnitudes(frame, start, N, this.mags);
     this.comb.measure(this.mags, this.raw);
@@ -320,7 +344,9 @@ export class PitchDetector {
 
     for (let i = 0; i < n; i++) {
       const midi = this.comb.keys[i].midi;
-      const rising = compare && this.raw[i] > RISE * Math.max(this.beforeRaw[i], 1e-9);
+      const rising = this.active[i]
+        ? again && this.raw[i] > RISE * Math.max(this.latestRaw[i], 1e-9)
+        : fromRest && this.raw[i] > RISE * Math.max(this.beforeRaw[i], 1e-9);
       if (selected.has(i)) {
         this.absent[i] = 0;
         if (!this.active[i]) {

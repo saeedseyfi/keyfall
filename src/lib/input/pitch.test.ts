@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderPianoTone } from '../audio/piano';
+import { TICK_HZ, withoutTicks } from '../audio/ticks';
 import { PitchDetector } from './pitch';
 
 const RATE = 44100;
@@ -91,6 +92,13 @@ describe('PitchDetector', () => {
     expect(found.map((f) => f.midi)).toEqual(melody);
   });
 
+  it('hears two keys that are not struck quite together', () => {
+    for (const apart of [0.015, 0.03, 0.045, 0.06, 0.08]) {
+      expect(keys(detect(mix(1, [[60, 0.3], [67, 0.3 + apart]]))), `${apart * 1000} ms apart`).toEqual([60, 67]);
+      expect(keys(detect(mix(1, [[52, 0.3 + apart], [67, 0.3]]))), `${apart * 1000} ms apart`).toEqual([52, 67]);
+    }
+  });
+
   it('hears a repeated key as separate presses', () => {
     const found = detect(mix(2, [0, 1, 2, 3].map((i) => [67, 0.3 + i * 0.3] as [number, number])));
     expect(found.map((f) => f.midi)).toEqual([67, 67, 67, 67]);
@@ -104,6 +112,25 @@ describe('PitchDetector', () => {
   it('hears a soft note it is waiting for', () => {
     const soft = mix(1.2, [[62, 0.3, 0.04]]);
     expect(detect(soft, new Set([62])).map((f) => f.midi)).toEqual([62]);
+  });
+
+  it('hears a key through the metronome ticking louder than it, just after it', () => {
+    const missed: string[] = [];
+    for (const midi of [48, 60, 72]) {
+      for (const hz of [TICK_HZ.plain, TICK_HZ.accent]) {
+        for (const late of [0, 0.02, 0.04, 0.06]) {
+          const signal = mix(1, [[midi, 0.3, 0.05]]);
+          for (let i = 0; i < 0.09 * RATE; i++) {
+            const t = i / RATE;
+            const loud = t < 0.004 ? (1 - Math.cos((Math.PI * t) / 0.004)) / 2 : Math.exp(-87 * (t - 0.004));
+            signal[Math.round((0.3 + late) * RATE) + i] += 0.3 * loud * Math.sin(2 * Math.PI * hz * t);
+          }
+          const heard = keys(detect(withoutTicks(signal, RATE)));
+          if (heard.join() !== `${midi}`) missed.push(`${midi}, ${hz} Hz ${late * 1000} ms late: ${heard}`);
+        }
+      }
+    }
+    expect(missed).toEqual([]);
   });
 
   it('is sure of a key played on its own, so that it can count as a wrong note', () => {

@@ -3,7 +3,7 @@
 // doesn't allow it, the state is 'blocked'.
 import { audio } from '../audio/engine';
 import { Tape } from '../audio/tape';
-import { CUT_HZ, CUT_Q } from '../audio/ticks';
+import { CUT } from '../audio/ticks';
 import { input } from './hub';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector } from './pitch';
 import { policyAllows, refusedByFrame } from './policy';
@@ -26,12 +26,12 @@ const METER_TOP_DB = -20;
 
 /** The live signal without the metronome's ticks. */
 function cutTicks(source: AudioNode): AudioNode {
-  return CUT_Q.reduce<AudioNode>((from, q) => {
+  return CUT.reduce<AudioNode>((from, { type, hz, q }) => {
     const filter = source.context.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = CUT_HZ;
-    // This filter type takes its quality in decibels.
-    filter.Q.value = 20 * Math.log10(q);
+    filter.type = type;
+    filter.frequency.value = hz;
+    // A lowpass takes its quality in decibels, a notch as it is.
+    filter.Q.value = type === 'lowpass' ? 20 * Math.log10(q) : q;
     from.connect(filter);
     return filter;
   }, source);

@@ -12,8 +12,8 @@ describe('cutting the ticks', () => {
   it.each([22050, 24000, 44100, 48000])('takes them out and leaves the piano’s partials at %i Hz', (rate) => {
     expect(kept(TICK_HZ.plain, rate)).toBeLessThan(-35);
     expect(kept(TICK_HZ.accent, rate)).toBeLessThan(-35);
-    for (const hz of [65, 440, 4186]) expect(Math.abs(kept(hz, rate))).toBeLessThan(0.1);
-    expect(kept(5500, rate)).toBeGreaterThan(-1);
+    for (const hz of [65, 440, 2093]) expect(Math.abs(kept(hz, rate))).toBeLessThan(0.1);
+    for (const hz of [4186, 5500]) expect(kept(hz, rate)).toBeGreaterThan(-0.5);
   });
 
   it('reads 16-bit samples as fractions of full scale', () => {
