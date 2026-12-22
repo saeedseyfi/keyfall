@@ -5,13 +5,14 @@ import { lessonById } from '../content/course';
 import { PATH, pathOf } from '../content/path';
 import { keepPlan, type Block, type DayPlan } from '../lib/journey';
 import { dayKey, savePlan, useProgress, useSettings } from '../lib/store';
+import { VIEW_TITLE } from '../lib/video/views';
 
 /** The day's plan, made or added to when it needs to be. */
 export function usePlan(): DayPlan {
   const progress = useProgress();
-  const minutes = useSettings().dailyGoal;
+  const { dailyGoal: minutes, film } = useSettings();
   const today = dayKey();
-  const plan = useMemo(() => keepPlan(progress.plan, progress, { today, minutes, lastVideo: progress.looks.at(-1)?.on }), [progress, minutes, today]);
+  const plan = useMemo(() => keepPlan(progress.plan, progress, { today, minutes, film }), [progress, minutes, film, today]);
   useEffect(() => savePlan(plan), [plan]);
   return plan;
 }
@@ -27,7 +28,7 @@ export function blockText(b: Block): { what: string; title: string } {
     case 'test':
       return { what: 'Test', title: `Unit ${PATH.indexOf(pathOf(b.unit)!) + 1}: ${pathOf(b.unit)!.unit.title}` };
     case 'video':
-      return { what: 'On video', title: 'Your hands and posture' };
+      return { what: 'Film and check', title: VIEW_TITLE[b.view] };
   }
 }
 

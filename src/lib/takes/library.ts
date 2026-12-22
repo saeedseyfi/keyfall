@@ -1,9 +1,11 @@
-// The player's recordings, kept on the device in IndexedDB: takes with their readings, and
-// the video of posture checks. Everything still works where storage is blocked; recordings
-// then last until the page closes.
+// The player's recordings, kept on the device in IndexedDB: takes and films, each with what
+// it showed. Everything still works where storage is blocked; recordings then last until the
+// page closes.
 import { useEffect, useState } from 'react';
 import type { SongDef } from '../music/score';
 import type { Run } from '../journey';
+import type { Frame, Verdict } from '../video/checks';
+import type { View } from '../video/views';
 import type { Reading } from './judge';
 import type { Sort } from './report';
 
@@ -25,9 +27,24 @@ export interface Take {
   audio?: Blob;
 }
 
-export type Recorded = Take;
+export interface Film {
+  id: string;
+  kind: 'film';
+  view: View;
+  /** Its pictures' width over their height. */
+  aspect: number;
+  seconds: number;
+  frames: Frame[];
+  verdicts: Verdict[];
+  /** The pictures the verdicts name, by frame. */
+  stills: Record<number, Blob>;
+  /** The film itself; older ones lose it to save room. */
+  clip?: Blob;
+}
 
-/** Sound is kept for this many of an activity's latest takes, and this many in all. */
+export type Recorded = Take | Film;
+
+/** Sound and video are kept for this many of the latest recordings of the same thing, and this many in all. */
 const KEEP_EACH = 3;
 const KEEP_ALL = 40;
 
@@ -99,17 +116,18 @@ export async function clearRecordings(): Promise<void> {
   changed();
 }
 
-/** Drops the sound of older takes; their readings stay. */
+/** Drops the sound and video of older recordings; what they showed stays. */
 async function thin() {
   const each = new Map<string, number>();
   let all = 0;
   for (const r of await recordings()) {
-    if (!r.audio) continue;
-    const n = (each.get(r.activity) ?? 0) + 1;
-    each.set(r.activity, n);
+    if (!(r.kind === 'film' ? r.clip : r.audio)) continue;
+    const of = r.kind === 'film' ? r.view : r.activity;
+    const n = (each.get(of) ?? 0) + 1;
+    each.set(of, n);
     all++;
     if (n <= KEEP_EACH && all <= KEEP_ALL) continue;
-    const { audio: _, ...rest } = r;
+    const rest: Recorded = r.kind === 'film' ? { ...r, clip: undefined } : { ...r, audio: undefined };
     if ((await ask('readwrite', (s) => s.put(rest))) === null && memory.has(r.id)) memory.set(r.id, rest);
   }
 }

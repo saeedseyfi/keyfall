@@ -8,10 +8,12 @@ import { PATH } from '../content/path';
 import { skillById } from '../content/skills';
 import { input } from '../lib/input/hub';
 import { mic } from '../lib/input/mic';
-import { countFor, lessonStatus, runOfDrill } from '../lib/journey';
+import { countFor, lastLook, lessonStatus, runOfDrill } from '../lib/journey';
 import { DEFAULT_CONFIG, windowsFor } from '../lib/practice/session';
 import { back } from '../lib/router';
-import { recordLesson, recordRun, useProgress, useSettings } from '../lib/store';
+import { dayKey, recordLesson, recordRun, useProgress, useSettings } from '../lib/store';
+import { faultOf } from '../lib/video/checks';
+import type { View } from '../lib/video/views';
 import { Coach } from '../ui/Coach';
 import { Do, Screen } from '../ui/Do';
 import { EarTest } from '../ui/drills/EarTest';
@@ -19,11 +21,12 @@ import { Improvise } from '../ui/drills/Improvise';
 import { PlaybackTest } from '../ui/drills/PlaybackTest';
 import { TapTest } from '../ui/drills/TapTest';
 import { rangeFor } from '../ui/geometry';
-import { CheckIcon, CloseIcon } from '../ui/Icons';
+import { CameraIcon, CheckIcon, CloseIcon } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { Listening } from '../ui/Listening';
 import { MiniStaff, miniNotes } from '../ui/MiniStaff';
 import { Days } from '../ui/Outcome';
+import { VideoCheck } from '../ui/VideoCheck';
 import { useAwake } from '../ui/wake';
 import { NotThere } from './TestPage';
 
@@ -78,6 +81,7 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
   const [at, setAt] = useState(0);
   const [stepDone, setStepDone] = useState(false);
   const [finished, setFinished] = useState<number | null>(null);
+  const [filming, setFilming] = useState<View | null>(null);
   const stars = useRef(new Map<number, number>());
   const steps = lesson.steps;
   const step = steps[at];
@@ -170,6 +174,8 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
     );
   }
 
+  if (filming) return <VideoCheck view={filming} onBack={() => setFilming(null)} onDone={() => setFilming(null)} />;
+
   if (step.kind === 'play') {
     const config = { mode: DEFAULT_CONFIG.mode, hands: DEFAULT_CONFIG.hands, tempo: DEFAULT_CONFIG.tempo, accompany: false, ...step.config };
     const guide = step.guide ?? 'notes';
@@ -209,7 +215,7 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
         <p className="lesson-crumb muted">
           {unit.title} · {lesson.title}
         </p>
-        {step.kind === 'read' && <ReadStep step={step} />}
+        {step.kind === 'read' && <ReadStep step={step} onFilm={setFilming} />}
         {step.kind === 'find' && <FindStep key={at} step={step} onDone={() => setStepDone(true)} />}
         {step.kind === 'quiz' && <QuizStep key={at} step={step} onDone={() => setStepDone(true)} />}
         {step.kind === 'ear' && (
@@ -263,8 +269,9 @@ function StepText({ step, children }: { step: { title: string; body: string }; c
   );
 }
 
-function ReadStep({ step }: { step: Extract<Step, { kind: 'read' }> }) {
+function ReadStep({ step, onFilm }: { step: Extract<Step, { kind: 'read' }>; onFilm: (view: View) => void }) {
   const settings = useSettings();
+  const look = lastLook(useProgress().looks, step.look ?? 'body');
   const keys = step.keys ?? [];
   const [lo, hi] = keys.length ? rangeFor(Math.min(...keys), Math.max(...keys)) : [48, 72];
   const expected = new Map(keys.map((k) => [k, 'R' as const]));
@@ -281,6 +288,12 @@ function ReadStep({ step }: { step: Extract<Step, { kind: 'read' }> }) {
       )}
       {keys.length > 0 && (
         <Keyboard lo={lo} hi={hi} expected={expected} labels={settings.labels === 'solfege' ? 'solfege' : 'letters'} className="lesson-keys" />
+      )}
+      {step.look && look?.on === dayKey() && <p>Filmed today. {look.fix.length ? `To change: ${faultOf(look.fix[0])?.title.toLowerCase()}.` : 'It all looks right.'}</p>}
+      {step.look && (
+        <button className="btn" onClick={() => onFilm(step.look!)}>
+          <CameraIcon /> {look?.on === dayKey() ? 'Film it again' : 'Film and check'}
+        </button>
       )}
     </div>
   );

@@ -56,6 +56,21 @@ describe('since the last lesson', () => {
 });
 
 describe('summary text', () => {
+  it('says what the latest film of each view showed', () => {
+    const text = summaryText(
+      progress({
+        looks: [
+          { on: '2026-12-01', view: 'body', good: [], fix: ['seat-high'] },
+          { on: '2026-12-16', view: 'right', good: ['wrist'], fix: ['fingers-low'] },
+          { on: '2026-12-19', view: 'right', good: ['wrist', 'knuckles'], fix: ['fingers-low'] },
+          { on: '2026-12-20', view: 'left', good: [], fix: [], skipped: true },
+        ],
+      }),
+      NOW,
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('On video'))).toEqual(['On video, right hand: wrist level, knuckles up; to work on: fingers curved.']);
+  });
+
   it('lists practice, tasks and marks', () => {
     const p = progress({
       days: { '2026-12-20': 600 },

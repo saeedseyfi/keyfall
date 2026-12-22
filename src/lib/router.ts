@@ -16,9 +16,10 @@ export type Route =
   | { page: 'do'; id: string }
   | { page: 'test'; id: string }
   | { page: 'take'; id: string }
-  | { page: 'video' };
+  /** A video check of a view (lib/video/views.ts). */
+  | { page: 'film'; id: string };
 
-const WITH_ID = ['now', 'lesson', 'play', 'do', 'test', 'take'] as const;
+const WITH_ID = ['now', 'lesson', 'play', 'do', 'test', 'take', 'film'] as const;
 
 /** Pages Keyfall once had, and where their work is done now. */
 const MOVED: Record<string, Route> = {
@@ -34,7 +35,6 @@ export function parseHash(hash: string): Route {
     case 'path':
     case 'progress':
     case 'options':
-    case 'video':
       return { page: h };
     case 'now':
       return { page: 'now', id: '' };

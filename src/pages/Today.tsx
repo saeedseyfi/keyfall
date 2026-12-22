@@ -6,6 +6,7 @@ import { dayKey, streakOf, updateTeacher, useProgress, useSettings, type Progres
 import { shortDate } from '../lib/teacher';
 import { FreezeIcon, PlayIcon } from '../ui/Icons';
 import { InstallCard } from '../ui/Install';
+import { Mind } from '../ui/Mind';
 import { minutesText, usePlan } from '../ui/plan';
 import { PlanList } from '../ui/PlanList';
 
@@ -33,6 +34,7 @@ export function Today() {
             <PlayIcon /> {begun ? 'Carry on' : 'Start'} · {minutesText(total)}
           </a>
           <p className="muted">Sit at your piano with this device on the music stand.</p>
+          <Mind />
         </section>
       ) : (
         <section className="plan">

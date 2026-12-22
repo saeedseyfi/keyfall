@@ -1,7 +1,7 @@
 // What practice has shown: time, skills, recordings, and the part a teacher fills in.
 import { useState } from 'react';
 import { SKILLS, STRANDS, type Skill, type Strand } from '../content/skills';
-import { ASKED, GOOD_DAYS, provenOn, skillState, unitStatus, type SkillState } from '../lib/journey';
+import { ASKED, FILMED, GOOD_DAYS, lastLook, provenOn, rightOnFilm, skillState, unitStatus, viewsTaught, type SkillState } from '../lib/journey';
 import {
   dayKey,
   finishTeacherLesson,
@@ -15,8 +15,11 @@ import {
   type TeacherTask,
 } from '../lib/store';
 import { useRecordings } from '../lib/takes/library';
-import { daysText, shortDate, sinceLastLesson, summaryText } from '../lib/teacher';
-import { CloseIcon, FreezeIcon, PlayIcon } from '../ui/Icons';
+import { daysText, filmText, shortDate, sinceLastLesson, summaryText } from '../lib/teacher';
+import { faultOf } from '../lib/video/checks';
+import { VIEW_NAME, VIEW_TITLE, type Look } from '../lib/video/views';
+import { CameraIcon, CloseIcon, FreezeIcon, PlayIcon } from '../ui/Icons';
+import { Days } from '../ui/Outcome';
 import { Segmented } from '../ui/Segmented';
 import { PracticeWeek } from '../ui/WeekChart';
 
@@ -61,6 +64,7 @@ function Mine() {
         <PracticeWeek />
       </section>
       <Skills progress={progress} />
+      <OnVideo progress={progress} />
       <Recordings />
     </>
   );
@@ -70,6 +74,7 @@ const STATE_TEXT: Record<SkillState, string> = {
   proven: 'Proven',
   learning: 'Learning',
   teacher: 'For your teacher to check',
+  filmed: 'Right on video',
   ahead: 'Ahead of you',
 };
 
@@ -90,7 +95,7 @@ function Skills({ progress }: { progress: State }) {
         {(Object.keys(STRANDS) as Strand[]).map((strand) => {
           const own = states.filter((x) => x.skill.strand === strand);
           const n = own.filter((x) => x.state === 'proven').length;
-          const learning = own.filter((x) => x.state === 'learning' || x.state === 'teacher').length;
+          const learning = own.filter((x) => x.state !== 'proven' && x.state !== 'ahead').length;
           return (
             <details key={strand} className="strand">
               <summary>
@@ -131,6 +136,38 @@ function SkillRow({ skill, state }: { skill: Skill; state: SkillState }) {
   );
 }
 
+/** What the last film of each view showed, and the way to a new one. */
+function OnVideo({ progress }: { progress: State }) {
+  const views = viewsTaught(progress);
+  if (!views.length) return null;
+  return (
+    <section>
+      <div className="section-head">
+        <h2>On video</h2>
+      </div>
+      <ul className="plain-list on-video">
+        {views.map((view) => {
+          const look = lastLook(progress.looks, view);
+          return (
+            <li key={view}>
+              <div>
+                <b>{VIEW_TITLE[view]}</b>
+                <p className="muted">
+                  {look ? `${shortDate(look.on)}: ${look.fix.length ? look.fix.map((f) => faultOf(f)?.title).join('. ') : 'all right'}.` : 'Not filmed yet.'}
+                </p>
+              </div>
+              <Days days={rightOnFilm(progress.looks, view)} />
+              <a className="btn small" href={`#film-${view}`}>
+                <CameraIcon /> Film
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 const SHOWN = 8;
 
 function Recordings() {
@@ -148,23 +185,26 @@ function Recordings() {
         )}
       </div>
       {list.length === 0 ? (
-        <p className="muted">What you play for real is recorded and kept on this device, to look back at and to play to your teacher.</p>
+        <p className="muted">What you play for real, and the films of your hands and posture, are kept on this device to look back at and to show your teacher.</p>
       ) : (
         <ul className="path-list">
-          {(all ? list : list.slice(0, SHOWN)).map((r) => (
-            <li key={r.id}>
-              <a className="lesson-row" href={`#take-${r.id}`}>
-                <span className="lesson-mark" aria-hidden="true">
-                  {r.audio ? <PlayIcon /> : null}
-                </span>
-                <span className="lesson-text">
-                  <span className="lesson-title">{r.title}</span>
-                  <span className="muted">{shortDate(dayKey(new Date(r.id)))}</span>
-                </span>
-                <span className={r.run.good ? 'verdict good' : 'verdict muted'}>{r.run.good ? 'Good run' : 'Not yet'}</span>
-              </a>
-            </li>
-          ))}
+          {(all ? list : list.slice(0, SHOWN)).map((r) => {
+            const good = r.kind === 'film' ? !r.verdicts.some((v) => v.off) : r.run.good;
+            return (
+              <li key={r.id}>
+                <a className="lesson-row" href={`#take-${r.id}`}>
+                  <span className="lesson-mark" aria-hidden="true">
+                    {r.kind === 'film' ? <CameraIcon /> : r.audio ? <PlayIcon /> : null}
+                  </span>
+                  <span className="lesson-text">
+                    <span className="lesson-title">{r.kind === 'film' ? VIEW_TITLE[r.view] : r.title}</span>
+                    <span className="muted">{shortDate(dayKey(new Date(r.id)))}</span>
+                  </span>
+                  <span className={good ? 'verdict good' : 'verdict muted'}>{r.kind === 'film' ? (good ? 'All right' : 'To change') : good ? 'Good run' : 'Not yet'}</span>
+                </a>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -198,12 +238,12 @@ function ForTeacher() {
 
       <section className="panel">
         <h2>For your teacher to check</h2>
-        <p className="muted">Skills an app can’t judge.</p>
-        {now.length ? <Marks skills={now} marks={t.marks} /> : <p>These come up as your lessons teach them.</p>}
+        <p className="muted">Skills an app can’t judge, or not alone.</p>
+        {now.length ? <Marks skills={now} marks={t.marks} looks={progress.looks} /> : <p>These come up as your lessons teach them.</p>}
         {later.length > 0 && (
           <details className="later">
             <summary>Later on</summary>
-            <Marks skills={later} marks={t.marks} />
+            <Marks skills={later} marks={t.marks} looks={progress.looks} />
           </details>
         )}
       </section>
@@ -412,7 +452,7 @@ function SignOffs({ progress }: { progress: State }) {
   );
 }
 
-function Marks({ skills, marks }: { skills: Skill[]; marks: Record<string, { level: MarkLevel; on: string }> }) {
+function Marks({ skills, marks, looks }: { skills: Skill[]; marks: Record<string, { level: MarkLevel; on: string }>; looks: Look[] }) {
   return (
     <ul className="marks">
       {skills.map((s) => {
@@ -422,6 +462,16 @@ function Marks({ skills, marks }: { skills: Skill[]; marks: Record<string, { lev
             <div>
               <b>{s.title}</b>
               <p className="muted">{s.test}</p>
+              {(FILMED[s.id] ?? []).map((view) => {
+                const look = lastLook(looks, view);
+                return (
+                  look && (
+                    <p key={view} className="muted">
+                      Filmed {shortDate(look.on)}, {VIEW_NAME[view]}: {filmText(look)}.
+                    </p>
+                  )
+                );
+              })}
             </div>
             <Segmented<MarkLevel | 'none'>
               label={s.title}

@@ -55,6 +55,11 @@ class Microphone {
   /** Reports the keys the app plays itself too, for the sound check. */
   hearsApp = false;
 
+  /** What it hears, for the sound of a film, while it listens. */
+  get track(): MediaStreamTrack | null {
+    return this.stream?.getAudioTracks()[0] ?? null;
+  }
+
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

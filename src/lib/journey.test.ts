@@ -17,12 +17,15 @@ import {
   runOfDrill,
   runOfTake,
   sitTest,
+  skillState,
   testOf,
+  toFilm,
   unitStatus,
   type JourneyState,
 } from './journey';
+import type { Look, View } from './video/views';
 
-const empty = (): JourneyState => ({ lessons: {}, runs: {}, signed: {}, checks: {} });
+const empty = (): JourneyState => ({ lessons: {}, runs: {}, signed: {}, checks: {}, looks: [] });
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n, 12)).toISOString().slice(0, 10);
 const GOOD = { score: 0.95, good: true };
 const BAD = { score: 0.4, good: false };
@@ -177,18 +180,18 @@ describe('today', () => {
     expect(planDay(empty(), { today: day(0), minutes: 20 }).map((b) => b.id)).toEqual(['lesson-find-c']);
   });
 
-  it('warms up, then brings one new lesson', () => {
+  it('warms up, films, then brings one new lesson', () => {
     let s = finish(finish(empty(), 'find-c'), 'white-keys');
     s = run(s, 'keys-white', GOOD, day(0));
     const blocks = planDay(s, { today: day(1), minutes: 20 });
-    expect(blocks.map((b) => b.id)).toEqual(['prove-white-keys', 'lesson-beat']);
+    expect(blocks.map((b) => b.id)).toEqual(['prove-white-keys', 'video', 'lesson-beat']);
     // Right today already: nothing more to show until tomorrow.
-    expect(planDay(run(s, 'keys-white', GOOD, day(1)), { today: day(1), minutes: 20 }).map((b) => b.id)).toEqual(['lesson-beat']);
+    expect(planDay(run(s, 'keys-white', GOOD, day(1)), { today: day(1), minutes: 20 }).map((b) => b.id)).toEqual(['video', 'lesson-beat']);
   });
 
   it('leaves out what is done today', () => {
     const s = finish(empty(), 'find-c');
-    expect(planDay(s, { today: day(0), minutes: 20, done: ['lesson-white-keys'] })).toEqual([]);
+    expect(planDay(s, { today: day(0), minutes: 20, done: ['lesson-white-keys', 'video'] })).toEqual([]);
   });
 
   it('keeps the plan through the day, and goes on with what has opened when time is left', () => {
@@ -201,6 +204,7 @@ describe('today', () => {
     plan = keepPlan({ ...plan, blocks: plan.blocks.map((b) => ({ ...b, done: true })) }, s, at);
     expect(plan.blocks.map((b) => [b.id, !!b.done])).toEqual([
       ['lesson-find-c', true],
+      ['video', false],
       ['lesson-white-keys', false],
     ]);
     // Enough for one day.
@@ -210,13 +214,47 @@ describe('today', () => {
     expect(keepPlan(plan, s, { ...at, today: day(1) }).on).toBe(day(1));
   });
 
-  it('looks at the hands once hand shape is taught, about weekly', () => {
+  const look = (n: number, view: View, fix: string[] = []): Look => ({ on: day(n), view, good: [], fix });
+
+  it('films what has been taught, never filmed first and what needs fixing more often', () => {
+    let s = finish(empty(), 'find-c');
+    const film = (n: number) => planDay(s, { today: day(n), minutes: 20 }).flatMap((b) => (b.kind === 'video' ? [b.view] : []))[0];
+    expect(film(0)).toBe('body');
+    expect(planDay(s, { today: day(0), minutes: 20, film: false }).some((b) => b.kind === 'video')).toBe(false);
+    for (const l of keyboard.unit.lessons) s = finish(s, l.id);
+    s = { ...s, looks: [look(0, 'body')] };
+    expect(film(2)).toBeUndefined();
+    expect(film(3)).toBe('right');
+    s = { ...s, looks: [...s.looks, look(3, 'right', ['wrist-high']), look(6, 'left')] };
+    // The right hand waited less long than the body, but it has something to change.
+    expect(film(9)).toBe('right');
+    // Passed over, a view stays due, but not on the days right after.
+    s = { ...s, looks: [...s.looks, { ...look(9, 'right'), skipped: true }] };
+    expect(film(10)).toBeUndefined();
+    expect(film(12)).toBe('right');
+  });
+
+  it('takes three right films on different days as shown, until one is off again', () => {
     let s = empty();
     for (const l of keyboard.unit.lessons) s = finish(s, l.id);
-    const has = (lastVideo?: string) => planDay(s, { today: day(10), minutes: 20, lastVideo }).some((b) => b.kind === 'video');
-    expect(has()).toBe(true);
-    expect(has(day(5))).toBe(false);
-    expect(has(day(3))).toBe(true);
+    const posture = { id: 'tech.posture', judge: 'teacher' };
+    const hands = { id: 'tech.hand-shape', judge: 'teacher' };
+    const state = (skill: typeof posture) => skillState(s, skill, () => false);
+    s = { ...s, looks: [look(0, 'body'), look(0, 'body'), look(3, 'body')] };
+    expect(state(posture)).toBe('teacher');
+    s = { ...s, looks: [...s.looks, look(6, 'body')] };
+    expect(state(posture)).toBe('filmed');
+    expect(skillState(s, posture, () => true)).toBe('proven');
+    for (const v of ['right', 'left'] as const) {
+      expect(state(hands)).toBe('teacher');
+      s = { ...s, looks: [...s.looks, look(9, v), look(12, v), look(15, v)] };
+    }
+    expect(state(hands)).toBe('filmed');
+    // All settled, a film a week is enough.
+    expect(toFilm(s, day(21))).toBe(null);
+    expect(toFilm(s, day(22))).toBe('body');
+    s = { ...s, looks: [...s.looks, look(22, 'body', ['seat-high'])] };
+    expect(state(posture)).toBe('teacher');
   });
 
   /** A learner who follows each day's plan; `right` says whether a run comes out well. */
@@ -224,16 +262,15 @@ describe('today', () => {
     let s = empty();
     const opened: Record<string, number> = {};
     const lengths: number[] = [];
-    let video: string | undefined;
     for (let d = 0; d < days && currentUnit(s); d++) {
       opened[currentUnit(s)!.unit.id] ??= d;
-      const blocks = planDay(s, { today: day(d), minutes: 20, lastVideo: video });
+      const blocks = planDay(s, { today: day(d), minutes: 20 });
       lengths.push(blocks.reduce((sum, b) => sum + b.minutes, 0));
       for (const b of blocks) {
         if (b.kind === 'lesson') s = finish(s, b.lesson);
         else if (b.kind === 'prove') for (const i of b.items) s = run(s, i, right(d) ? GOOD : BAD, day(d));
         else if (b.kind === 'piece') s = run(s, b.piece, right(d) ? GOOD : BAD, day(d));
-        else if (b.kind === 'video') video = day(d);
+        else if (b.kind === 'video') s = { ...s, looks: [...s.looks, look(d, b.view)] };
         else {
           const u = pathOf(b.unit)!;
           const marks = testOf(s, u, d).reduce((sum, i) => sum + marksFor(i, right(d) ? 0.9 : 0.5), 0);

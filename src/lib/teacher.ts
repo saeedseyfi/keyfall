@@ -4,8 +4,10 @@ import { activityById } from '../content/activities';
 import { lessonById } from '../content/course';
 import { pathOf } from '../content/path';
 import { skillById } from '../content/skills';
-import { ASKED, GOOD_DAYS, MARKS, provenOn } from './journey';
+import { ASKED, GOOD_DAYS, MARKS, lastLook, provenOn } from './journey';
 import { dayKey, type Progress } from './store';
+import { checkById } from './video/checks';
+import { VIEWS, VIEW_NAME, type Look, type View } from './video/views';
 
 export interface PlayedSince {
   id: string;
@@ -30,6 +32,8 @@ export interface SinceLesson {
   drills: PlayedSince[];
   proven: { id: string; title: string }[];
   tests: { unit: string; title: string; marks: number; passed: boolean }[];
+  /** What the last film of each view showed. */
+  films: { view: View; text: string }[];
 }
 
 function datesFrom(from: string, now: Date): string[] {
@@ -69,6 +73,10 @@ export function sinceLastLesson(p: Progress, now = new Date()): SinceLesson {
     tests: Object.entries(p.checks)
       .filter(([, c]) => c.on >= from)
       .map(([unit, c]) => ({ unit, title: pathOf(unit)?.unit.title ?? unit, marks: c.marks, passed: !!c.passed })),
+    films: VIEWS.flatMap((view) => {
+      const look = lastLook(p.looks, view);
+      return look && look.on >= from ? [{ view, text: filmText(look) }] : [];
+    }),
   };
 }
 
@@ -82,6 +90,12 @@ export function shortDate(key: string): string {
 /** How far something has come: "right on 2 of 3 days" or, past that, "right on 5 days". */
 export const daysText = (days: number) => (days >= GOOD_DAYS ? `right on ${days} days` : `right on ${days} of ${GOOD_DAYS} days`);
 
+/** What a film showed: "wrist level, knuckles up; to work on: fingers curved". */
+export function filmText(look: Look): string {
+  const goods = (ids: string[]) => ids.flatMap((id) => checkById(id.split('-')[0])?.good.toLowerCase() ?? []).join(', ');
+  return [goods(look.good), look.fix.length ? `to work on: ${goods(look.fix)}` : ''].filter(Boolean).join('; ');
+}
+
 /** The summary as plain text, to paste into a message. */
 export function summaryText(p: Progress, now = new Date()): string {
   const s = sinceLastLesson(p, now);
@@ -94,6 +108,7 @@ export function summaryText(p: Progress, now = new Date()): string {
   if (s.played.length) lines.push(`Played: ${s.played.map((x) => `${x.title} (${daysText(x.days)})`).join(', ')}.`);
   if (s.proven.length) lines.push(`Proven: ${s.proven.map((x) => x.title).join(', ')}.`);
   for (const x of s.tests) lines.push(`Test on ${x.title}: ${x.marks} of ${MARKS.total}, ${x.passed ? 'passed' : 'not passed yet'}.`);
+  for (const f of s.films) lines.push(`On video, ${VIEW_NAME[f.view]}: ${f.text}.`);
   if (t.tasks.length) {
     lines.push('Tasks:');
     for (const task of t.tasks) lines.push(`${task.done ? '[x]' : '[ ]'} ${task.text}`);

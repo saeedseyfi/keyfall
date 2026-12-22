@@ -5,12 +5,14 @@ import { lessonById } from '../content/course';
 import { pathOf } from '../content/path';
 import { ASKED, provenOn, type Block } from '../lib/journey';
 import { back } from '../lib/router';
-import { dayKey, finishBlock, store, useProgress } from '../lib/store';
+import { dayKey, finishBlock, saveLook, store, useProgress } from '../lib/store';
 import { PieceCoach, isLearned } from '../ui/Coach';
 import { Do, Screen } from '../ui/Do';
 import { CheckIcon } from '../ui/Icons';
+import { Mind } from '../ui/Mind';
 import { blockText, minutesText, usePlan } from '../ui/plan';
 import { PlanList } from '../ui/PlanList';
+import { VideoCheck } from '../ui/VideoCheck';
 import { LessonRunner } from './LessonPage';
 import { TestRunner } from './TestPage';
 
@@ -46,6 +48,7 @@ export function NowPage({ id }: { id: string }) {
       <div className="between">
         <p className="muted">Next: {what.toLowerCase()}</p>
         <h2>{title}</h2>
+        {next.kind !== 'video' && <Mind />}
         <PlanList blocks={plan.blocks} />
       </div>
     </Screen>
@@ -66,8 +69,13 @@ function BlockScreen({ block, onDone }: { block: Block; onDone: () => void }) {
       const u = pathOf(block.unit);
       return u ? <TestRunner u={u} onBack={leave} onDone={onDone} /> : <Gone onDone={onDone} />;
     }
-    case 'video':
-      return <Gone onDone={onDone} />;
+    case 'video': {
+      const skip = () => {
+        saveLook({ on: dayKey(), view: block.view, good: [], fix: [], skipped: true });
+        onDone();
+      };
+      return <VideoCheck view={block.view} onBack={leave} onDone={onDone} onSkip={skip} />;
+    }
   }
 }
 

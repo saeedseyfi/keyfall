@@ -5,6 +5,7 @@ import { activityById, partOf, type Activity, type Part } from '../content/activ
 import type { Lesson } from '../content/course';
 import { PATH, type Proof, type UnitPath } from '../content/path';
 import type { TouchResult } from './practice/touch';
+import type { Look, View } from './video/views';
 
 /** Something is proven by good runs on this many different days. */
 export const GOOD_DAYS = 3;
@@ -41,6 +42,8 @@ export interface JourneyState {
   /** Proofs and pieces a teacher has signed off, with the day. */
   signed: Record<string, string>;
   checks: Record<string, Check>;
+  /** Video checks, oldest first. */
+  looks: Look[];
 }
 
 /** Good days kept of an activity: the first, which proved it, and the latest. */
@@ -216,11 +219,49 @@ export function nextLesson(s: JourneyState): Lesson | undefined {
   return currentUnit(s)?.unit.lessons.find((l) => !isDone(s, l.id));
 }
 
-export type SkillState = 'ahead' | 'learning' | 'proven' | 'teacher';
+// On video --------------------------------------------------------------------------------
+
+/** The views the lessons done so far have shown the player what to look for in. */
+export function viewsTaught(s: JourneyState): View[] {
+  return [...(isDone(s, 'find-c') ? (['body'] as const) : []), ...(isDone(s, 'fingers') ? (['right', 'left'] as const) : [])];
+}
+
+/** The last film of a view, if there is one. */
+export const lastLook = (looks: Look[], view: View): Look | undefined => looks.findLast((l) => l.view === view && !l.skipped);
+
+/** Days on which everything in a view came out right, or none once it no longer does. */
+export function rightOnFilm(looks: Look[], view: View): number {
+  if (lastLook(looks, view)?.fix.length) return 0;
+  return new Set(looks.filter((l) => l.view === view && !l.skipped && !l.fix.length).map((l) => l.on)).size;
+}
+
+/** Days from one film to the next: until every view has come out right on enough days, and after. */
+const FILM_EVERY = { learning: 3, settled: 7 };
+/** A view with something to change comes round as if it were filmed this many days before. */
+const FIX_FIRST = 6;
+
+/** What to film today, if anything: a view never filmed, or the one whose turn it is. */
+export function toFilm(s: JourneyState, today: string): View | null {
+  const views = viewsTaught(s);
+  const last = s.looks.at(-1);
+  const settled = views.every((v) => rightOnFilm(s.looks, v) >= GOOD_DAYS);
+  if (!views.length || (last && daysBetween(last.on, today) < FILM_EVERY[settled ? 'settled' : 'learning'])) return null;
+  const waited = (v: View) => {
+    const look = lastLook(s.looks, v);
+    return look ? daysBetween(look.on, today) + (look.fix.length ? FIX_FIRST : 0) : Infinity;
+  };
+  return views.reduce((a, b) => (waited(b) > waited(a) ? b : a));
+}
+
+/** Skills for a teacher to judge that films can speak for, and the views that do. */
+export const FILMED: Record<string, View[]> = { 'tech.posture': ['body'], 'tech.hand-shape': ['right', 'left'] };
+
+export type SkillState = 'ahead' | 'learning' | 'proven' | 'teacher' | 'filmed';
 
 /**
  * Where a skill stands. One the path proves counts once a proof of it is proven, one only a
- * teacher can judge once a teacher marks it secure, and any other with its lesson.
+ * teacher can judge once a teacher marks it secure, and any other with its lesson. 'filmed'
+ * is a teacher's skill that has come out right on video and waits for the teacher.
  */
 export function skillState(s: JourneyState, skill: { id: string; judge: string }, secure: (id: string) => boolean): SkillState {
   if (secure(skill.id)) return 'proven';
@@ -229,7 +270,8 @@ export function skillState(s: JourneyState, skill: { id: string; judge: string }
   if (proofs.some((p) => proofStatus(s, p).state === 'proven')) return 'proven';
   if (!taught) return 'ahead';
   if (proofs.length) return 'learning';
-  return skill.judge === 'teacher' ? 'teacher' : 'proven';
+  if (skill.judge !== 'teacher') return 'proven';
+  return FILMED[skill.id]?.every((v) => rightOnFilm(s.looks, v) >= GOOD_DAYS) ? 'filmed' : 'teacher';
 }
 
 // Tests -----------------------------------------------------------------------------------
@@ -315,13 +357,11 @@ export type Block = { id: string; minutes: number; done?: boolean } & (
   | { kind: 'prove'; title: string; items: string[]; review?: boolean }
   | { kind: 'piece'; piece: string }
   | { kind: 'test'; unit: string }
-  | { kind: 'video' }
+  | { kind: 'video'; view: View }
 );
 
 const MINUTES: Record<Activity['kind'], number> = { play: 1.5, keys: 1.5, notes: 1.5, tap: 2, ear: 2, playback: 2.5, sight: 2.5 };
 const ORDER: Record<Part, number> = { technique: 0, reading: 1, piece: 2, ear: 3 };
-/** Days between looks at the player's hands and posture. */
-const VIDEO_EVERY = 7;
 
 /** Up to `n` activities of a proof for today: those without a good run first, then those longest ago; none already good today. */
 function itemsFor(s: JourneyState, items: string[], today: string, n: number): string[] {
@@ -342,14 +382,14 @@ const proveBlock = (s: JourneyState, id: string, title: string, items: string[],
 export interface PlanInput {
   today: string;
   minutes: number;
-  /** The last look at hands and posture, if any. */
-  lastVideo?: string;
+  /** Whether video checks are part of practice. */
+  film?: boolean;
   /** Blocks done today already: they aren't offered again. */
   done?: string[];
 }
 
 /** Today's practice: a warm-up, what is new, a piece, then reading, ear and something to keep, as much as the time allows. */
-export function planDay(s: JourneyState, { today, minutes, lastVideo, done = [] }: PlanInput): Block[] {
+export function planDay(s: JourneyState, { today, minutes, film = true, done = [] }: PlanInput): Block[] {
   const u = currentUnit(s);
   const wanted: Block[] = [];
   const add = (b: Block | null) => {
@@ -361,6 +401,12 @@ export function planDay(s: JourneyState, { today, minutes, lastVideo, done = [] 
   ])
     .filter((r) => r.status.state === 'proven' && r.status.due! <= today)
     .sort((a, b) => a.status.due!.localeCompare(b.status.due!));
+
+  // Early on, so that what the film shows can be put right in the rest of the practice.
+  const video = () => {
+    const view = film && toFilm(s, today);
+    if (view) add({ id: 'video', kind: 'video', view, minutes: 2 });
+  };
 
   if (u) {
     const learning = u.proofs
@@ -376,13 +422,14 @@ export function planDay(s: JourneyState, { today, minutes, lastVideo, done = [] 
     const warm = parts.find((x) => x.part === 'technique') ?? parts.find((x) => x.part === 'reading');
     if (warm) add(proveBlock(s, warm.p.id, warm.p.title, warm.p.items, today, 3));
     else if (reviews.length) add(proveBlock(s, reviews[0].id, reviews[0].title, reviews[0].items, today, 2, true));
+    video();
     if (unitStatus(s, u).state === 'ready') add({ id: `test-${u.unit.id}`, kind: 'test', unit: u.unit.id, minutes: endsStage(u) ? 12 : 8 });
     if (lesson && lessonStatus(s, lesson).state === 'open') add({ id: `lesson-${lesson.id}`, kind: 'lesson', lesson: lesson.id, minutes: 8 });
     if (piece && pieces < u.learn) add({ id: `piece-${piece.id}`, kind: 'piece', piece: piece.id, minutes: 8 });
     for (const { p } of parts) add(proveBlock(s, p.id, p.title, p.items, today, 2));
   }
+  video();
   for (const r of reviews) add(proveBlock(s, r.id, r.title, r.items, today, 1, true));
-  if (isDone(s, 'fingers') && (!lastVideo || daysBetween(lastVideo, today) >= VIDEO_EVERY)) add({ id: 'video', kind: 'video', minutes: 2 });
 
   // What the time allows, in the order above; what must come (a test, a lesson, the piece) always fits.
   const out: Block[] = [];

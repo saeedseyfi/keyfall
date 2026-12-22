@@ -2599,3 +2599,243 @@ textarea.text-input {
   stroke: var(--ink);
   stroke-linecap: round;
 }
+
+/* Film and check --------------------------------------------------------------------- */
+
+.placement {
+  align-self: center;
+  width: min(100%, 420px);
+  height: auto;
+  border-radius: 16px;
+  background: var(--stage);
+}
+.placement .case {
+  fill: var(--felt);
+}
+.placement .white {
+  fill: var(--key-white);
+}
+.placement .gap {
+  stroke: var(--key-edge);
+}
+.placement .black {
+  fill: var(--key-black);
+}
+.placement .sees {
+  fill: var(--coral);
+  opacity: 0.2;
+}
+.placement .device {
+  fill: var(--coral);
+}
+.placement .bench {
+  fill: var(--line-strong);
+}
+.placement .player,
+.placement .head {
+  fill: var(--muted);
+}
+.placement .head {
+  fill: var(--ink);
+}
+.placement .arm {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.placement .arm.wide {
+  stroke-width: 20;
+}
+.placement .measure {
+  fill: none;
+  stroke: var(--muted);
+}
+.placement text {
+  fill: var(--muted);
+  font-size: 12px;
+  text-anchor: middle;
+}
+.place ol {
+  display: grid;
+  gap: 10px;
+  padding-left: 22px;
+}
+.place ol li::marker {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Pictures keep their shape, as large as the width and the height given allow. */
+.film-frame {
+  --tall: 56vh;
+  position: relative;
+  width: min(100%, calc(var(--tall) * var(--aspect)));
+  aspect-ratio: var(--aspect);
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--felt);
+}
+.film-frame img,
+.film-frame video,
+.film-lines {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.film-frame video {
+  object-fit: contain;
+}
+.film-frame .mirrored {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(-1);
+}
+.film-lines {
+  pointer-events: none;
+}
+/* Over a picture of any colours, light lines with a dark edge. */
+.film-lines path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.film-lines .edge {
+  stroke: rgb(0 0 0 / 0.55);
+  stroke-width: 5;
+}
+.film-lines .part {
+  stroke: #ff5c8d;
+  stroke-width: 5;
+}
+.film-lines .part + .edge,
+.film-lines .ideal + .edge {
+  stroke-width: 8;
+}
+.film-lines .ideal {
+  stroke: #7dffb0;
+  stroke-width: 3;
+  stroke-dasharray: 8 7;
+}
+.film-on {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-weight: 600;
+}
+.film-on::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff3b3b;
+}
+.studio {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.studio-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.studio-text .meter-track {
+  width: min(100%, 320px);
+}
+/* Read from the bench, two metres away. */
+.studio-hint {
+  margin: 0;
+  font: 600 clamp(24px, 6vw, 40px)/1.2 var(--font-display);
+}
+.studio-hint b {
+  margin-right: 10px;
+  color: var(--coral-ink);
+  font-variant-numeric: tabular-nums;
+}
+.film-still {
+  margin: 0;
+}
+.film-still figcaption {
+  margin-top: 8px;
+  font-size: 14px;
+  text-align: center;
+}
+.film-clip {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.film-clip .film-frame {
+  cursor: pointer;
+}
+.film-clip .row {
+  justify-content: center;
+}
+.mind {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--peri-soft);
+}
+.mind .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.mind p {
+  margin: 0;
+}
+.on-video li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.on-video li > div {
+  flex: 1;
+}
+.on-video p {
+  margin: 0;
+  font-size: 14px;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .studio {
+    flex-direction: row;
+    align-items: center;
+  }
+  .studio .film-frame {
+    --tall: calc(100vh - 110px);
+    flex: none;
+    width: min(60%, calc(var(--tall) * var(--aspect)));
+  }
+  .studio-text {
+    flex: 1;
+  }
+  .place {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    max-width: 820px;
+  }
+  .place .placement {
+    grid-row: span 2;
+  }
+}

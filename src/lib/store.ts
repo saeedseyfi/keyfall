@@ -1,7 +1,7 @@
 // Settings and progress, kept in localStorage when the page is allowed to use it.
 import { useSyncExternalStore } from 'react';
 import { addRun, type Check, type DayPlan, type Evidence, type Run } from './journey';
-import type { View } from './video/views';
+import type { Look } from './video/views';
 
 export type LabelStyle = 'none' | 'letters' | 'solfege';
 
@@ -24,6 +24,8 @@ export interface Settings {
   latencyMs: number;
   /** Minutes a day. */
   dailyGoal: number;
+  /** A video check of the player's hands or posture is part of practice every few days. */
+  film: boolean;
   /** Today offers to install Keyfall as an app until the player says not now. */
   installCard: boolean;
 }
@@ -79,16 +81,8 @@ export interface Progress {
   plan: DayPlan | null;
   /** The stage of learning (practice/coach.ts) each piece has come to, by its id. */
   stages: Record<string, number>;
-  /** Looks at the player's hands and posture on video, oldest first. */
+  /** Video checks of the hands and posture, oldest first. */
   looks: Look[];
-}
-
-/** What a video of the hands or the body showed: ids of the checks in lib/video/checks.ts. */
-export interface Look {
-  on: string;
-  view: View;
-  good: string[];
-  fix: string[];
 }
 
 interface State {
@@ -109,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   soundChecked: false,
   latencyMs: 0,
   dailyGoal: 20,
+  film: true,
   installCard: true,
 };
 
@@ -337,8 +332,13 @@ export function saveStage(id: string, stage: number) {
   store.updateProgress((p) => ({ ...p, stages: { ...p.stages, [id]: stage } }));
 }
 
+/** Keeps what a film showed, and ticks it off today's plan if it was due. */
 export function saveLook(look: Look) {
-  store.updateProgress((p) => ({ ...p, looks: [...p.looks, look].slice(-60) }));
+  store.updateProgress((p) => ({
+    ...p,
+    looks: [...p.looks, look].slice(-60),
+    plan: p.plan && { ...p.plan, blocks: p.plan.blocks.map((b) => (b.kind === 'video' && b.view === look.view ? { ...b, done: true } : b)) },
+  }));
 }
 
 /** Ticks a block of today's plan off. */

@@ -2,6 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { isFull, useRoute, type Route } from './lib/router';
 import { DoPage, PlayPage } from './pages/DoPage';
+import { FilmPage } from './pages/FilmPage';
 import { LessonPage } from './pages/LessonPage';
 import { NowPage } from './pages/NowPage';
 import { Options } from './pages/Options';
@@ -80,8 +81,8 @@ function pageFor(route: Route): ReactNode {
       return <TestPage id={route.id} />;
     case 'take':
       return <TakePage id={route.id} />;
-    case 'video':
-      return null;
+    case 'film':
+      return <FilmPage id={route.id} />;
   }
 }
 

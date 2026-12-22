@@ -1,5 +1,4 @@
-// The camera, shown as a mirror to check posture and hand shape. The picture stays on
-// the page: nothing is recorded or sent.
+// The camera, for the video checks. What it films stays on the device.
 import { policyAllows, refusedByFrame } from './policy';
 
 export type CameraState = 'off' | 'starting' | 'on' | 'denied' | 'blocked' | 'insecure' | 'unsupported' | 'error';
@@ -12,9 +11,13 @@ function startingState(): CameraState {
   return policyAllows('camera') === false ? 'blocked' : 'off';
 }
 
+/** The camera on the screen's side, where the player can watch the picture, or the one on the back. */
+export type Facing = 'user' | 'environment';
+
 class Camera {
   state: CameraState = startingState();
   stream: MediaStream | null = null;
+  facing: Facing = 'user';
   private listeners = new Set<() => void>();
   /** Counts requests, so a stop while one is pending drops its stream. */
   private request = 0;
@@ -24,15 +27,17 @@ class Camera {
     return () => this.listeners.delete(fn);
   }
 
-  async start() {
-    if (this.state === 'on' || this.state === 'starting') return;
+  async start(facing: Facing = this.facing) {
+    if ((this.state === 'on' || this.state === 'starting') && facing === this.facing) return;
+    this.stop();
+    this.facing = facing;
     const allowed = startingState();
     if (allowed !== 'off') return this.setState(allowed);
     const request = ++this.request;
     this.setState('starting');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } },
+        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       if (request !== this.request) {

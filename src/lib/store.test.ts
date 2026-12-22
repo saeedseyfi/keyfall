@@ -134,7 +134,7 @@ describe('evidence', () => {
     expect(store.progress.signed).toEqual({ twinkle: '2026-12-16' });
     signOff('twinkle', false);
     expect(store.progress.signed).toEqual({});
-    savePlan({ on: '2026-12-16', blocks: [{ id: 'video', kind: 'video', minutes: 2 }] });
+    savePlan({ on: '2026-12-16', blocks: [{ id: 'video', kind: 'video', view: 'body', minutes: 2 }] });
     finishBlock('video');
     expect(store.progress.plan?.blocks[0].done).toBe(true);
   });

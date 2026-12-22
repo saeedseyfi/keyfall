@@ -166,14 +166,18 @@ export function Options() {
       </section>
 
       <section className="panel">
-        <h2>Minutes a day</h2>
-        <p className="muted">Today’s plan is made to fit.</p>
+        <h2>Daily practice</h2>
+        <span className="field-label">Minutes a day</span>
         <Segmented<number>
           label="Minutes a day"
           value={s.dailyGoal}
           onChange={(v) => set({ dailyGoal: v })}
           options={[10, 20, 30, 45].map((m) => ({ value: m, label: `${m} min` }))}
         />
+        <label className="check">
+          <input type="checkbox" checked={s.film} onChange={(e) => set({ film: e.target.checked })} />
+          Film and check my hands and posture every few days
+        </label>
       </section>
 
       <section className="panel">
@@ -213,8 +217,8 @@ export function Options() {
         <p className="muted">The songs are public-domain melodies in Keyfall’s own arrangements.</p>
         <p className="muted">
           The music symbols come from Bravura, a font by Steinberg Media Technologies. The type is Fraunces and Figtree. All three fonts are under the
-          SIL Open Font License 1.1. Keyfall is built with React, under the MIT License. The full licence texts come with the app, in its licenses
-          folder.
+          SIL Open Font License 1.1. Keyfall is built with React, under the MIT License, and finds your hands and posture on video with MediaPipe,
+          under the Apache License 2.0. The full licence texts come with the app, in its licenses folder.
         </p>
       </section>
     </div>
