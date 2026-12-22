@@ -112,7 +112,7 @@ export function VideoCheck({ view, onBack, onDone, onSkip }: Props) {
     </button>
   );
 
-  if (phase === 'film') return page(<Studio view={view} onFilm={finish} />);
+  if (phase === 'film') return page(<Studio view={view} onFilm={finish} onSkip={onSkip} />);
   if (phase === 'done' && typeof result !== 'string') return page(<FilmReport film={result} before={before} />, <>{again} {onward}</>);
   if (phase === 'done') {
     return page(
@@ -165,7 +165,7 @@ function useCamera(): CameraState {
 type Stage = 'find' | 'count' | 'film';
 
 /** The camera's picture with what Keyfall finds in it, one thing to put right at a time, and the filming. */
-function Studio({ view, onFilm }: { view: View; onFilm: (film: Film | Problem) => void }) {
+function Studio({ view, onFilm, onSkip }: { view: View; onFilm: (film: Film | Problem) => void; onSkip?: () => void }) {
   const state = useCamera();
   const video = useRef<HTMLVideoElement>(null);
   const [finder, setFinder] = useState<Finder | null>(null);
@@ -280,6 +280,11 @@ function Studio({ view, onFilm }: { view: View; onFilm: (film: Film | Problem) =
         {!failed && (state === 'denied' || state === 'error') && (
           <button className="btn primary" onClick={() => void camera.start()}>
             Try again
+          </button>
+        )}
+        {onSkip && (
+          <button className="btn ghost" onClick={onSkip}>
+            Not today
           </button>
         )}
       </div>

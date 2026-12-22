@@ -83,7 +83,7 @@ export const PATH: UnitPath[] = [
       ['joined-short', 'Legato and staccato', 'legato-staccato', ['ex-touches'], ['tech.legato', 'tech.staccato', 'expr.articulation']],
       ['hear-touch', 'Hear smooth from detached', 'legato-staccato', ['ear-articulation'], ['ear.loud-smooth']],
       ['echoes', 'Loud and quiet', 'loud-soft', ['ex-echo'], ['tech.touch', 'expr.f-p']],
-      ['play-back-3', 'Play back a three-note tune', 'by-ear', ['playback-0'], ['ear.playback-3']],
+      ['play-back-3', 'Play back a tune on three notes', 'by-ear', ['playback-0'], ['ear.playback-3']],
     ],
     ['aunt-rhody'],
     1,
@@ -177,7 +177,7 @@ export const PATH: UnitPath[] = [
     'grade',
     [
       ['thirds', 'Hear thirds', 'thirds', ['ear-thirds'], ['ear.thirds']],
-      ['play-back-5', 'Play back a five-note tune', 'thirds', ['playback-2'], ['ear.playback-5']],
+      ['play-back-5', 'Play back a tune on five notes', 'thirds', ['playback-2'], ['ear.playback-5']],
       ['sight-grade', 'Sight-read at Grade 1', 'sight-grade', ['sight-3'], ['sight.grade-1', 'sight.level-1']],
     ],
     ['ode-to-joy', 'silent-night', 'greensleeves', 'minuet-in-g', 'canon-in-c', 'jingle-bells'],

@@ -337,7 +337,7 @@ export function saveLook(look: Look) {
   store.updateProgress((p) => ({
     ...p,
     looks: [...p.looks, look].slice(-60),
-    plan: p.plan && { ...p.plan, blocks: p.plan.blocks.map((b) => (b.kind === 'video' && b.view === look.view ? { ...b, done: true } : b)) },
+    plan: p.plan && { ...p.plan, blocks: p.plan.blocks.map((b) => (b.kind === 'video' && b.view === look.view ? { ...b, done: true, skipped: look.skipped } : b)) },
   }));
 }
 

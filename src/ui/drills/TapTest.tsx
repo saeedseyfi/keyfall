@@ -138,11 +138,12 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
       />
     );
   }
+  const music = !echo || phase === 'judged';
   return (
-    <div className="drill">
+    <div className="drill beside">
       <p className="drill-q">{echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.'}</p>
-      {(!echo || phase === 'judged') && <StaticSheet def={def} marks={result?.offsets.map((o) => o !== null)} label="The rhythm" />}
-      <p className="drill-cue">{beat || (phase === 'listen' ? 'Listen' : phase === 'tap' ? (echo ? 'Now play it' : 'Play') : '\u00a0')}</p>
+      {music && <StaticSheet def={def} marks={result?.offsets.map((o) => o !== null)} label="The rhythm" />}
+      <p className={`drill-cue ${music ? '' : 'main'}`}>{beat || (phase === 'listen' ? 'Listen' : phase === 'tap' ? (echo ? 'Now play it' : 'Play') : '\u00a0')}</p>
       <Keyboard lo={48} hi={71} expected={MARKED} flash={heard ? HEARD : undefined} labels="none" className="lesson-keys" />
       <p className={`feedback ${result && result.missed === 0 ? 'good' : ''}`} aria-live="polite">
         {result ? verdict(result, echo) : '\u00a0'}

@@ -95,7 +95,7 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome, once }: { spec:
   const [lo, hi] = rangeFor(item.tonic - 5, item.tonic + 12);
   const expected = reveal && !done ? new Map([[item.notes[got], 'L' as const]]) : undefined;
   return (
-    <div className="drill">
+    <div className="drill beside">
       <p className="drill-q">
         In {KEYS[item.key].label}: hear the chord and the tune, then play the tune on your piano. It has {item.notes.length} notes.
       </p>
@@ -117,7 +117,7 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome, once }: { spec:
       <p className={`feedback ${done ? 'good' : ''}`} aria-live="polite">
         {done ? (misses ? 'Got it.' : 'Right first time.') : misses && got === 0 ? 'Not that one. Start again from the first note.' : '\u00a0'}
       </p>
-      <Keyboard lo={lo} hi={hi} expected={expected} flash={flash} labels="none" className="lesson-keys" />
+      <Keyboard lo={lo} hi={hi} expected={expected} flash={flash} labels="none" className="lesson-keys main" />
       <div className="row">
         {done && (
           <button className="btn primary" onClick={next}>

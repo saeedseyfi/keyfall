@@ -21,17 +21,17 @@ function PlanRow({ block, now }: { block: Block; now: boolean }) {
   const body = (
     <>
       <span className="lesson-mark" aria-hidden="true">
-        {block.done && <CheckIcon />}
+        {block.done && !block.skipped && <CheckIcon />}
       </span>
       <span className="lesson-text">
         <span className="muted">{what}</span>
         <span className="lesson-title">{title}</span>
       </span>
-      <span className="muted">{block.done ? 'Done' : minutesText(block.minutes)}</span>
+      <span className="muted">{block.skipped ? 'Not today' : block.done ? 'Done' : minutesText(block.minutes)}</span>
     </>
   );
   return block.done ? (
-    <span className="lesson-row done">{body}</span>
+    <span className={`lesson-row ${block.skipped ? 'skipped' : 'done'}`}>{body}</span>
   ) : (
     <a className={`lesson-row ${now ? 'next' : ''}`} href={`#now-${block.id}`}>
       {body}

@@ -351,7 +351,7 @@ export function gradeOf(marks: number): 'Distinction' | 'Merit' | 'Pass' | null 
 
 // Today -----------------------------------------------------------------------------------
 
-export type Block = { id: string; minutes: number; done?: boolean } & (
+export type Block = { id: string; minutes: number; done?: boolean; /** Put off to another day, so done with. */ skipped?: boolean } & (
   | { kind: 'lesson'; lesson: string }
   /** Activities to play for real. `review` ones are proven and come back to be kept. */
   | { kind: 'prove'; title: string; items: string[]; review?: boolean }
