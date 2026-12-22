@@ -172,7 +172,8 @@ export function Options() {
           label="Minutes a day"
           value={s.dailyGoal}
           onChange={(v) => set({ dailyGoal: v })}
-          options={[10, 20, 30, 45].map((m) => ({ value: m, label: `${m} min` }))}
+          // With the goal kept from an earlier version, which offered others.
+          options={[...new Set([10, 20, 30, 45, s.dailyGoal])].sort((a, b) => a - b).map((m) => ({ value: m, label: `${m} min` }))}
         />
         <label className="check">
           <input type="checkbox" checked={s.film} onChange={(e) => set({ film: e.target.checked })} />
