@@ -607,7 +607,10 @@ export const UNITS: Unit[] = [
     lesson('hairpins', 'Crescendo, diminuendo and balance', 'Growing, fading, and a tune over chords.', ['expr.hairpins', 'tech.balance'], [
       read('Hairpins', 'A crescendo, an opening wedge, grows louder little by little. A diminuendo, a closing wedge, grows softer.'),
       wait('Growing and fading', 'Grow to forte, then fade back to piano.', HAIRPINS, LIGHTS),
-      read('Tune over chords', 'When one hand has the tune and the other accompanies, play the tune a little louder, so it sings over the chords.'),
+      read('Tune over chords', [
+        'When one hand has the tune and the other accompanies, play the tune a little louder, so it sings over the chords.',
+        'Keyfall hears both hands as one sound, so ask your teacher whether the tune comes through.',
+      ]),
       inTime('Tune and chords', 'Right hand mezzo forte, left hand piano.', BALANCE, { ...SHEET, tempo: 0.8 }),
     ]),
     lesson('listen-back', 'Listening back', 'Hear yourself as a listener would.', ['practice.listen-back', 'practice.goal'], [
@@ -676,6 +679,7 @@ export const UNITS: Unit[] = [
       read('Changing the pedal', [
         'The right pedal keeps notes sounding after the keys come up. Change it just after each new chord: play the chord, lift the pedal and press it straight back down, so the sounds join without blurring.',
         'Listen for the change: if two chords run into each other, bring the pedal all the way up before you press it again.',
+        'Keyfall doesn’t check the pedal. Play it for your teacher.',
       ]),
       inTime('Canon in C', 'Change the pedal on the first beat of each bar, just after the left hand plays.', song('canon-in-c'), { ...SHEET, tempo: 0.8 }),
     ]),

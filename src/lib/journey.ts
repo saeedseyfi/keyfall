@@ -278,18 +278,19 @@ export type SkillState = 'ahead' | 'learning' | 'proven' | 'teacher' | 'filmed';
 
 /**
  * Where a skill stands. One the path proves counts once a proof of it is proven, one only a
- * teacher can judge once a teacher marks it secure, and any other with its lesson. 'filmed'
- * is a teacher's skill that has come out right on video and waits for the teacher.
+ * teacher can judge once a teacher marks it secure or signs off a proof of it, and any other
+ * with its lesson. 'filmed' is a teacher's skill that has come out right on video and waits
+ * for the teacher.
  */
 export function skillState(s: JourneyState, skill: { id: string; judge: string }, secure: (id: string) => boolean): SkillState {
   if (secure(skill.id)) return 'proven';
   const taught = PATH.some((u) => u.unit.lessons.some((l) => l.teaches.includes(skill.id) && isDone(s, l.id)));
   const proofs = PATH.flatMap((u) => u.proofs.filter((p) => p.skills.includes(skill.id)));
-  if (proofs.some((p) => proofStatus(s, p).state === 'proven')) return 'proven';
+  const forTeacher = skill.judge === 'teacher';
+  if (proofs.some((p) => (forTeacher ? s.signed[p.id] : proofStatus(s, p).state === 'proven'))) return 'proven';
   if (!taught) return 'ahead';
-  if (proofs.length) return 'learning';
-  if (skill.judge !== 'teacher') return 'proven';
-  return FILMED[skill.id]?.every((v) => rightOnFilm(s.looks, v) >= GOOD_DAYS) ? 'filmed' : 'teacher';
+  if (forTeacher) return FILMED[skill.id]?.every((v) => rightOnFilm(s.looks, v) >= GOOD_DAYS) ? 'filmed' : 'teacher';
+  return proofs.length ? 'learning' : 'proven';
 }
 
 // Tests -----------------------------------------------------------------------------------
