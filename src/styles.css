@@ -2068,6 +2068,11 @@ textarea.text-input {
     flex-direction: row;
     gap: 14px;
   }
+  /* The words beside the buttons give way first. */
+  .screen-foot .go-on .row {
+    flex: none;
+    max-width: calc(100% - 120px);
+  }
   .go-on .btn.primary.big {
     min-height: 44px;
     padding: 8px 20px;
