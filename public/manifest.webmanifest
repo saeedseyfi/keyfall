@@ -27,14 +27,14 @@
       "sizes": "1280x800",
       "type": "image/jpeg",
       "form_factor": "wide",
-      "label": "Minuet in G: the sheet music scrolls above the falling notes of each hand"
+      "label": "Learning Minuet in G step by step: each note takes the colour of its hand as you play it"
     },
     {
       "src": "screenshots/narrow.jpg",
       "sizes": "780x1688",
       "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Minuet in G on a phone: the sheet music above the falling notes"
+      "label": "Today’s practice on a phone: a plan to work through, one block after another"
     }
   ]
 }
