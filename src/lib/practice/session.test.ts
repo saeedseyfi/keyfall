@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Source } from '../input/hub';
 import { buildScore } from '../music/parse';
 import type { SongDef } from '../music/score';
 import {
@@ -59,8 +58,8 @@ const RH_PRESSES: [number, number][] = [
   [6000, 72],
 ];
 
-/** A right-hand session against a goal, played through in Play mode from `source`; `during` runs after the second note. */
-function playThrough(config: Partial<SessionConfig>, goal: Goal, source?: Source, during?: (s: PracticeSession) => void): RunResult {
+/** A right-hand session against a goal, played through in Play mode; `during` runs after the second note. */
+function playThrough(config: Partial<SessionConfig>, goal: Goal, during?: (s: PracticeSession) => void): RunResult {
   const { score } = setup();
   const s = new PracticeSession(score, { mode: 'play', hands: 'R', countIn: false, ...config }, goal);
   const finished: RunResult[] = [];
@@ -69,7 +68,7 @@ function playThrough(config: Partial<SessionConfig>, goal: Goal, source?: Source
   let t = 0;
   RH_PRESSES.forEach(([at, midi], i) => {
     t = run(s, t, at);
-    s.noteOn(midi, at, source);
+    s.noteOn(midi, at);
     if (i === 1) during?.(s);
   });
   run(s, t, 9000);
@@ -239,7 +238,7 @@ describe('stars against a goal', () => {
     expect(starCap({ ...step, tempo: 0.5 }, step, 2)).toEqual({ max: 1, reason: 'tempo' });
   });
 
-  it('caps the stars of a run with more help than the goal, and of one played on screen', () => {
+  it('caps the stars of a run with more help than the goal', () => {
     const full = { mode: 'play', hands: 'both', tempo: 1 } as const;
     const sheet: Goal = { ...full, guide: 'sheet' };
     expect(starCap({ ...full, guide: 'sheet' }, sheet, 2)).toEqual({ max: 3, reason: null });
@@ -248,30 +247,21 @@ describe('stars against a goal', () => {
     expect(starCap({ ...full, guide: 'notes' }, SONG_GOAL, 2)).toEqual({ max: 2, reason: 'guide' });
     expect(starCap({ ...full, guide: 'lights' }, SONG_GOAL, 2)).toEqual({ max: 3, reason: null });
     expect(starCap({ ...full, guide: 'notes' }, full, 2)).toEqual({ max: 3, reason: null });
-    expect(starCap({ ...full, onScreen: true }, SONG_GOAL, 2)).toEqual({ max: 1, reason: 'input' });
     // The lowest cap counts.
     expect(starCap({ ...full, tempo: 0.8, guide: 'notes' }, sheet, 2)).toEqual({ max: 1, reason: 'guide' });
     expect(starCap({ ...full, tempo: 0.7, guide: 'lights' }, sheet, 2)).toEqual({ max: 1, reason: 'tempo' });
   });
 
-  it('caps a run played on the computer keys or the screen at one star', () => {
-    expect(playThrough({}, RH_GOAL, 'midi')).toMatchObject({ accuracy: 1, stars: 3, capped: null, input: 'piano' });
-    expect(playThrough({}, RH_GOAL, 'mic')).toMatchObject({ stars: 3, input: 'piano' });
-    expect(playThrough({}, RH_GOAL, 'keys')).toMatchObject({ accuracy: 1, stars: 1, capped: 'input', input: 'screen' });
-    expect(playThrough({}, RH_GOAL, 'touch')).toMatchObject({ stars: 1, capped: 'input', input: 'screen' });
-    expect(playThrough({}, RH_GOAL)).toMatchObject({ stars: 3, capped: null, input: null });
-  });
-
   it('counts the most help shown while a run is under way', () => {
     const goal: Goal = { ...RH_GOAL, guide: 'sheet' };
-    expect(playThrough({ guide: 'sheet' }, goal, 'midi')).toMatchObject({ stars: 3, guide: 'sheet' });
-    expect(playThrough({ guide: 'lights' }, goal, 'midi')).toMatchObject({ stars: 2, capped: 'guide', guide: 'lights' });
+    expect(playThrough({ guide: 'sheet' }, goal)).toMatchObject({ stars: 3, guide: 'sheet' });
+    expect(playThrough({ guide: 'lights' }, goal)).toMatchObject({ stars: 2, capped: 'guide', guide: 'lights' });
     // Falling notes shown for a moment mid-run count, though hidden again.
     const peek = (s: PracticeSession) => {
       s.setConfig({ guide: 'notes' });
       s.setConfig({ guide: 'sheet' });
     };
-    expect(playThrough({ guide: 'sheet' }, goal, 'midi', peek)).toMatchObject({ stars: 1, capped: 'guide', guide: 'notes' });
+    expect(playThrough({ guide: 'sheet' }, goal, peek)).toMatchObject({ stars: 1, capped: 'guide', guide: 'notes' });
 
     // Help put away before the run begins, or before starting over, doesn't count.
     const { score } = setup();
@@ -361,14 +351,32 @@ describe('loops and seeking', () => {
   it('wraps around a loop and reports each pass', () => {
     const { s } = setup({ mode: 'play', hands: 'R', countIn: false });
     const passes: number[] = [];
-    s.onPass((n) => passes.push(n));
+    s.onPass((share) => passes.push(share));
     s.setConfig({ loop: { start: 0, end: 4 } });
     s.play(0);
     run(s, 0, 4200);
-    expect(passes).toEqual([1]);
+    expect(passes).toEqual([0]);
     expect(s.pos).toBeLessThan(0.5);
     expect(s.status[0]).toBe(PENDING);
-    expect(s.lastPassAccuracy).toBe(0);
+  });
+
+  it('counts in each pass, and counts notes in time as right however closely', () => {
+    const { s, score } = setup({ mode: 'play', hands: 'R', countIn: true });
+    const passes: number[] = [];
+    s.onPass((share) => passes.push(share));
+    s.setConfig({ loop: { start: 0, end: 4 } });
+    s.play(0);
+    let t = run(s, 0, 4000);
+    expect(s.countingIn).toBe(false);
+    for (const n of score.notes.filter((x) => x.hand === 'R' && x.start < 4)) {
+      const at = 4000 + n.start * 1000 + 120;
+      t = run(s, t, at);
+      expect(s.noteOn(n.midi, at)?.kind).toBe('good');
+    }
+    run(s, t, 8050);
+    expect(passes).toEqual([1]);
+    expect(s.countingIn).toBe(true);
+    expect(s.pos).toBe(0);
   });
 
   it('starts a fresh run when seeking', () => {
@@ -406,66 +414,44 @@ describe('unison', () => {
     const { score } = buildScore({ ...def, rh: 'C4q D4 E4 F4 | G4w', lh: 'C4q B3 A3 G3 | F3w' });
     const s = new PracticeSession(score, { mode: 'play', hands: 'both', countIn: false });
     s.play(0);
-    expect(s.noteOn(60, 0, 'midi')?.kind).toBe('perfect');
+    expect(s.noteOn(60, 0)?.kind).toBe('perfect');
     expect(s.stats.hit).toBe(2);
     run(s, 0, 600);
     expect(s.stats.missed).toBe(0);
   });
 });
 
-describe('touch', () => {
-  const marked = buildScore({ id: 'm', title: 'm', composer: 'm', level: 1, bpm: 60, time: [4, 4], rh: "!p C4q D4 E4 F4' | !f G4w" }).score;
+describe('slips', () => {
+  const four = buildScore({ id: 'slips', title: 's', composer: 's', level: 1, bpm: 60, time: [4, 4], rh: 'C4q D4 E4 F4 | G4q F4 E4 D4 | C4q E4 G4 E4 | C4w' }).score;
 
-  it('judges dynamics and staccato from a MIDI keyboard', () => {
-    const s = new PracticeSession(marked, { mode: 'wait' });
-    const vel = [0.35, 0.35, 0.35, 0.35, 0.8];
-    marked.notes.forEach((n, i) => {
-      s.noteOn(n.midi, i * 1000, 'midi', vel[i]);
-      s.noteOff(n.midi, i * 1000 + (n.staccato ? 200 : 990));
-    });
-    const r = s.result();
-    expect(r.touch?.dynamics).toEqual({ right: 1, total: 1 });
-    expect(r.touch?.staccato).toEqual({ right: 1, total: 1 });
-    expect(r.touchMarks).toBe(true);
+  it('counts missed notes and wrong keys by bar', () => {
+    const s = new PracticeSession(four, { mode: 'play', countIn: false });
+    const finished: RunResult[] = [];
+    s.onFinish((r) => finished.push(r));
+    s.play(0);
+    let t = 0;
+    for (const n of four.notes) {
+      const at = n.start * 1000;
+      t = run(s, t, at);
+      // The third bar's E and G are left out, and a wrong key is played in the second.
+      if (n.start === 9 || n.start === 10) continue;
+      s.noteOn(n.midi, at);
+      if (n.start === 5) s.noteOn(70, at + 300);
+    }
+    run(s, t, 18000);
+    expect(finished[0].slips).toEqual([
+      [2, 1],
+      [3, 2],
+    ]);
   });
 
-  it('has no touch to judge from the computer keys', () => {
-    const s = new PracticeSession(marked, { mode: 'wait' });
-    marked.notes.forEach((n, i) => s.noteOn(n.midi, i * 1000, 'keys', 0.75));
-    expect(s.result().touch).toBeNull();
-  });
-});
-
-describe('take', () => {
-  const marked = buildScore({ id: 'm', title: 'm', composer: 'm', level: 1, bpm: 60, time: [4, 4], rh: 'C4q D4 E4 F4 | G4w' }).score;
-  const run = (s: PracticeSession, from: number, to: number) => {
-    for (let t = from; t < to; t += 16) s.update(t);
-    s.update(to);
-  };
-
-  it('keeps every key of a run in run time, without its pauses or the microphone', () => {
-    const s = new PracticeSession(marked, { mode: 'wait' });
-    s.update(0);
-    s.noteOn(60, 0, 'midi', 0.4);
-    run(s, 16, 1000);
-    s.noteOff(60, 1000);
-    s.pause();
-    s.update(5000);
-    s.play(5000);
-    s.noteOn(62, 5000, 'keys', 0.75);
-    s.noteOn(64, 5010, 'mic', 0.7);
-    s.noteOn(70, 5040, 'keys', 0.75);
-    run(s, 5056, 5500);
-    const take = s.result().take;
-    expect(take.map((n) => n.midi)).toEqual([60, 62, 70]);
-    expect(take[0]).toMatchObject({ velocity: 0.4, at: 0 });
-    expect(take[0].end).toBeCloseTo(1000, 3);
-    expect(take[1].at).toBeCloseTo(1000, 3);
-    expect(take[2].at).toBeCloseTo(1040, 3);
-    // Keys still down at the end close with the run.
-    expect(take[1].end).toBeCloseTo(1500, 3);
+  it('counts wrong keys at the note the music waits for, afresh with each run', () => {
+    const s = new PracticeSession(four, { mode: 'wait' });
+    s.noteOn(60, 0);
+    s.noteOn(61, 10);
+    s.noteOn(63, 20);
+    expect(s.result().slips).toEqual([[1, 2]]);
     s.restart();
-    expect(s.result().take).toEqual([]);
+    expect(s.result().slips).toEqual([]);
   });
 });
-

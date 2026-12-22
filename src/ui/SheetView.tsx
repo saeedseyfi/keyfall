@@ -101,7 +101,7 @@ export function SheetView({ session, height, showFingers, userHands, loop, onSee
 
   useFrame(() => {
     const s = session;
-    const tx = cursorX - (layout.x0 + s.pos * layout.pxPerBeat);
+    const tx = cursorX - layout.xOf(s.pos);
     group.current?.setAttribute('transform', `translate(${tx.toFixed(1)} 0)`);
     // The fixed clef header appears once the piece's own opening has scrolled under it.
     const opacity = Math.round(Math.max(0, Math.min(1, 1 - tx / layout.sp)) * 20) / 20;
@@ -180,9 +180,9 @@ export function SheetView({ session, height, showFingers, userHands, loop, onSee
           {loop && (
             <rect
               className="loop-shade"
-              x={layout.x0 + loop.start * layout.pxPerBeat}
+              x={layout.xOf(loop.start)}
               y={sysTop}
-              width={(loop.end - loop.start) * layout.pxPerBeat}
+              width={layout.xOf(loop.end) - layout.xOf(loop.start)}
               height={sysBottom - sysTop}
               rx={6}
             />

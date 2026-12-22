@@ -27,18 +27,50 @@ describe('since the last lesson', () => {
     expect(s.days.length).toBe(7);
   });
 
-  it('lists the lessons finished and the pieces played since', () => {
+  it('lists what was finished, played, proven and tested since', () => {
+    const run = (good: string[], on: string) => ({ good, last: { on, score: 0.9, good: true }, tries: 4 });
     const p = progress({
       lessons: { beat: { stars: 2, at: '2026-12-16T10:00:00' }, 'find-c': { stars: 3, at: '2026-12-01T10:00:00' }, eighths: { stars: 0, at: '2026-12-17T10:00:00' } },
-      songs: { twinkle: { stars: 1, best: 0.8, plays: 4, last: '2026-12-19T10:00:00', hands: {} }, 'hot-cross-buns': { stars: 3, best: 1, plays: 2, last: '2026-12-02T10:00:00', hands: {} } },
+      runs: {
+        'mary-had-a-little-lamb': run(['2026-12-15', '2026-12-17', '2026-12-19'], '2026-12-19'),
+        'lightly-row': run(['2026-12-20'], '2026-12-20'),
+        'keys-white': run([], '2026-12-18'),
+        'hot-cross-buns': run(['2026-12-02'], '2026-12-02'),
+      },
+      checks: { keyboard: { on: '2026-12-18', marks: 121, best: 121, passed: '2026-12-18' }, rhythm: { on: '2026-12-02', marks: 90, best: 90 } },
     });
     const s = sinceLastLesson(p, NOW);
     expect(s.lessons.map((l) => l.id)).toEqual(['beat']);
-    expect(s.songs.map((x) => x.id)).toEqual(['twinkle']);
+    expect(s.played.map((x) => [x.id, x.days])).toEqual([
+      ['lightly-row', 1],
+      ['mary-had-a-little-lamb', 3],
+    ]);
+    expect(s.drills.map((x) => x.id)).toEqual(['keys-white']);
+    expect(s.proven.map((x) => x.id)).toContain('mary-had-a-little-lamb');
+    expect(s.proven.map((x) => x.id)).not.toContain('lightly-row');
+    expect(s.tests).toEqual([{ unit: 'keyboard', title: 'The keyboard and the beat', marks: 121, passed: true }]);
+    const text = summaryText(p, NOW);
+    expect(text).toContain('Lightly Row (right on 1 of 3 days)');
+    expect(text).toContain('Test on The keyboard and the beat: 121 of 150, passed.');
   });
 });
 
 describe('summary text', () => {
+  it('says what the latest film of each view showed', () => {
+    const text = summaryText(
+      progress({
+        looks: [
+          { on: '2026-12-01', view: 'body', good: [], fix: ['seat-high'] },
+          { on: '2026-12-16', view: 'right', good: ['wrist'], fix: ['fingers-low'] },
+          { on: '2026-12-19', view: 'right', good: ['wrist', 'knuckles'], fix: ['fingers-low'] },
+          { on: '2026-12-20', view: 'left', good: [], fix: [], skipped: true },
+        ],
+      }),
+      NOW,
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('On video'))).toEqual(['On video, right hand: wrist level, knuckles up; to work on: fingers curved.']);
+  });
+
   it('lists practice, tasks and marks', () => {
     const p = progress({
       days: { '2026-12-20': 600 },

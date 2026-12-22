@@ -7,11 +7,11 @@ import { KEYS, degreeMidi, playbackItem, type PlaybackSpec } from '../../lib/mus
 import { rangeFor } from '../geometry';
 import { PlayIcon } from '../Icons';
 import { Keyboard } from '../Keyboard';
-import { DrillSummary, useDrillSet } from './set';
+import { DrillSummary, useDrillSet, type DrillProps } from './set';
 
 const BPM = 80;
 
-export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; count?: number; onDone?: (stars: number) => void }) {
+export function PlaybackTest({ spec, count = 4, onDone, outcome, once }: { spec: PlaybackSpec } & DrillProps) {
   const set = useDrillSet(count, onDone);
   const item = useMemo(() => playbackItem(spec, set.seed + set.at), [spec, set.seed, set.at]);
   const [heard, setHeard] = useState(false);
@@ -44,6 +44,8 @@ export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; 
       const s = live.current;
       if (!e.on || !s.heard || s.done || e.time < busyUntil.current) return;
       if (e.midi !== s.item.notes[s.got]) {
+        // The microphone can take a partial or the last note for a key: only a sure one is wrong.
+        if (e.source === 'mic' && !e.sure) return;
         show(e.midi, 'bad');
         setMisses(s.misses + 1);
         setGot(0);
@@ -81,6 +83,8 @@ export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; 
       <DrillSummary
         stars={set.stars}
         line={`${Math.round((set.total / count) * 100)}% over ${count} tunes.`}
+        outcome={outcome}
+        once={once}
         onAgain={() => {
           reset();
           set.again();
@@ -91,9 +95,9 @@ export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; 
   const [lo, hi] = rangeFor(item.tonic - 5, item.tonic + 12);
   const expected = reveal && !done ? new Map([[item.notes[got], 'L' as const]]) : undefined;
   return (
-    <div className="drill">
+    <div className="drill beside">
       <p className="drill-q">
-        In {KEYS[item.key].label}: hear the chord and the tune, then play the tune. It has {item.notes.length} notes.
+        In {KEYS[item.key].label}: hear the chord and the tune, then play the tune on your piano. It has {item.notes.length} notes.
       </p>
       <div className="row">
         <button className="btn" onClick={() => play(!heard)}>
@@ -113,7 +117,7 @@ export function PlaybackTest({ spec, count = 4, onDone }: { spec: PlaybackSpec; 
       <p className={`feedback ${done ? 'good' : ''}`} aria-live="polite">
         {done ? (misses ? 'Got it.' : 'Right first time.') : misses && got === 0 ? 'Not that one. Start again from the first note.' : '\u00a0'}
       </p>
-      <Keyboard lo={lo} hi={hi} expected={expected} flash={flash} labels="none" className="lesson-keys" />
+      <Keyboard lo={lo} hi={hi} expected={expected} flash={flash} labels="none" className="lesson-keys main" />
       <div className="row">
         {done && (
           <button className="btn primary" onClick={next}>

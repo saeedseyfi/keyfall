@@ -64,53 +64,34 @@ export const CableIcon = () => (
     <path d="M9 15v2a4 4 0 0 0 4 4h2a4 4 0 0 0 4-4V9" />
   </Icon>
 );
-export const KeysIcon = () => (
+export const TodayIcon = () => (
   <Icon>
-    <rect x="3" y="5" width="18" height="14" rx="2" />
-    <path d="M7 5v8M12 5v8M17 5v8M7 13v6M12 13v6M17 13v6" />
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+    <path d="M3.5 9.5h17M8 3v4M16 3v4M9 15l2.2 2.2L15.5 13" />
   </Icon>
 );
-export const HomeIcon = () => (
+export const PathIcon = () => (
   <Icon>
-    <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />
+    <circle cx="6" cy="19" r="2.5" />
+    <circle cx="18" cy="5" r="2.5" />
+    <path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" />
   </Icon>
 );
-export const SongsIcon = () => (
+export const ProgressIcon = () => (
   <Icon>
-    <path d="M9 18V5l11-2v13" />
-    <circle cx="6.5" cy="18" r="2.5" />
-    <circle cx="17.5" cy="16" r="2.5" />
+    <path d="M4 20V11M10 20V4M16 20v-7M22 20H2" />
   </Icon>
 );
-export const CourseIcon = () => (
-  <Icon>
-    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
-    <path d="M4 20.5A2.5 2.5 0 0 0 6.5 21H20" />
-  </Icon>
-);
-export const TrainerIcon = () => (
-  <Icon>
-    <path d="M3 7h18M3 11h18M3 15h18" />
-    <ellipse cx="14" cy="13" rx="3" ry="2.2" fill="currentColor" stroke="none" />
-  </Icon>
-);
-export const FreeIcon = () => (
-  <Icon>
-    <path d="M4 20c4-1 5-6 8-8s5-1 8-6" />
-    <circle cx="20" cy="6" r="1.5" fill="currentColor" />
+export const LockIcon = () => (
+  <Icon size={16}>
+    <rect x="5" y="11" width="14" height="9.5" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
   </Icon>
 );
 export const OptionsIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="3" />
     <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-  </Icon>
-);
-export const TeacherIcon = () => (
-  <Icon>
-    <circle cx="9" cy="7.5" r="3.5" />
-    <path d="M2.5 20.5a6.5 6.5 0 0 1 13 0" />
-    <path d="M15.5 4.5h6v8h-4" />
   </Icon>
 );
 export const FreezeIcon = () => (

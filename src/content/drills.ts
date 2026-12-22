@@ -31,9 +31,9 @@ export const RHYTHM_LEVELS: RhythmLevel[] = [
 ];
 
 export const PLAYBACK_LEVELS: { label: string; spec: PlaybackSpec }[] = [
-  { label: 'Three notes', spec: { keys: ['C', 'G'], span: 3, starts: [0, 2], length: 4 } },
-  { label: 'Three notes, minor too', spec: { keys: ['C', 'G', 'Am'], span: 3, starts: [0, 2], length: 4 } },
-  { label: 'Five notes', spec: { keys: ['C', 'G', 'Am'], span: 5, starts: [0, 4], length: 5 } },
+  { label: 'A tune on three notes', spec: { keys: ['C', 'G'], span: 3, starts: [0, 2], length: 4 } },
+  { label: 'A tune on three notes, minor too', spec: { keys: ['C', 'G', 'Am'], span: 3, starts: [0, 2], length: 4 } },
+  { label: 'A tune on five notes', spec: { keys: ['C', 'G', 'Am'], span: 5, starts: [0, 4], length: 5 } },
 ];
 
 export interface SightLevel {

@@ -1,4 +1,4 @@
-// Judges a rhythm tapped on any key against the rhythm asked for.
+// Judges a rhythm played on one key against the rhythm asked for.
 import type { Windows } from './session';
 
 export interface TapResult {
@@ -16,37 +16,39 @@ export interface TapResult {
   stretch: number;
 }
 
-/** A tap's time in ms, and whether the microphone heard it. */
-export interface Tap {
-  time: number;
-  mic: boolean;
-}
-
-/**
- * The tap times to judge. A microphone also hears taps on the screen and on keys, so its taps
- * count only when there are no others.
- */
-export function tapTimes(taps: readonly Tap[]): number[] {
-  const others = taps.some((t) => !t.mic);
-  return taps.filter((t) => !others || !t.mic).map((t) => t.time);
-}
+/** The fastest and slowest a rhythm may be played back, against its tempo. */
+export const STRETCH = [0.8, 1.25];
 
 /**
  * Matches taps (ms) to a rhythm's onsets (beats). Anchored, tap times count from beat 0 of
- * the rhythm, as after a count-in. Otherwise the first tap stands for the first note and the
- * tempo may stretch by up to a fifth either way, as when tapping back a rhythm from memory.
+ * the rhythm, as after a count-in. Otherwise, as when a rhythm is played back from memory, it
+ * may start anywhere and go a little slower or faster (STRETCH): any two taps can stand for
+ * any two notes, and the pair that makes the most of the rest fit is taken.
  */
 export function judgeTaps(onsets: number[], taps: number[], msPerBeat: number, windows: Windows, anchored: boolean): TapResult {
-  const sorted = [...taps].sort((a, b) => a - b);
-  let stretch = 1;
-  let expected = onsets.map((b) => b * msPerBeat);
-  let times = sorted;
-  if (!anchored && onsets.length && sorted.length) {
-    const span = (onsets[onsets.length - 1] - onsets[0]) * msPerBeat;
-    if (sorted.length >= 2 && span > 0) stretch = Math.max(0.8, Math.min(1.25, (sorted[sorted.length - 1] - sorted[0]) / span));
-    expected = onsets.map((b) => (b - onsets[0]) * msPerBeat * stretch);
-    times = sorted.map((t) => t - sorted[0]);
+  const times = [...taps].sort((a, b) => a - b);
+  const at = (from: number, stretch: number) => match(onsets.map((b) => from + b * msPerBeat * stretch), times, windows, stretch);
+  if (anchored || !onsets.length || !times.length) return at(0, 1);
+  let best = at(times[0] - onsets[0] * msPerBeat, 1);
+  let free = best;
+  for (let i = 0; i < onsets.length; i++) {
+    for (let j = i + 1; j < onsets.length; j++) {
+      for (let a = 0; a < times.length; a++) {
+        for (let b = a + 1; b < times.length; b++) {
+          const stretch = (times[b] - times[a]) / ((onsets[j] - onsets[i]) * msPerBeat);
+          if (stretch < 0.4 || stretch > 2.5) continue;
+          const r = at(times[a] - onsets[i] * msPerBeat * stretch, stretch);
+          if (r.accuracy > free.accuracy + 1e-9) free = r;
+          if (stretch >= STRETCH[0] && stretch <= STRETCH[1] && r.accuracy > best.accuracy + 1e-9) best = r;
+        }
+      }
+    }
   }
+  // The right rhythm at quite another tempo is worth half.
+  return free.accuracy >= 0.8 && free.accuracy > best.accuracy + 0.1 ? { ...free, accuracy: free.accuracy / 2 } : best;
+}
+
+function match(expected: number[], times: number[], windows: Windows, stretch: number): TapResult {
   const used = new Set<number>();
   const offsets = expected.map((e) => {
     let best = -1;

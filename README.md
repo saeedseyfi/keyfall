@@ -1,41 +1,30 @@
 # Keyfall
 
-A piano learning app for the browser. Notes fall onto an on-screen keyboard while the sheet music scrolls past a cursor, and Wait mode holds the music until you play the right keys.
+A piano course for the browser, played on the piano you have. It goes from the first key to the level of ABRSM Grade 1 and RCM Level 1. Keyfall plans each day's practice, listens through the microphone or MIDI, checks your hands and posture on video, and opens the next unit once you have proven the last one.
 
 ## Features
 
-- **Songs**: 20 public-domain pieces in four levels, in Keyfall's own arrangements with fingering. Level 1 is right hand only; level 4 has Für Elise and Bach's Prelude in C.
+- **Today**: one button starts the day's practice. The plan follows from what you have shown so far: a warm-up, a video check when one is due, the next lesson, the piece you are learning, then reading, ear and something proven earlier, in the minutes you chose in Options. It stays the same all day and ticks off what is done.
+- **Path**: 13 units in four stages. A lesson opens when the one before it is done and everything opened so far has had one good run. A unit opens when the one before it is proven: its lessons done, its skills and pieces played right on three different days, and its test passed. What you have proven comes back for review after 7, 14, 30 and 60 days.
+- **Tests**: marked out of 150, as ABRSM marks a grade: 100 to pass, 120 for a merit, 130 for a distinction, with the weight on pieces, then technique, reading and ear. The last test of a stage covers the whole stage. A test you don’t pass can be sat again on another day. If you know a unit already you can sit its test early, and need a distinction to pass.
+- **Lessons**: 50 lessons of short explanations, keys to find, quizzes, ear, rhythm and sight-reading tests, tunes to make up over chords, and pieces. Each lesson teaches skills from the skills map, after the skills they build on, and each piece asks for at most one new thing.
+- **Learning a piece**: a coach takes it in steps: listen, one hand at a time while the music waits for you, hands together, then in time at 60%, 80% and full tempo. When a run goes wrong, it takes out the bars with most of the slips and repeats them slowly until they are right three times running. Falling notes help until reading from the staff is taught; after that the keys light up, and the last steps are read from the sheet alone.
+- **Playing for real**: only this and the drills count as proof. You play from a page of music after one bar of clicks, and Keyfall records and turns the pages. It then reads the recording against the music: which notes were right, where you stopped or went back, the tempo you held, and whether the loud, quiet, short, joined and accented notes came out. The report names the first thing to work on, marks the slips on the music and plays the recording back. A good run of a piece has at least 90% of the notes right at 85% of its tempo, with one stop at most.
+- **Film and check**: every few days you film one hand from the end of the keyboard, or yourself from the side, for 15 seconds. Keyfall finds the joints in each picture and checks the wrist, knuckles and fingers, or the height of the bench, the distance from the keys, the back and the head. The report shows the first thing to change on a picture from the film. Films stay on the device, and Options can leave them out of practice.
+- **Drills**: find a key, read a note, hear higher from lower, a step from a skip, major from minor, two beats from three or smooth from detached, play back a tune or a rhythm, play a rhythm as written, and sight-read a new piece after 30 seconds to look through it. You answer on the piano, except in the ear questions.
 - **Piano sound**: recordings of a real Steinway grand at three dynamics, pp, mf and ff, so a note's tone changes with how hard it is played. Each recording is tuned to read in tune on a tuner from C1 to C6; above C6 the notes keep a smoothed version of the recorded piano's own stretch tuning, as a tuned piano has.
-- **Practice modes**: Wait (the music waits for each note), Play (the music keeps time and your timing is scored) and Listen. Practise each hand alone or both together, at 25% to 150% tempo, with loops, a metronome and a count-in. Each song keeps its setup between visits.
-- **Results**: an accuracy score, a chart of how early or late each note came in Play mode, and up to three stars. A song's three stars take Play mode with both hands at full tempo, read from the sheet without the falling notes; a lesson piece's take the setup the lesson gives it. Notes played on the computer keys or the screen earn one star: the rest take a piano, through MIDI or the microphone. Play mode's timing gets stricter from one stage of the course to the next, and from one song level to the next.
-- **Listening back**: after a run, Listen back plays it: what the microphone heard from an acoustic piano, or the keys played on MIDI, the computer keys or the screen on Keyfall's piano. Save recording writes it to a WAV file. The one thing you note to change next time shows at the top of the piece until you change it.
-- **Mirror**: the camera button on the practice screen shows you as you play, mirrored, with six things to check one at a time: how you sit, your forearms, shoulders, wrists, fingers and thumb. The picture stays on the device.
-- **Touch**: dynamics, hairpins, accents, staccato and slurs are drawn on the sheet and heard in Listen mode. Played on a MIDI keyboard, the results say how many of them came through, from the key velocities and when each key came up.
-- **Views**: falling notes, sheet music, or both, or the music as a page of systems one under another with a cursor moving along them. Played notes turn the hand's colour on the sheet and missed ones turn red. Note names (letters or solfège) and fingering can be shown on the keys. The keys to play light up, which can be turned off, and in the sheet-and-notes view the falling notes fade as you earn stars on a piece. A lesson piece can open with less help, down to the sheet alone, as the course goes on.
-- **Course**: 50 lessons in 13 units over four stages, from finding C to the level of ABRSM Grade 1 and RCM Level 1. Each lesson teaches skills from the skills map, after the skills they build on. Lessons mix short explanations, find-the-key tasks, quizzes, ear, rhythm and sight-reading tests, making up tunes over chords, and pieces. Each piece asks for at most one new thing; help fades within a lesson, and once reading from the staff is taught, each lesson ends with a piece in Play mode from the sheet alone. Lessons on posture, hand shape and a free arm open the camera mirror. A lesson counts as done once every piece and test in it has earned a star.
-- **Trainer**: drills outside the course.
-  - Notes: name notes on the treble or bass staff by playing the key or picking the letter.
-  - Ear: say whether notes go higher or lower, by step or skip, whether a chord or a third is major or minor, whether there are two or three beats in a bar, what changed in a phrase played twice, and how loud and how smooth it was; or play a short tune back by ear after hearing the key's chord.
-  - Rhythm: read a rhythm and tap it with the clicks, or hear one and tap it back, on any key, a pad or the space bar.
-  - Sight-reading: a new piece each time at four levels, from two bars by step to the Grade 1 and Level 1 tests. You get 30 seconds to look through it on a page, then it starts in Play mode without lit keys, and the results say how many bars you kept going through.
-  - Scales: the exams' five-finger patterns, scales, contrary motion, triads, arpeggios and chromatic scale, written out with the usual fingering at the exams' speeds, grouped by the skills they belong to.
-- **Free play**: shows the notes and chord you play, with a metronome and the sustain pedal.
-- **Progress**: stars, practice minutes, a daily goal and a streak, saved in the browser. A missed day spends a streak freeze instead of ending the streak: you start with two and earn one for every seven days in a row, up to three. Options saves a copy of it all to a file and loads it back, on the same device or another.
-- **Teacher**: a page to open at lessons with a teacher. It sums up the practice since the last lesson and copies it as text, keeps the week's tasks (ticked off on Home), and lets the teacher mark the skills Keyfall can't judge, such as posture, hand shape and fingering, with notes from each lesson.
-- **Install and offline**: Keyfall installs as an app from the browser (on iPhone and iPad through Share > Add to Home Screen, in Safari on a Mac through File > Add to Dock) and runs offline once it has loaded. A new version downloads in the background and starts when you choose Update, or the next time you open Keyfall.
+- **Progress**: minutes a day, the days running, the skills map with what is proven, the films and the recordings. A missed day spends a streak freeze instead of ending the streak: you start with two and earn one for every seven days in a row, up to three. Options saves a copy of it all, without the recordings, to a file and loads it back, on the same device or another.
+- **For your teacher**: a part of Progress to open at lessons. It sums up the practice since the last lesson and copies it as text, keeps the week's tasks, which show on Today, and lets the teacher sign off what they have heard and mark the skills an app can't judge, such as posture, hand shape and fingering.
+- **Install and offline**: Keyfall installs as an app from the browser (on iPhone and iPad through Share > Add to Home Screen, in Safari on a Mac through File > Add to Dock) and runs offline once it has loaded. Safari erases what a site has saved after seven days without a visit, and an installed app is spared that; it starts with storage of its own, so the card that offers to install Keyfall also saves a copy of the progress to load there. The first video check loads about 20 MB more, which then works offline too. A new version downloads in the background and starts when you choose Update, or the next time you open Keyfall.
 
-## Playing along
+## Your piano
 
 | Input | How |
 | --- | --- |
+| Microphone | For an acoustic piano, or a digital one through its speakers. The sound check, before the first playing or from Options, makes sure that Keyfall hears the piano and measures how late sound arrives. The metronome ticks above the notes Keyfall listens for, so it can play through the speaker. `bench/README.md` has the accuracy on real recordings. |
 | MIDI keyboard | Connect by USB or Bluetooth and press Connect MIDI. Needs a browser with Web MIDI, such as Chrome or Edge. |
-| Acoustic piano | Keyfall listens through the microphone. Use headphones so the app's own sound is not heard as your playing. A key it hears clearly that the music does not ask for counts as a wrong note when it is within an octave of your part. `bench/README.md` has its accuracy on real recordings. |
-| Computer keys | Z to / play the white keys from C3, with the row above for the black keys. Q to ] carry on an octave higher. |
-| Touch or mouse | Press the keys on screen. |
 
-Keyboard shortcuts while practising: Space plays and pauses, the left and right arrows move a bar, Home goes back to the start.
-
-The Options page has a timing offset for setups where Play mode marks notes late while they sound on time.
+On a computer, Space plays and pauses while practising, the left and right arrows move a bar, and Home goes back to the start.
 
 ## Running it
 
@@ -48,9 +37,10 @@ npm test         # unit tests
 npm run build    # static site in dist/
 npm run preview  # serves dist/, where the service worker runs
 npm run bench:fetch && npm run bench   # microphone benchmark, see bench/README.md
+npm run bench:takes                    # the same recordings, read as takes
 ```
 
-The build uses relative paths, so `dist/` can be served from any folder of any static host. It includes a service worker, `sw.js`, that keeps the app's files for offline use; `npm run dev` doesn't register it. MIDI, the microphone and the service worker need the page to be served over HTTPS or from localhost. MIDI and the microphone also need it opened at its own address: a site that embeds Keyfall in a frame has to allow both.
+The build uses relative paths, so `dist/` can be served from any folder of any static host. It includes a service worker, `sw.js`, that keeps the app's files for offline use; `npm run dev` doesn't register it. MIDI, the microphone, the camera and the service worker need the page to be served over HTTPS or from localhost. The first three also need it opened at its own address: a site that embeds Keyfall in a frame has to allow them.
 
 ## Deploying
 
@@ -62,17 +52,20 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 
 | Path | Contents |
 | --- | --- |
-| `src/lib/music` | Pitch spelling, the text notation parser and the score model |
+| `src/content` | The skills map, the course, the path with what each unit asks to be proven, the songs, the technique and the drills |
+| `src/lib/journey.ts` | The rules of the path: good runs, proofs, locks, tests, reviews and the day's plan |
+| `src/lib/practice` | The practice session, the coach's steps, and the judges of rhythm, touch and made-up tunes |
+| `src/lib/takes` | Reading a finished recording against the music, and the library of recordings |
+| `src/lib/video` | The video checks: finding joints, measuring angles and the film |
+| `src/lib/music` | Pitch spelling, the text notation parser, the score model and generated material |
 | `src/lib/notation` | Sheet music layout and the Bravura glyph outlines |
-| `src/lib/practice` | The practice session: wait and play modes, judging, loops, results |
-| `src/lib/audio` | Audio engine, the piano and the playback scheduler |
-| `src/lib/input` | MIDI, computer keys and microphone pitch detection, merged into one note stream |
-| `src/content` | The song library, the course and the skills map it follows |
-| `src/ui` | Keyboard, falling notes, sheet view and the practice screen |
+| `src/lib/audio` | Audio engine, the piano, the playback scheduler and the tape |
+| `src/lib/input` | MIDI and microphone pitch detection, merged into one note stream, and the camera |
+| `src/ui` | The practice screen, playing for real, reports, drills and the parts they share |
 | `src/pages` | One component per page |
 | `src/sw.js` | The service worker that keeps the app offline |
 | `public` | The web app manifest, the icons, the install dialog's screenshots and the piano's recordings |
-| `bench` | The microphone benchmark: real piano recordings run through the detector and the practice rules |
+| `bench` | The benchmarks: real piano recordings run through the detector and the practice rules, and through the reader of takes |
 
 ## Writing songs
 
@@ -89,8 +82,8 @@ Songs are `SongDef` objects in `src/content/songs.ts`. Each hand is a string of 
 - `|` marks a bar line. Bar lengths are checked against the time signature; `pickup` sets the length of an opening partial bar.
 - Sharps and flats are written on every note. The key signature (`key`, in fifths) only hides the accidentals it implies on the sheet.
 
-`npm test` checks that every song and lesson exercise parses without errors or warnings, and that every song lays out on the sheet. It also checks the course against the skills map: every skill is taught once, after the skills it needs and in a unit of its stage; a piece uses only what has been taught and brings in at most one new thing; help never grows within a lesson; and each ear, sight-reading and creative skill has a test in the lesson that teaches it.
+`npm test` checks that every song and lesson exercise parses without errors or warnings, and that every song lays out on the sheet. It also checks the course against the skills map: every skill is taught once, after the skills it needs and in a unit of its stage; a piece uses only what has been taught and brings in at most one new thing; help never grows within a lesson; and each ear, sight-reading and creative skill has a test in the lesson that teaches it. Every library song has a place on the path, and each unit's proofs ask only for skills its lessons have taught.
 
 ## Licences
 
-Keyfall is under the MIT License (`LICENSE`), except the notation glyphs in `src/lib/notation/glyphs.ts`, which come from the Bravura font and stay under the SIL Open Font License (`licenses/Bravura-OFL.txt`). The music is in the public domain; the arrangements were written for Keyfall. The piano's recordings come from the [University of Iowa Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html), which are free for any project without restrictions. The Fraunces and Figtree typefaces are under the SIL Open Font License. `npm run build` writes the Bravura licence and the licences of the bundled packages (React, React DOM, Scheduler and the two typefaces) to `dist/licenses/`.
+Keyfall is under the MIT License (`LICENSE`), except the notation glyphs in `src/lib/notation/glyphs.ts`, which come from the Bravura font and stay under the SIL Open Font License (`licenses/Bravura-OFL.txt`). The music is in the public domain; the arrangements were written for Keyfall. The piano's recordings come from the [University of Iowa Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html), which are free for any project without restrictions. The Fraunces and Figtree typefaces are under the SIL Open Font License. The video checks run on [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its hand and pose models, under the Apache License 2.0 (`licenses/MediaPipe-Apache-2.0.txt`); `@mediapipe/tasks-vision` stays at 0.10.35, as later versions report their use to Google. `npm run build` writes these licences and those of the bundled packages (React, React DOM, Scheduler, MediaPipe and the two typefaces) to `dist/licenses/`.

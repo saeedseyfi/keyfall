@@ -1,51 +1,94 @@
-import { useEffect, useRef, useState } from 'react';
-import { LESSONS, SCORED, lessonById, type Lesson, type Step, type Unit } from '../content/course';
-import { PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS } from '../content/drills';
+// A lesson, one step at a time: things to read, keys to find on the piano, pieces to play
+// and drills. What it teaches is proven afterwards, by playing it for real.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { activityById } from '../content/activities';
+import { SCORED, lessonById, type Lesson, type Step, type Unit } from '../content/course';
+import { PLAYBACK_LEVELS, RHYTHM_LEVELS } from '../content/drills';
+import { PATH } from '../content/path';
+import { skillById } from '../content/skills';
 import { input } from '../lib/input/hub';
+import { mic } from '../lib/input/mic';
+import { countFor, lastLook, lessonStatus, runOfDrill } from '../lib/journey';
 import { DEFAULT_CONFIG, windowsFor } from '../lib/practice/session';
 import { back } from '../lib/router';
-import { recordLesson, useProgress, useSettings } from '../lib/store';
-import { rangeFor } from '../ui/geometry';
+import { dayKey, recordLesson, recordRun, useProgress, useSettings } from '../lib/store';
+import { faultOf } from '../lib/video/checks';
+import type { View } from '../lib/video/views';
+import { Coach } from '../ui/Coach';
+import { Do, Screen } from '../ui/Do';
 import { EarTest } from '../ui/drills/EarTest';
 import { Improvise } from '../ui/drills/Improvise';
 import { PlaybackTest } from '../ui/drills/PlaybackTest';
 import { TapTest } from '../ui/drills/TapTest';
-import { CheckIcon, CloseIcon, Stars } from '../ui/Icons';
+import { rangeFor } from '../ui/geometry';
+import { CameraIcon, CheckIcon, CloseIcon } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
+import { Listening } from '../ui/Listening';
 import { MiniStaff, miniNotes } from '../ui/MiniStaff';
-import { Mirror } from '../ui/Mirror';
-import { Practice } from '../ui/Practice';
-import { SightReading } from '../ui/SightReading';
+import { Days } from '../ui/Outcome';
+import { VideoCheck } from '../ui/VideoCheck';
+import { useAwake } from '../ui/wake';
+import { NotThere } from './TestPage';
 
 /** Keys shown for find steps: C3 to B5, so each target appears once per octave. */
 const FIND_RANGE: [number, number] = [48, 83];
 
+/** The score of a take that gets a step of a lesson done, short of a good run. */
+const TRIED = 0.4;
+
+const leave = () => back('path');
+
 export function LessonPage({ id }: { id: string }) {
   const found = lessonById(id);
-  if (!found) {
-    return (
-      <div className="page">
-        <h1>Lesson not found</h1>
-        <p>
-          <a href="#courses">See the course</a>
-        </p>
-      </div>
-    );
+  const progress = useProgress();
+  // A lesson under way stays open, whatever it changes.
+  const [status] = useState(() => found && lessonStatus(progress, found.lesson));
+  if (!found || !status) return <NotThere what="This lesson doesn’t exist." onBack={leave} />;
+  if (status.state === 'locked') {
+    const needs = status.needs;
+    const first =
+      needs && 'proof' in needs
+        ? `First get “${needs.proof.title}” right once, playing it for real.`
+        : needs && 'lesson' in needs
+          ? `It comes after “${needs.lesson.title}”.`
+          : needs && 'unit' in needs
+            ? `It opens once you have passed the test of the unit “${needs.unit.unit.title}”.`
+            : '';
+    return <NotThere what={`This lesson isn’t open yet. ${first}`} onBack={leave} />;
   }
-  return <LessonRunner key={id} lesson={found.lesson} unit={found.unit} index={found.index} />;
+  return <LessonRunner key={id} lesson={found.lesson} unit={found.unit} onBack={leave} onDone={leave} />;
 }
 
-function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; index: number }) {
+/** The activity a drill in a lesson is, so that a good set there counts like any other. */
+function activityOf(step: Step): string | null {
+  switch (step.kind) {
+    case 'ear':
+      return `ear-${step.drill}`;
+    case 'tap':
+      return `${step.echo ? 'echo' : 'tap'}-${step.level}`;
+    case 'playback':
+      return `playback-${step.level}`;
+    case 'sight':
+      return `sight-${step.level}`;
+    default:
+      return null;
+  }
+}
+
+export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson; unit: Unit; onBack: () => void; onDone: () => void }) {
+  useAwake();
   const earlier = useProgress().lessons[lesson.id]?.stars ?? 0;
   const [at, setAt] = useState(0);
   const [stepDone, setStepDone] = useState(false);
   const [finished, setFinished] = useState<number | null>(null);
+  const [filming, setFilming] = useState<View | null>(null);
   const stars = useRef(new Map<number, number>());
   const steps = lesson.steps;
   const step = steps[at];
+  const last = at + 1 >= steps.length;
 
   const next = () => {
-    if (at + 1 < steps.length) {
+    if (!last) {
       setAt(at + 1);
       setStepDone(false);
       return;
@@ -57,39 +100,43 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
   };
 
   if (finished !== null) {
-    const following = LESSONS[index + 1];
-    // A lesson finished with a star before stays complete.
+    // A lesson finished before stays complete.
     const complete = finished > 0 || earlier > 0;
+    const undone = steps.findIndex((s, i) => SCORED.has(s.kind) && !stars.current.get(i));
     const again = () => {
-      stars.current.clear();
-      setAt(0);
+      setAt(Math.max(0, undone));
       setStepDone(false);
       setFinished(null);
     };
+    const opened = PATH.flatMap((u) => u.proofs).filter((p) => p.after === lesson.id);
     return (
-      <div className="lesson">
-        <div className="lesson-done">
-          <Stars value={finished} />
-          <h1>{complete ? 'Lesson complete' : 'Not complete yet'}</h1>
-          <p className="muted">{complete ? lesson.title : 'Earn at least one star on every piece and drill in the lesson to complete it.'}</p>
-          <div className="row">
-            {complete ? (
-              following && (
-                <a className="btn primary" href={`#lesson-${following.id}`}>
-                  Next: {following.title}
-                </a>
-              )
-            ) : (
-              <button className="btn primary" onClick={again}>
-                Try the lesson again
-              </button>
-            )}
-            <a className="btn" href="#courses">
-              Back to the course
-            </a>
-          </div>
+      <Screen
+        title={lesson.title}
+        subtitle={unit.title}
+        onBack={onBack}
+        foot={
+          <button className="btn primary big wide" onClick={complete ? onDone : again}>
+            {complete ? 'Carry on' : 'Go back to what’s left'}
+          </button>
+        }
+      >
+        <div className="between">
+          <h2>{complete ? 'Lesson done' : 'Not done yet'}</h2>
+          {!complete && <p>“{steps[Math.max(0, undone)].title}” still needs a run that is mostly right.</p>}
+          {complete && (opened.length > 0 || lesson.teaches.length > 0) && (
+            <>
+              <p>{opened.length ? 'Now make it yours. Get these right on three different days:' : 'You covered:'}</p>
+              <ul className="done-list">
+                {(opened.length ? opened.map((p) => p.title) : lesson.teaches.map((s) => skillById(s)!.title)).map((t) => (
+                  <li key={t}>
+                    {opened.length ? <Days days={0} /> : <CheckIcon />} <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
-      </div>
+      </Screen>
     );
   }
 
@@ -97,48 +144,56 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
     stars.current.set(at, Math.max(stars.current.get(at) ?? 0, s));
     setStepDone(true);
   };
-  const skip = (
-    <button className="btn ghost small" onClick={next}>
-      {at + 1 < steps.length ? 'Next step' : 'Finish'}
-    </button>
-  );
+  const activity = activityOf(step);
+  const drill = {
+    count: step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback' ? (step.count ?? countFor(step.kind)) : undefined,
+    onDone: (s: number, share: number) => {
+      earn(s);
+      if (activity && (step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback')) recordRun(activity, runOfDrill(step.kind, share));
+    },
+  };
+  const where = `${lesson.title} · ${at + 1} of ${steps.length}`;
+  const onward = last ? 'Finish the lesson' : 'Next';
 
-  if (step.kind === 'sight') {
+  // Sight-reading, and pieces the lesson has played for real, are recorded and read.
+  const real = step.kind === 'sight' ? activity : step.kind === 'play' && step.real ? step.song.id : null;
+  if (real) {
     return (
-      <SightReading
+      <Do
         key={at}
-        level={SIGHT_LEVELS[step.level]}
-        title={step.title}
-        subtitle={`${lesson.title} · step ${at + 1} of ${steps.length}`}
-        onBack={() => back('courses')}
-        onResult={(r) => earn(r.complete ? r.stars : 0)}
-        onContinue={next}
-        actions={skip}
+        activity={activityById(real)!}
+        subtitle={where}
+        onBack={onBack}
+        onRun={(run) => earn(run.good ? 3 : run.score >= TRIED ? 1 : 0)}
+        actions={() => (
+          <button className="btn primary" onClick={next}>
+            {onward}
+          </button>
+        )}
       />
     );
   }
 
+  if (filming) return <VideoCheck view={filming} onBack={() => setFilming(null)} onDone={() => setFilming(null)} />;
+
   if (step.kind === 'play') {
+    const config = { mode: DEFAULT_CONFIG.mode, hands: DEFAULT_CONFIG.hands, tempo: DEFAULT_CONFIG.tempo, accompany: false, ...step.config };
+    const guide = step.guide ?? 'notes';
     return (
-      <Practice
+      <Coach
         key={at}
         def={step.song}
-        title={step.title}
-        subtitle={`${lesson.title} · step ${at + 1} of ${steps.length}`}
-        initial={step.config}
-        goal={{
-          mode: step.config?.mode ?? DEFAULT_CONFIG.mode,
-          hands: step.config?.hands ?? DEFAULT_CONFIG.hands,
-          tempo: step.config?.tempo ?? DEFAULT_CONFIG.tempo,
-          guide: step.guide,
-        }}
-        guide={step.guide}
+        title={lesson.title}
+        subtitle={`${unit.title} · ${at + 1} of ${steps.length}`}
+        stages={[{ id: 'step', title: step.title, tip: step.body, config, guide }]}
+        at={0}
+        onStage={() => undefined}
+        goal={{ mode: config.mode, hands: config.hands, tempo: config.tempo, guide }}
         windows={windowsFor(unit.stage)}
-        stars={earlier}
-        onBack={() => back('courses')}
+        onBack={onBack}
         onResult={(r) => earn(r.complete ? r.stars : 0)}
-        onContinue={next}
-        actions={skip}
+        onReady={next}
+        readyLabel={onward}
       />
     );
   }
@@ -146,7 +201,7 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
   return (
     <div className="lesson">
       <header className="lesson-top">
-        <button className="icon-btn" onClick={() => back('courses')} aria-label="Close lesson">
+        <button className="icon-btn" onClick={onBack} aria-label="Close lesson">
           <CloseIcon />
         </button>
         <div className="lesson-progress" role="progressbar" aria-label="Lesson progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={at}>
@@ -160,33 +215,63 @@ function LessonRunner({ lesson, unit, index }: { lesson: Lesson; unit: Unit; ind
         <p className="lesson-crumb muted">
           {unit.title} · {lesson.title}
         </p>
-        {step.kind === 'read' && <ReadStep step={step} />}
+        {step.kind === 'read' && <ReadStep step={step} onFilm={setFilming} />}
         {step.kind === 'find' && <FindStep key={at} step={step} onDone={() => setStepDone(true)} />}
         {step.kind === 'quiz' && <QuizStep key={at} step={step} onDone={() => setStepDone(true)} />}
-        {(step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback' || step.kind === 'improvise') && (
-          <div className="step">
-            <h1>{step.title}</h1>
-            <p>{step.body}</p>
-            {step.kind === 'ear' && <EarTest key={at} drill={step.drill} count={step.count} onDone={earn} />}
-            {step.kind === 'tap' && (
-              <TapTest key={at} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} count={step.count} windows={windowsFor(unit.stage)} onDone={earn} />
-            )}
-            {step.kind === 'playback' && <PlaybackTest key={at} spec={PLAYBACK_LEVELS[step.level].spec} count={step.count} onDone={earn} />}
-            {step.kind === 'improvise' && <Improvise key={at} keyName={step.key} bars={step.bars ?? 4} answer={step.answer} onDone={earn} />}
-          </div>
+        {step.kind === 'ear' && (
+          <StepText step={step}>
+            <EarTest key={at} drill={step.drill} {...drill} />
+          </StepText>
+        )}
+        {step.kind === 'tap' && (
+          <StepText step={step}>
+            <Listening>
+              <TapTest key={at} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} windows={windowsFor(unit.stage)} {...drill} />
+            </Listening>
+          </StepText>
+        )}
+        {step.kind === 'playback' && (
+          <StepText step={step}>
+            <Listening>
+              <PlaybackTest key={at} spec={PLAYBACK_LEVELS[step.level].spec} {...drill} />
+            </Listening>
+          </StepText>
+        )}
+        {step.kind === 'improvise' && (
+          <StepText step={step}>
+            <Listening>
+              <Improvise key={at} keyName={step.key} bars={step.bars ?? 4} answer={step.answer} onDone={earn} />
+            </Listening>
+          </StepText>
         )}
       </main>
       <footer className="lesson-foot">
+        {SCORED.has(step.kind) && !stepDone && (
+          <button className="btn ghost" onClick={next}>
+            Skip for now
+          </button>
+        )}
         <button className="btn primary wide" disabled={step.kind !== 'read' && !stepDone} onClick={next}>
-          {at + 1 < steps.length ? 'Continue' : 'Finish'}
+          {last ? 'Finish the lesson' : 'Continue'}
         </button>
       </footer>
     </div>
   );
 }
 
-function ReadStep({ step }: { step: Extract<Step, { kind: 'read' }> }) {
+function StepText({ step, children }: { step: { title: string; body: string }; children: ReactNode }) {
+  return (
+    <div className="step">
+      <h1>{step.title}</h1>
+      <p>{step.body}</p>
+      {children}
+    </div>
+  );
+}
+
+function ReadStep({ step, onFilm }: { step: Extract<Step, { kind: 'read' }>; onFilm: (view: View) => void }) {
   const settings = useSettings();
+  const look = lastLook(useProgress().looks, step.look ?? 'body');
   const keys = step.keys ?? [];
   const [lo, hi] = keys.length ? rangeFor(Math.min(...keys), Math.max(...keys)) : [48, 72];
   const expected = new Map(keys.map((k) => [k, 'R' as const]));
@@ -204,12 +289,30 @@ function ReadStep({ step }: { step: Extract<Step, { kind: 'read' }> }) {
       {keys.length > 0 && (
         <Keyboard lo={lo} hi={hi} expected={expected} labels={settings.labels === 'solfege' ? 'solfege' : 'letters'} className="lesson-keys" />
       )}
-      {step.mirror && <MirrorStep />}
+      {step.look && look?.on === dayKey() && <p>Filmed today. {look.fix.length ? `To change: ${faultOf(look.fix[0])?.title.toLowerCase()}.` : 'It all looks right.'}</p>}
+      {step.look && (
+        <button className="btn" onClick={() => onFilm(step.look!)}>
+          <CameraIcon /> {look?.on === dayKey() ? 'Film it again' : 'Film and check'}
+        </button>
+      )}
     </div>
   );
 }
 
 function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone: () => void }) {
+  return (
+    <div className="step">
+      <h1>{step.title}</h1>
+      <p>{step.body}</p>
+      <Listening>
+        <Find step={step} onDone={onDone} />
+      </Listening>
+    </div>
+  );
+}
+
+/** Keys to find on the player's own piano; the picture shows those found. */
+function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone: () => void }) {
   const [found, setFound] = useState<number[]>([]);
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
   const [reveal, setReveal] = useState(false);
@@ -222,6 +325,7 @@ function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onD
     let timer = 0;
     let got: number[] = [];
     let complete = false;
+    mic.setExpected(step.targets);
     const show = (midi: number, kind: 'good' | 'bad') => {
       setFlash(new Map([[midi, kind]]));
       window.clearTimeout(timer);
@@ -240,34 +344,26 @@ function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onD
       show(midi, 'bad');
       setMisses((m) => m + 1);
     };
-    // A chord counts when its notes are held together, or tapped within a moment of
-    // each other (a mouse presses one key at a time).
-    const tapped = new Map<number, number>();
+    // A chord counts when its notes sound together, or within a moment of each other.
+    const struck = new Map<number, number>();
     const off = input.subscribe((e) => {
       if (!e.on || complete || e.midi < FIND_RANGE[0] || e.midi > FIND_RANGE[1]) return;
+      const wanted = step.ordered ? e.midi === step.targets[got.length] : step.targets.includes(e.midi);
+      if (!wanted) {
+        // The last key found, still ringing, is no mistake; nor is anything the microphone isn't sure of.
+        if (got.includes(e.midi) || (e.source === 'mic' && !e.sure)) return;
+        miss(e.midi);
+        if (step.ordered) update([]);
+        return;
+      }
       if (step.chord) {
-        if (!step.targets.includes(e.midi)) {
-          miss(e.midi);
-          return;
-        }
-        tapped.set(e.midi, e.time);
-        const sounding = step.targets.filter((t) => input.isHeld(t) || e.time - (tapped.get(t) ?? -Infinity) < 1500);
+        struck.set(e.midi, e.time);
+        const sounding = step.targets.filter((t) => input.isHeld(t) || e.time - (struck.get(t) ?? -Infinity) < 1500);
         update(sounding);
         if (sounding.length === step.targets.length) finish();
         return;
       }
-      if (step.ordered) {
-        if (e.midi !== step.targets[got.length]) {
-          miss(e.midi);
-          update([]);
-          return;
-        }
-      } else if (!step.targets.includes(e.midi)) {
-        miss(e.midi);
-        return;
-      } else if (got.includes(e.midi)) {
-        return;
-      }
+      if (!step.ordered && got.includes(e.midi)) return;
       show(e.midi, 'good');
       update([...got, e.midi]);
       if (got.length === step.targets.length) finish();
@@ -275,6 +371,7 @@ function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onD
     return () => {
       off();
       window.clearTimeout(timer);
+      mic.setExpected([]);
     };
   }, [step]);
 
@@ -286,9 +383,7 @@ function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onD
   const left = step.chord ? null : step.targets.length - found.length;
 
   return (
-    <div className="step">
-      <h1>{step.title}</h1>
-      <p>{step.body}</p>
+    <>
       <p className={`feedback ${done ? 'good' : ''}`} aria-live="polite">
         {done ? (
           <>
@@ -303,12 +398,17 @@ function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onD
         )}
       </p>
       <Keyboard lo={FIND_RANGE[0]} hi={FIND_RANGE[1]} expected={expected} flash={flash} labels="none" className="lesson-keys" />
-      {!done && misses >= 2 && !reveal && (
+      {!done && !reveal && (
         <button className="btn ghost" onClick={() => setReveal(true)}>
-          Show me
+          Show me where
         </button>
       )}
-    </div>
+      {!done && reveal && (
+        <button className="btn ghost" onClick={() => onDoneRef.current()}>
+          I’ve found them
+        </button>
+      )}
+    </>
   );
 }
 
@@ -349,16 +449,3 @@ function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onD
     </div>
   );
 }
-
-/** The camera mirror, opened on request so the camera isn't asked for on every read. */
-function MirrorStep() {
-  const [open, setOpen] = useState(false);
-  return open ? (
-    <Mirror inline />
-  ) : (
-    <button className="btn" onClick={() => setOpen(true)}>
-      Open the mirror
-    </button>
-  );
-}
-

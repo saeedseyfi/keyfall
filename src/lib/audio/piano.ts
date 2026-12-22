@@ -197,6 +197,14 @@ class Piano {
     this.wantEveryKey();
   }
 
+  /** Loads the recordings for these notes, and resolves once each has one or after `ms` at most. */
+  async load(midis: number[], ms: number): Promise<void> {
+    this.prepare(midis);
+    for (const until = performance.now() + ms; performance.now() < until && !midis.every((m) => this.tone(m, 0.7)); ) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
   private wantEveryKey() {
     if (this.everyKey) return;
     this.everyKey = true;

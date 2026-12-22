@@ -87,6 +87,22 @@ describe('layoutSheet', () => {
     expect(xs[1] - xs[0]).toBeGreaterThan(0);
   });
 
+  it('stacks the fingering of a chord like its notes', () => {
+    const { score } = buildScore({ ...def, rh: 'C4+G4w@15 | G4w@5', lh: 'C3+G3w@51 | C3w@5' });
+    const lay = layoutSheet(score, { height: 220, showFingers: true });
+    const at = (name: number, hand: string) => {
+      const n = score.notes.find((x) => x.midi === name && x.hand === hand)!;
+      const text = lay.items.find((i) => i.t === 'text' && i.cls === 'finger' && i.note === n.id);
+      return text?.t === 'text' ? { finger: text.text, y: text.y } : null;
+    };
+    const [low, high] = [at(60, 'R')!, at(67, 'R')!];
+    expect([low.finger, high.finger]).toEqual(['1', '5']);
+    expect(high.y).toBeLessThan(low.y);
+    const [bassLow, bassHigh] = [at(48, 'L')!, at(55, 'L')!];
+    expect([bassLow.finger, bassHigh.finger]).toEqual(['5', '1']);
+    expect(bassHigh.y).toBeLessThan(bassLow.y);
+  });
+
   it('marks an accidental once per bar', () => {
     const { score } = buildScore({ ...def, key: 0, rh: 'F#4q F#4 F4 F#4 | F#4w', lh: 'C3w | C3w' });
     const lay = layoutSheet(score, { height: 220 });

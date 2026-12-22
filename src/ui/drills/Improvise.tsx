@@ -7,7 +7,8 @@ import { playSounds } from '../../lib/audio/sounds';
 import { input } from '../../lib/input/hub';
 import { mic } from '../../lib/input/mic';
 import { KEYS, degreeMidi, rng, type KeyName, type Sound } from '../../lib/music/generate';
-import { judgeImprovisation, type Improvised } from '../../lib/practice/improvise';
+import { heardByMic, judgeImprovisation, type Improvised } from '../../lib/practice/improvise';
+import { store } from '../../lib/store';
 import { rangeFor } from '../geometry';
 import { Stars } from '../Icons';
 import { Keyboard } from '../Keyboard';
@@ -43,21 +44,23 @@ export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: 
 
   useEffect(() => {
     const off = input.subscribe((e) => {
-      if (e.on) played.current.push({ midi: e.midi, time: e.time });
+      if (!e.on || (e.source === 'mic' && !heardByMic(position, e.midi, !!e.sure))) return;
+      played.current.push({ midi: e.midi, time: e.time - store.settings.latencyMs });
     });
     return () => {
       off();
       timers.current.forEach((t) => window.clearTimeout(t));
       piano.cancelScheduled();
-      mic.setExpected([]);
     };
-  }, []);
+  }, [position]);
 
   const start = () => {
     const sounds: Sound[] = answer ? question(keyName, Math.floor(Math.random() * 2 ** 31)) : [];
     const chords = answer ? QA : Array.from({ length: bars }, (_, b) => PATTERN[b % PATTERN.length]);
     chords.forEach((root, b) => {
-      for (const d of [0, 2, 4]) sounds.push({ midi: degreeMidi(keyName, root + d, 3, true), at: b * BAR, dur: BAR - 0.2, velocity: 0.35 });
+      // Where the microphone listens, softly above the player's tune: below it, a chord's partials would cover their notes.
+      const above = mic.state === 'on' && b >= chords.length - total;
+      for (const d of [0, 2, 4]) sounds.push({ midi: degreeMidi(keyName, root + d, above ? 5 : 3, true), at: b * BAR, dur: BAR - 0.2, velocity: above ? 0.2 : 0.35 });
     });
     const beats = chords.length * BAR;
     const out = playSounds(sounds, BPM, { countIn: BAR, pulse: beats, bar: BAR });
@@ -65,7 +68,6 @@ export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: 
     played.current = [];
     setResult(null);
     setPhase(answer ? 'question' : 'playing');
-    if (mic.state === 'on') mic.setExpected(position);
     const now = performance.now();
     timers.current.push(window.setTimeout(() => setPhase('playing'), from - now));
     timers.current.push(
@@ -81,7 +83,6 @@ export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: 
           });
           setResult(r);
           setPhase('done');
-          mic.setExpected([]);
           onDoneRef.current?.(drillStars(r.share));
         },
         out.end - now + 400,

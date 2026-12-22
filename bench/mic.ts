@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { UNITS } from '../src/content/course';
 import { SONGS } from '../src/content/songs';
+import { withoutTicks } from '../src/lib/audio/ticks';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector, type DetectorTuning } from '../src/lib/input/pitch';
 import { scoreOf as parseSong } from '../src/lib/music/parse';
 import type { Hand, Score, ScoreNote, SongDef } from '../src/lib/music/score';
@@ -38,6 +39,7 @@ export const PRESETS: Record<string, Tuning> = {
     inputDelayMs: 0,
     micReach: Infinity,
     onsetEmphasis: false,
+    attackSpread: 0,
     expectedBoost: 1.5,
     expectedEase: 0.6,
     expectedShare: 0.08,
@@ -49,8 +51,9 @@ export const PRESETS: Record<string, Tuning> = {
     sensitivity: 0.5,
     legacyAccept: true,
   },
-  /** As the first benchmark tuned them: fixed loudness floors, a note missed before the microphone's report of it could arrive, and any sure key judged. */
+  /** As the first benchmark tuned them: fixed loudness floors, each attack on its own, a note missed before the microphone's report of it could arrive, and any sure key judged. */
   v1: {
+    attackSpread: 0,
     onsetFloor: 1e-5,
     onsetAbove: 0,
     levelGate: 0.0015,
@@ -92,7 +95,7 @@ export const SILENCE_LEVELS = [-75, -45];
 
 // Audio ----------------------------------------------------------------------------
 
-function readWav(name: string): { rate: number; samples: Float32Array } {
+export function readWav(name: string): { rate: number; samples: Float32Array } {
   const buf = readFileSync(new URL(name, DATA));
   const rate = buf.readUInt32LE(24);
   const n = buf.readUInt32LE(40) / 2;
@@ -110,7 +113,7 @@ function power(x: Float32Array, from = 0, to = x.length): number {
 }
 
 /** `x` with living-room noise added `snr` dB below the power of x[from, to), starting `offset` seconds into the noise. */
-function withNoise(x: Float32Array, rate: number, snr: number, offset: number, from = 0, to = x.length): Float32Array {
+export function withNoise(x: Float32Array, rate: number, snr: number, offset: number, from = 0, to = x.length): Float32Array {
   if (!Number.isFinite(snr)) return x;
   noise ??= readWav('demand-living.wav');
   const src = noise.samples;
@@ -129,7 +132,7 @@ function withNoise(x: Float32Array, rate: number, snr: number, offset: number, f
 }
 
 /** `x` made `db` dB louder (quieter when negative). */
-function scaled(x: Float32Array, db = 0): Float32Array {
+export function scaled(x: Float32Array, db = 0): Float32Array {
   if (db === 0) return x;
   const g = Math.pow(10, db / 20);
   return x.map((v) => v * g);
@@ -144,9 +147,9 @@ interface Heard {
   sure: boolean;
 }
 
-/** Runs the detector as the app does: the latest FFT_SIZE samples, 60 times a second. */
-function listen(
-  x: Float32Array,
+/** Runs the detector as the app does: the latest FFT_SIZE samples with the metronome's ticks cut away, 60 times a second. */
+export function listen(
+  signal: Float32Array,
   rate: number,
   tuning: Tuning,
   expected: (now: number) => ReadonlySet<number>,
@@ -155,6 +158,7 @@ function listen(
   const { sensitivity = 0.5, legacyAccept: _legacy, inputDelayMs: _delay, micReach: _reach, ...rest } = tuning;
   const det = new PitchDetector({ sampleRate: rate, fftSize: FFT_SIZE, tuning: rest });
   det.sensitivity = sensitivity;
+  const x = withoutTicks(signal, rate);
   const hop = Math.round(rate / 60);
   for (let end = FFT_SIZE; end <= x.length; end += hop) {
     const now = end / rate;
@@ -166,14 +170,14 @@ function listen(
 
 // MAESTRO: real performances against the practice session -------------------------
 
-interface Note {
+export interface Note {
   midi: number;
   on: number;
   off: number;
   velocity: number;
 }
 
-interface Piece {
+export interface Piece {
   composer: string;
   title: string;
   year: number;
@@ -182,7 +186,7 @@ interface Piece {
 }
 
 /** Uniform random numbers in (0, 1), the same for the same seed. */
-function random(seed: number): () => number {
+export function random(seed: number): () => number {
   let s = seed % 2147483647 || 1;
   return () => {
     s = (s * 16807) % 2147483647;
@@ -536,17 +540,26 @@ export interface MaestroResult {
   transcription: Transcription;
   /** Play mode with every note played LATE seconds after it is written (Keyfall's songs only). */
   late?: ModeResult;
+  /** Play mode with the keys of a chord struck APART (Keyfall's songs only). */
+  apart?: ModeResult;
 }
 
 /** How late the songs are played in the late run: inside the widest timing window. */
 const LATE = 0.15;
+/** How far from its chord each key is struck, in seconds (the standard deviation): as an even player does, and as a learner's two hands do. */
+const TOGETHER = 0.005;
+const APART = 0.025;
 
-const seedOf = (id: string) => 1 + [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7);
+export const seedOf = (id: string) => 1 + [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7);
+
+/** A recording as a phone hears it in the condition. */
+const heardIn = (samples: Float32Array, rate: number, condition: Condition, seed: number) =>
+  scaled(withNoise(samples, rate, condition.snr, seed % 240), condition.gain);
 
 /** Play mode, wait mode and transcription of one recording, and with `late`, play mode played late. */
 function runPiece(id: string, piece: Piece, samples: Float32Array, condition: Condition, tuning: Tuning, late = false): MaestroResult {
   const seed = seedOf(id);
-  const x = scaled(withNoise(samples, piece.rate, condition.snr, seed % 240), condition.gain);
+  const x = heardIn(samples, piece.rate, condition, seed);
   const result: MaestroResult = { play: playMode(piece, x, tuning, seed), wait: waitMode(piece, x, tuning, seed), transcription: transcribe(piece, x, tuning) };
   if (late) result.late = playMode(piece, x, tuning, seed, LATE);
   return result;
@@ -586,33 +599,15 @@ function recording(midi: number) {
   return r;
 }
 
-/**
- * A song at its written tempo as a player might play it: each note is the Steinway's mf
- * recording of its key, from 6 dB softer to 3 dB louder, struck off the beat by a random
- * 20 ms or so (chord notes 5 ms apart), and damped 30 ms before its written end.
- */
-function renderSong(def: SongDef, seed: number): { piece: Piece; samples: Float32Array } {
-  const score = parseSong(def);
-  const rand = random(seed);
-  const gauss = () => Math.sqrt(-2 * Math.log(rand())) * Math.cos(2 * Math.PI * rand());
-  const spb = 60 / score.bpm;
-  const lead = 1;
-  const late = new Map<number, number>();
-  const notes: Note[] = [];
-  for (const n of score.notes) {
-    if (n.midi < LO || n.midi > HI) continue;
-    let shift = late.get(n.start);
-    if (shift === undefined) late.set(n.start, (shift = 0.02 * gauss()));
-    const on = lead + n.start * spb + shift + 0.005 * gauss();
-    notes.push({ midi: n.midi, on, off: Math.max(on + 0.08, lead + (n.start + n.dur) * spb - 0.03), velocity: 64 });
-  }
+/** Mixes notes from the Iowa piano's mf recordings, each at a gain, with a second of quiet after the last. */
+export function mix(notes: readonly Note[], gainOf: (n: Note) => number): { rate: number; samples: Float32Array } {
   const rate = recording(LO).rate;
   const out = new Float32Array(Math.ceil((Math.max(...notes.map((n) => n.off)) + 1) * rate));
   const pre = Math.round(0.01 * rate);
   const fade = Math.round(0.01 * rate);
   for (const n of notes) {
     const r = recording(n.midi);
-    const gain = Math.pow(10, (9 * rand() - 6) / 20);
+    const gain = gainOf(n);
     const from = r.onset - pre;
     const at = Math.round(n.on * rate) - pre;
     const release = pre + Math.round((n.off - n.on) * rate);
@@ -626,14 +621,42 @@ function renderSong(def: SongDef, seed: number): { piece: Piece; samples: Float3
       out[i] += r.samples[from + k] * g;
     }
   }
-  return { piece: { composer: def.composer, title: def.title, year: 0, rate, notes }, samples: out };
+  return { rate, samples: out };
+}
+
+/**
+ * A song at its written tempo as a player might play it: each note is the Steinway's mf
+ * recording of its key, from 6 dB softer to 3 dB louder, struck off the beat by a random
+ * 20 ms or so (and each key of a chord by `spread`, in seconds, more), and damped 30 ms
+ * before its written end.
+ */
+export function renderSong(def: SongDef, seed: number, spread = TOGETHER): { piece: Piece; samples: Float32Array } {
+  const score = parseSong(def);
+  const rand = random(seed);
+  const gauss = () => Math.sqrt(-2 * Math.log(rand())) * Math.cos(2 * Math.PI * rand());
+  const spb = 60 / score.bpm;
+  const lead = 1;
+  const late = new Map<number, number>();
+  const notes: Note[] = [];
+  for (const n of score.notes) {
+    if (n.midi < LO || n.midi > HI) continue;
+    let shift = late.get(n.start);
+    if (shift === undefined) late.set(n.start, (shift = 0.02 * gauss()));
+    const on = lead + n.start * spb + shift + spread * gauss();
+    notes.push({ midi: n.midi, on, off: Math.max(on + 0.08, lead + (n.start + n.dur) * spb - 0.03), velocity: 64 });
+  }
+  const { rate, samples } = mix(notes, () => Math.pow(10, (9 * rand() - 6) / 20));
+  return { piece: { composer: def.composer, title: def.title, year: 0, rate, notes }, samples };
 }
 
 function runSong(id: string, condition: Condition, tuning: Tuning): MaestroResult {
   const def = songDefs().find((d) => d.id === id);
   if (!def) throw new Error(`Unknown song ${id}`);
-  const { piece, samples } = renderSong(def, seedOf(id));
-  return runPiece(id, piece, samples, condition, tuning, true);
+  const seed = seedOf(id);
+  const { piece, samples } = renderSong(def, seed);
+  const loose = renderSong(def, seed, APART);
+  const apart = playMode(loose.piece, heardIn(loose.samples, loose.piece.rate, condition, seed), tuning, seed);
+  return { ...runPiece(id, piece, samples, condition, tuning, true), apart };
 }
 
 // Iowa: single notes of a real Steinway ---------------------------------------------
@@ -836,14 +859,18 @@ function pieceReport(heading: string, pieces: MaestroResult[], lines: string[]):
   lines.push(`transcription (onsets within 50 ms): precision ${pct(tr.matchRange, tr.est)}, recall ${pct(tr.matchRange, tr.refRange)} in range (${pct(tr.matchRange, tr.refAll)} of all keys), F1 ${(100 * f(p, rRange)).toFixed(1)} in range, ${(100 * f(p, rAll)).toFixed(1)} over all keys`);
   lines.push('      recall by onsets a second: ' + BINS.map(([, , name]) => `${name}: ${pct(tr.bins[name].match, tr.bins[name].ref)} of ${tr.bins[name].ref}`).join(' | '));
   cond.transcription = { ...tr, precision: p, recallRange: rRange, recallAll: rAll, f1Range: f(p, rRange), f1All: f(p, rAll) };
-  const lates = pieces.flatMap((m) => (m.late ? [m.late] : []));
-  if (lates.length) {
-    const t = sumModes(lates);
+  for (const [key, how] of [
+    ['late', `every note ${LATE * 1000} ms late`],
+    ['apart', `keys struck ${APART * 1000} ms or so from their chord`],
+  ] as const) {
+    const runs = pieces.flatMap((m) => m[key] ?? []);
+    if (!runs.length) continue;
+    const t = sumModes(runs);
     lines.push(
-      `play, every note ${LATE * 1000} ms late: right notes credited ${pct(t.credited, t.correct)} of ${t.correct}` +
+      `play, ${how}: right notes credited ${pct(t.credited, t.correct)} of ${t.correct}` +
         ` | false wrong notes ${(t.falseWrong / t.minutes).toFixed(2)}/min (${pct(t.falseWrong, t.correct)} of right notes)`,
     );
-    cond.late = { ...t, offsets: undefined };
+    cond[key] = { ...t, offsets: undefined };
   }
   return cond;
 }

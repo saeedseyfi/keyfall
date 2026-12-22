@@ -1,10 +1,22 @@
 // What a teacher sees at a lesson: the practice since the last one, and the same as
 // plain text to send them.
+import { activityById } from '../content/activities';
 import { lessonById } from '../content/course';
+import { pathOf } from '../content/path';
 import { skillById } from '../content/skills';
-import { songById } from '../content/songs';
-import { techniqueById } from '../content/technique';
+import { ASKED, GOOD_DAYS, MARKS, lastLook, provenOn } from './journey';
 import { dayKey, type Progress } from './store';
+import { checkById } from './video/checks';
+import { VIEWS, VIEW_NAME, type Look, type View } from './video/views';
+
+export interface PlayedSince {
+  id: string;
+  title: string;
+  /** Different days it has been right on, ever. */
+  days: number;
+  /** The last run's score, from 0 to 1. */
+  last: number;
+}
 
 export interface SinceLesson {
   /** The last lesson's date, or a week ago when there is none. */
@@ -14,8 +26,14 @@ export interface SinceLesson {
   /** Days with a minute of practice or more. */
   practised: number;
   minutes: number;
-  lessons: { id: string; title: string; stars: number }[];
-  songs: { id: string; title: string; stars: number; plays: number }[];
+  lessons: { id: string; title: string }[];
+  /** Pieces and exercises played for real, and the other drills, latest first. */
+  played: PlayedSince[];
+  drills: PlayedSince[];
+  proven: { id: string; title: string }[];
+  tests: { unit: string; title: string; marks: number; passed: boolean }[];
+  /** What the last film of each view showed. */
+  films: { view: View; text: string }[];
 }
 
 function datesFrom(from: string, now: Date): string[] {
@@ -32,16 +50,16 @@ export function sinceLastLesson(p: Progress, now = new Date()): SinceLesson {
   const from = last ?? dayKey(weekAgo);
   const days = datesFrom(from, now);
   const seconds = days.map((d) => p.days[d] ?? 0);
-  const after = (iso: string) => Boolean(iso) && dayKey(new Date(iso)) >= from;
 
   const lessons = Object.entries(p.lessons)
-    .filter(([, l]) => l.stars > 0 && after(l.at))
+    .filter(([, l]) => l.stars > 0 && l.at && dayKey(new Date(l.at)) >= from)
     .sort(([, a], [, b]) => a.at.localeCompare(b.at))
-    .map(([id, l]) => ({ id, title: lessonById(id)?.lesson.title ?? id, stars: l.stars }));
-  const songs = Object.entries(p.songs)
-    .filter(([, s]) => after(s.last))
-    .sort(([, a], [, b]) => b.last.localeCompare(a.last))
-    .map(([id, s]) => ({ id, title: songById(id)?.title ?? techniqueById(id)?.title ?? id, stars: s.stars, plays: s.plays }));
+    .map(([id]) => ({ id, title: lessonById(id)?.lesson.title ?? id }));
+  const runs = Object.entries(p.runs)
+    .filter(([id, r]) => r.last.on >= from && activityById(id))
+    .sort(([, a], [, b]) => b.last.on.localeCompare(a.last.on))
+    .map(([id, r]) => ({ id, title: activityById(id)!.title, days: r.good.length, last: r.last.score, plays: ['play', 'sight'].includes(activityById(id)!.kind) }));
+  const of = (plays: boolean): PlayedSince[] => runs.filter((r) => r.plays === plays).map(({ plays: _, ...r }) => r);
 
   return {
     from,
@@ -49,7 +67,16 @@ export function sinceLastLesson(p: Progress, now = new Date()): SinceLesson {
     practised: seconds.filter((s) => s >= 60).length,
     minutes: Math.round(seconds.reduce((a, b) => a + b, 0) / 60),
     lessons,
-    songs,
+    played: of(true),
+    drills: of(false),
+    proven: ASKED.filter((a) => (provenOn(p, a.id, a.items) ?? '') >= from).map(({ id, title }) => ({ id, title })),
+    tests: Object.entries(p.checks)
+      .filter(([, c]) => c.on >= from)
+      .map(([unit, c]) => ({ unit, title: pathOf(unit)?.unit.title ?? unit, marks: c.marks, passed: !!c.passed })),
+    films: VIEWS.flatMap((view) => {
+      const look = lastLook(p.looks, view);
+      return look && look.on >= from ? [{ view, text: filmText(look) }] : [];
+    }),
   };
 }
 
@@ -60,6 +87,15 @@ export function shortDate(key: string): string {
   return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${key}T12:00:00`));
 }
 
+/** How far something has come: "right on 2 of 3 days" or, past that, "right on 5 days". */
+export const daysText = (days: number) => (days >= GOOD_DAYS ? `right on ${days} days` : `right on ${days} of ${GOOD_DAYS} days`);
+
+/** What a film showed: "wrist level, knuckles up; to work on: fingers curved". */
+export function filmText(look: Look): string {
+  const goods = (ids: string[]) => ids.flatMap((id) => checkById(id.split('-')[0])?.good.toLowerCase() ?? []).join(', ');
+  return [goods(look.good), look.fix.length ? `to work on: ${goods(look.fix)}` : ''].filter(Boolean).join('; ');
+}
+
 /** The summary as plain text, to paste into a message. */
 export function summaryText(p: Progress, now = new Date()): string {
   const s = sinceLastLesson(p, now);
@@ -68,8 +104,11 @@ export function summaryText(p: Progress, now = new Date()): string {
     `Keyfall practice since ${shortDate(s.from)}`,
     `Practised on ${s.practised} of ${plural(s.days.length, 'day')}, ${plural(s.minutes, 'minute')} in all.`,
   ];
-  if (s.lessons.length) lines.push(`Course lessons finished: ${s.lessons.map((l) => l.title).join(', ')}.`);
-  if (s.songs.length) lines.push(`Pieces played: ${s.songs.map((x) => `${x.title} (${plural(x.stars, 'star')}, ${plural(x.plays, 'play')})`).join(', ')}.`);
+  if (s.lessons.length) lines.push(`Lessons finished: ${s.lessons.map((l) => l.title).join(', ')}.`);
+  if (s.played.length) lines.push(`Played: ${s.played.map((x) => `${x.title} (${daysText(x.days)})`).join(', ')}.`);
+  if (s.proven.length) lines.push(`Proven: ${s.proven.map((x) => x.title).join(', ')}.`);
+  for (const x of s.tests) lines.push(`Test on ${x.title}: ${x.marks} of ${MARKS.total}, ${x.passed ? 'passed' : 'not passed yet'}.`);
+  for (const f of s.films) lines.push(`On video, ${VIEW_NAME[f.view]}: ${f.text}.`);
   if (t.tasks.length) {
     lines.push('Tasks:');
     for (const task of t.tasks) lines.push(`${task.done ? '[x]' : '[ ]'} ${task.text}`);

@@ -270,6 +270,20 @@ export const TECHNIQUE_GROUPS: TechniqueGroup[] = [
 
 let byId: Map<string, SongDef> | null = null;
 
+const ACCIDENTALS = '-accidentals';
+
+/** The same exercise with its sharps and flats written as accidentals, for before key signatures are taught. */
+export function withAccidentals(def: SongDef): SongDef {
+  return { ...def, id: def.id + ACCIDENTALS, key: 0 };
+}
+
+/** Ids of a group's exercises, by the skill it belongs to. */
+export function techniqueIds(skill: string): string[] {
+  const group = TECHNIQUE_GROUPS.find((g) => g.skill === skill);
+  if (!group) throw new Error(`No technique for ${skill}`);
+  return group.items.flatMap((item) => item.hands.map((hands) => technique({ ...item.spec, hands }).id));
+}
+
 /** A technique exercise from the groups by its id, as the practice screen's route names it. */
 export function techniqueById(id: string): SongDef | undefined {
   if (!byId) {
@@ -283,5 +297,7 @@ export function techniqueById(id: string): SongDef | undefined {
       }
     }
   }
-  return byId.get(id);
+  const written = id.endsWith(ACCIDENTALS);
+  const def = byId.get(written ? id.slice(0, -ACCIDENTALS.length) : id);
+  return def && written ? withAccidentals(def) : def;
 }

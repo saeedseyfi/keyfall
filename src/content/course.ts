@@ -1,12 +1,13 @@
-// The course: units of short lessons. Each lesson is a list of steps: something to
-// read, keys to find, a question, a piece to play in the practice screen, an ear test,
-// a rhythm to tap, a tune to play back by ear, or a piece to sight-read.
+// The course: units of short lessons, played on the player's own piano. Each lesson is a list
+// of steps: something to read or film, keys to find, a question, a piece to play with help or
+// for real, an ear test, a rhythm to tap, a tune to play back by ear, or a piece to sight-read.
 import type { EarDrill, KeyName } from '../lib/music/generate';
 import type { SongDef } from '../lib/music/score';
 import type { Guide, SessionConfig } from '../lib/practice/session';
+import type { View } from '../lib/video/views';
 import type { Stage } from './skills';
 import { songById } from './songs';
-import { technique, type TechniqueSpec } from './technique';
+import { type TechniqueSpec, technique, withAccidentals } from './technique';
 
 export interface StaffFigure {
   clef: 'treble' | 'bass';
@@ -16,7 +17,7 @@ export interface StaffFigure {
 }
 
 export type Step =
-  | { kind: 'read'; title: string; body: string[]; keys?: number[]; staff?: StaffFigure; mirror?: boolean }
+  | { kind: 'read'; title: string; body: string[]; keys?: number[]; staff?: StaffFigure; /** What the step has the player film for Keyfall to check. */ look?: View }
   | {
       kind: 'find';
       title: string;
@@ -36,6 +37,8 @@ export type Step =
       config?: Partial<SessionConfig>;
       /** What the screen shows besides the sheet, and the most help the step's stars allow. */
       guide?: Guide;
+      /** Played for real: recorded, read and reported on. */
+      real?: boolean;
     }
   | { kind: 'ear'; title: string; body: string; drill: EarDrill; count?: number }
   /** A rhythm level from RHYTHM_LEVELS, read and tapped with the clicks, or heard and tapped back. */
@@ -91,7 +94,7 @@ function song(id: string): SongDef {
 /** An exercise from the exams' technique, with its sharps and flats written as accidentals before key signatures are taught. */
 function tech(spec: TechniqueSpec, accidentals = false): SongDef {
   const def = technique(spec);
-  return accidentals ? { ...def, id: `${def.id}-accidentals`, key: 0 } : def;
+  return accidentals ? withAccidentals(def) : def;
 }
 
 type Read = Extract<Step, { kind: 'read' }>;
@@ -105,18 +108,21 @@ interface PlayOptions {
   tempo?: number;
   hands?: SessionConfig['hands'];
   guide?: Guide;
+  real?: boolean;
 }
 
-function play(mode: 'wait' | 'play', title: string, body: string, song: SongDef, { tempo, hands, guide = 'notes' }: PlayOptions): Step {
+function play(mode: 'wait' | 'play', title: string, body: string, song: SongDef, { tempo, hands, guide = 'notes', real }: PlayOptions): Step {
   const config: Partial<SessionConfig> = { mode };
   if (tempo) config.tempo = tempo;
   if (hands) config.hands = hands;
-  return { kind: 'play', title, body, song, config, guide };
+  return { kind: 'play', title, body, song, config, guide, ...(real && { real }) };
 }
 /** The music waits for each note. */
 const wait = (title: string, body: string, song: SongDef, o: PlayOptions = {}) => play('wait', title, body, song, o);
 /** The music keeps time. */
 const inTime = (title: string, body: string, song: SongDef, o: PlayOptions = {}) => play('play', title, body, song, o);
+/** Once through from the sheet, recorded. */
+const forReal = (title: string, body: string, song: SongDef) => play('play', title, body, song, { guide: 'sheet', real: true });
 const ear = (title: string, body: string, drill: EarDrill): Step => ({ kind: 'ear', title, body, drill });
 const tap = (title: string, body: string, level: number, echo = false): Step => ({ kind: 'tap', title, body, level, echo });
 const playback = (title: string, body: string, level: number): Step => ({ kind: 'playback', title, body, level });
@@ -175,9 +181,9 @@ export const UNITS: Unit[] = [
         'Sitting at the piano',
         [
           'Sit facing middle C, on the front half of the bench, with your feet flat on the floor.',
-          'Move the bench so your forearms are level with the keys and your elbows are a little in front of your body. Open the mirror to check.',
+          'Move the bench so your forearms are level with the keys and your elbows are a little in front of your body. Film yourself from the side and Keyfall checks it.',
         ],
-        { mirror: true },
+        { look: 'body' },
       ),
       read('Black keys come in groups', 'The black keys come in groups of two and three, all along the keyboard. They are your map: every white key is named by where it sits beside them.', {
         keys: [61, 63, 66, 68, 70],
@@ -208,7 +214,7 @@ export const UNITS: Unit[] = [
     lesson('beat', 'The beat', 'Tap a steady pulse and hear high from low.', ['rhythm.pulse', 'ear.pulse', 'ear.high-low'], [
       read('A steady pulse', [
         'Music moves over a steady beat, like a ticking clock. It’s what you tap your foot to.',
-        'The metronome clicks the beat. Tap along on any piano key, the pad or the space bar.',
+        'The metronome clicks the beat. Tap along on one key: the C nearest the middle of your piano.',
       ]),
       tap('Tap the beat', 'Tap once with each click, and keep going if you slip.', 0),
       read('High and low', ['Keys to the right sound higher; keys to the left sound lower.', 'Hearing which way a tune moves is the start of playing by ear.']),
@@ -221,16 +227,16 @@ export const UNITS: Unit[] = [
       find('Press middle C', 'Find middle C and press it.', [60]),
       read('Finger numbers', [
         'Each finger has a number: thumb 1, index 2, middle 3, ring 4, little finger 5. Both hands use the same numbers.',
-        'A small number by a note says which finger plays it. Keyfall also shows it on the key.',
+        'A small number by a note says which finger plays it.',
       ]),
       quiz('Which finger?', 'Which finger is number 4?', ['The index finger', 'The ring finger', 'The little finger'], 1, 'Count from the thumb: thumb 1, index 2, middle 3, ring 4, little finger 5.'),
       read(
         'Hand shape',
         [
           'Curve your fingers as if around a ball and play on their tips, with firm knuckles. The thumb rests on its side, on the corner of its tip.',
-          'Keep your wrist level with the back of your hand. Open the mirror and look at your hand from the side.',
+          'Keep your wrist level with the back of your hand. Film your hand from the side while it plays, and Keyfall checks its shape.',
         ],
-        { mirror: true },
+        { look: 'right' },
       ),
       find('Five fingers on five keys', 'Put your right thumb on middle C and a finger on each white key up to G. Play C D E F G with fingers 1 2 3 4 5.', [60, 62, 64, 65, 67], {
         ordered: true,
@@ -273,7 +279,7 @@ export const UNITS: Unit[] = [
       inTime('Rest and go in time', 'Keep counting through the rests.', RESTS, { tempo: 0.8 }),
       read('A little most days', [
         'Ten minutes most days beats an hour once a week: your hands learn between sessions.',
-        'Set a daily goal in Options. Home shows your practice time and your streak.',
+        'Each day’s plan fits the minutes you set in Options. A short plan every day beats a long one now and then.',
       ]),
     ]),
   ]),
@@ -323,9 +329,9 @@ export const UNITS: Unit[] = [
         'A free arm',
         [
           'Let your shoulders drop and your arms hang loose. Each finger drops into the key with the weight of the arm behind it, and the wrist stays soft.',
-          'If your shoulders creep up, stop, shake your arms out and start again.',
+          'If your shoulders creep up, stop, shake your arms out and start again. Film yourself from the side to see whether they do.',
         ],
-        { mirror: true },
+        { look: 'body' },
       ),
       wait('With the lights', 'The keys still light up, but nothing falls.', song('mary-had-a-little-lamb'), LIGHTS),
       inTime('From the staff alone', 'Only the sheet now.', song('mary-had-a-little-lamb'), { ...SHEET, tempo: 0.8 }),
@@ -379,7 +385,7 @@ export const UNITS: Unit[] = [
     lesson('hands-separately', 'One hand holds', 'Learn each hand alone, then together.', ['practice.hands-separately', 'tech.hold-under'], [
       read('Hands separately first', [
         'Learn each hand alone before you put them together, so each knows its part.',
-        'The L and R buttons on the practice screen play one hand and let Keyfall play the other.',
+        'Keyfall takes every new piece that way: you hear it, play the right hand, then the left, then both.',
       ]),
       wait('Right hand', 'The right hand’s part alone.', HOLD_MOVE, { ...LIGHTS, hands: 'R' }),
       wait('Left hand', 'The left hand’s part alone.', HOLD_MOVE, { ...LIGHTS, hands: 'L' }),
@@ -395,7 +401,7 @@ export const UNITS: Unit[] = [
       read('Staccato', 'Staccato means short and detached, and is written as a dot over or under the note. Let the key spring straight back up, as if it were hot.'),
       wait('Staccato', 'Short and bouncy.', ex('staccato', 'Staccato', { rh: "C4q@1' E4@3' G4@5' E4@3' | C4h@1 rh | D4q@2' F4@4' G4@5' F4@4' | E4h@3 C4@1" }), LIGHTS),
       ear('Smooth or detached?', 'Is the tune played smoothly or detached?', 'articulation'),
-      inTime('Both touches', 'Smooth where there’s a slur, short where there are dots. A MIDI keyboard tells you how they came through.', TOUCHES, { ...SHEET, tempo: 0.8 }),
+      inTime('Both touches', 'Smooth where there’s a slur, short where there are dots. Make the difference easy to hear.', TOUCHES, { ...SHEET, tempo: 0.8 }),
     ]),
     lesson('loud-soft', 'Forte and piano', 'Loud and soft from the speed of the key.', ['tech.touch', 'expr.f-p'], [
       read('Loud and soft', [
@@ -476,19 +482,19 @@ export const UNITS: Unit[] = [
     ]),
   ]),
   unit('practising', 'Practising and sight-reading', 2, [
-    lesson('practice-loop', 'Fixing a hard spot', 'Loop it, get it right, then speed up.', ['practice.loop', 'practice.accurate-reps', 'practice.tempo-steps'], [
-      read('Loop the hard bar', [
-        'When one bar keeps going wrong, don’t start the whole piece again. Loop that bar, slowly, until it’s right.',
-        'The loop button on the practice screen sets the bars to repeat.',
+    lesson('practice-loop', 'Fixing a hard spot', 'Take it out, get it right, then speed up.', ['practice.loop', 'practice.accurate-reps', 'practice.tempo-steps'], [
+      read('Take out the hard bar', [
+        'When one bar keeps going wrong, don’t start the whole piece again. Take that bar out and repeat it, slowly, until it’s right.',
+        'After each run Keyfall names the bars where most slips were and offers to repeat them on their own.',
       ]),
-      read('Right several times running', 'A loop is done when it comes out right three or four times in a row, not once. Keyfall counts each pass.'),
+      read('Right three times running', 'A hard bar is mended when it comes out right three times in a row, not once. Keyfall counts, slows down when it keeps going wrong, and takes you back to the piece once it’s right.'),
       read('Then speed up in steps', 'Once a passage is right, raise the tempo a little, five or ten per cent, and get it right again before the next step.'),
-      inTime('Slowly', 'Loop any bar that goes wrong.', TRICKY, { ...SHEET, tempo: 0.6 }),
+      inTime('Slowly', 'If a bar goes wrong, repeat it on its own.', TRICKY, { ...SHEET, tempo: 0.6 }),
       inTime('A step faster', 'A little faster.', TRICKY, { ...SHEET, tempo: 0.8 }),
       inTime('Up to speed', 'Full speed.', TRICKY, SHEET),
     ]),
     lesson('clap-back', 'Tapping back and sight-reading', 'Rhythms by ear, and keeping going at sight.', ['ear.clapback', 'sight.keep-going', 'sight.steps'], [
-      read('Hear it, tap it back', 'Keyfall plays a two-bar rhythm twice. Tap it back on any key, the pad or the space bar, in time with the clicks.'),
+      read('Hear it, tap it back', 'Keyfall plays a two-bar rhythm twice. Tap it back on middle C, in time with the clicks.'),
       tap('Tap it back', 'Listen, then tap the rhythm back.', 3, true),
       read('Sight-reading', [
         'Sight-reading is playing music you’ve never seen. The rule is to keep going: keep the beat, and if a note goes wrong, leave it and play the next one.',
@@ -606,10 +612,10 @@ export const UNITS: Unit[] = [
     ]),
     lesson('listen-back', 'Listening back', 'Hear yourself as a listener would.', ['practice.listen-back', 'practice.goal'], [
       read('Record and listen', [
-        'After a run, Listen back plays what you played. Listen as if someone else were playing: is the beat steady, are the long notes long, do the louds and softs come through?',
-        'Then write down one thing to change. It shows at the top of the piece next time.',
+        'Keyfall records what you play for real. Listen as if someone else were playing: is the beat steady, are the long notes long, do the louds and softs come through?',
+        'Then choose one thing to change, and play it again with only that in mind. Your recordings are kept under Progress.',
       ]),
-      inTime('Record a run', 'Play it through, then listen back from the results.', song('twinkle'), SHEET),
+      forReal('Record a run', 'Play it through once, then listen back to it.', song('twinkle')),
       read('An aim for each practice', 'Start each practice with one clear aim, such as “bars 5 to 8 hands together at 80%”, and check at the end whether you got there.'),
     ]),
     lesson('ear-minor', 'Hearing more', 'Minor tunes by ear, changes, and a tune you know.', ['ear.playback-minor', 'ear.pitch-change', 'create.by-ear', 'sight.preview'], [
@@ -669,7 +675,7 @@ export const UNITS: Unit[] = [
     lesson('pedal', 'The sustain pedal', 'Join chords without blurring them.', ['tech.pedal'], [
       read('Changing the pedal', [
         'The right pedal keeps notes sounding after the keys come up. Change it just after each new chord: play the chord, lift the pedal and press it straight back down, so the sounds join without blurring.',
-        'Free play shows a MIDI keyboard’s pedal on screen, so you can see when you change it.',
+        'Listen for the change: if two chords run into each other, bring the pedal all the way up before you press it again.',
       ]),
       inTime('Canon in C', 'Change the pedal on the first beat of each bar, just after the left hand plays.', song('canon-in-c'), { ...SHEET, tempo: 0.8 }),
     ]),
@@ -703,7 +709,7 @@ export const UNITS: Unit[] = [
       read('Mix it up', 'Practise several pieces and sections in one session rather than one thing the whole time. Switching feels harder, but more of it sticks.'),
       read('Keep pieces up', 'Play finished pieces again days and weeks later, so they stay in your hands.'),
       read('Play it for someone', 'Once a piece is ready, play it through for a listener without stopping, as in an exam. Slips will happen: keep going.'),
-      inTime('Jingle Bells, for a listener', 'Play it through without stopping.', song('jingle-bells'), SHEET),
+      forReal('Jingle Bells, for a listener', 'Ask someone to listen, and play it through without stopping.', song('jingle-bells')),
     ]),
   ]),
 ];
@@ -718,7 +724,15 @@ export function lessonById(id: string): { lesson: Lesson; unit: Unit; index: num
   return undefined;
 }
 
-/** The first lesson not yet completed. */
-export function nextLesson(done: Record<string, unknown>): Lesson | undefined {
-  return LESSONS.find((l) => !done[l.id]);
+let exercises: Map<string, SongDef> | null = null;
+
+/** A piece or exercise that a lesson plays, by its id. */
+export function exerciseById(id: string): SongDef | undefined {
+  exercises ??= new Map(LESSONS.flatMap((l) => l.steps.flatMap((s) => (s.kind === 'play' ? [[s.song.id, s.song] as const] : []))));
+  return exercises.get(id);
+}
+
+/** The unit a lesson belongs to. */
+export function unitOf(lessonId: string): Unit | undefined {
+  return UNITS.find((u) => u.lessons.some((l) => l.id === lessonId));
 }

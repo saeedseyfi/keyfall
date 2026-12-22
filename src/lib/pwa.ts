@@ -43,6 +43,9 @@ export function installWay(b: Browser): InstallWay | null {
   return safari && Number(safari[1]) >= 17 ? 'add-to-dock' : null;
 }
 
+/** Keyfall runs as an installed app. */
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
 type Listener = (s: AppStatus) => void;
 
 class Pwa {
@@ -64,8 +67,7 @@ class Pwa {
   }
 
   private refresh() {
-    const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    this.set({ install: installWay({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, standalone, prompt: this.prompt !== null }) });
+    this.set({ install: installWay({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, standalone: isStandalone(), prompt: this.prompt !== null }) });
   }
 
   start() {
@@ -81,6 +83,8 @@ class Pwa {
     });
     window.matchMedia('(display-mode: standalone)').addEventListener('change', () => this.refresh());
     this.refresh();
+    // Installed, the browser keeps what the player has saved even when the device runs short of room.
+    if (isStandalone()) navigator.storage?.persist?.().catch(() => false);
     if (import.meta.env.PROD && 'serviceWorker' in navigator) void this.register();
   }
 

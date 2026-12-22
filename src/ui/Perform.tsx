@@ -1,0 +1,350 @@
+// Playing something for real: the music as a page, a bar counted in, then silence while the
+// player plays and Keyfall records. The take is read against the score and reported on.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { audio } from '../lib/audio/engine';
+import { piano, RENDER_RATE } from '../lib/audio/piano';
+import { renderTake } from '../lib/audio/render';
+import { click } from '../lib/audio/scheduler';
+import { wavOf } from '../lib/audio/wav';
+import { input } from '../lib/input/hub';
+import { mic } from '../lib/input/mic';
+import type { Run } from '../lib/journey';
+import { scoreOf } from '../lib/music/parse';
+import type { Score, SongDef } from '../lib/music/score';
+import { clickUnit, type TakeNote } from '../lib/practice/session';
+import { lessonsDone, markActivity, store, useSettings } from '../lib/store';
+import { chordsOf } from '../lib/takes/follow';
+import { Ear } from '../lib/takes/hear';
+import { Place } from '../lib/takes/place';
+import { read } from '../lib/takes/judge';
+import { keysSource } from '../lib/takes/keys';
+import { keepRecording, type Take } from '../lib/takes/library';
+import { counted, runOf, type Sort } from '../lib/takes/report';
+import { CloseIcon } from './Icons';
+import { Listening } from './Listening';
+import { TakeReport } from './TakeReport';
+import { TakeSheet } from './TakeSheet';
+import { useAwake } from './wake';
+
+interface Props {
+  /** The activity, which the take is kept under. */
+  id: string;
+  def: SongDef;
+  title: string;
+  subtitle?: ReactNode;
+  sort: Sort;
+  /** Seconds to look through the music before it starts, as in a sight-reading test. */
+  preview?: number;
+  onBack: () => void;
+  /** Called with each run as soon as it is read. */
+  onRun: (run: Run) => void;
+  onPractise?: (bars?: [number, number]) => void;
+  /** What a run counts for, under the verdict. */
+  outcome?: (run: Run) => ReactNode;
+  /** Buttons after a run, besides playing again. */
+  actions?: (run: Run) => ReactNode;
+  /** A test: one go only. */
+  once?: boolean;
+}
+
+type Phase = 'ready' | 'look' | 'count' | 'playing' | 'reading' | 'silent' | 'done';
+
+/** Clicks a bar, and up to an upbeat, before the first note. Returns when that falls on the clock events use. */
+function countIn(score: Score, bpm: number): { start: number; beats: number; unit: number; msPerBeat: number } {
+  const ctx = audio.ensure();
+  const unit = clickUnit(score.time);
+  const beats = score.measureBeats + (score.pickup > 0 ? score.measureBeats - score.pickup : 0);
+  const spb = 60 / bpm;
+  const t0 = ctx.currentTime + 0.15 + beats * spb;
+  for (let b = 0; b < beats - 1e-6; b += unit) click(t0 - (beats - b) * spb, Math.abs(b % score.measureBeats) < 1e-6, 0.8);
+  return { start: performance.now() + (t0 - ctx.currentTime) * 1000, beats, unit, msPerBeat: spb * 1000 };
+}
+
+/** Silence after which a take that broke off ends by itself, at least. */
+const GIVEN_UP_MS = 7000;
+
+export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, onRun, onPractise, outcome, actions, once = false }: Props) {
+  useAwake();
+  const settings = useSettings();
+  const score = useMemo(() => scoreOf(def), [def]);
+  const chords = useMemo(() => chordsOf(score), [score]);
+  const bpm = def.bpm;
+  const [phase, setPhaseState] = useState<Phase>('ready');
+  const phaseNow = useRef<Phase>('ready');
+  const setPhase = useCallback((p: Phase) => {
+    phaseNow.current = p;
+    setPhaseState(p);
+  }, []);
+  const [count, setCount] = useState(0);
+  const [left, setLeft] = useState(preview);
+  const [take, setTake] = useState<Take | null>(null);
+  const timers = useRef<number[]>([]);
+  const heard = useRef({ notes: [] as number[], last: 0, from: 0, presses: [] as TakeNote[], down: new Map<number, TakeNote>() });
+  const place = useRef(new Place(chords));
+  const placed = useCallback(() => (phaseNow.current === 'playing' ? place.current.beat : phaseNow.current === 'ready' ? 0 : null), []);
+  const onRunRef = useRef(onRun);
+  onRunRef.current = onRun;
+  // Names are written by the staff until reading it is taught.
+  const letters = !lessonsDone(store.progress).treble && sort === 'exercise';
+
+  const clear = () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+  };
+  const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
+  useEffect(
+    () => () => {
+      clear();
+      mic.tape.discard();
+      mic.setExpected([]);
+    },
+    [],
+  );
+
+  // What the player plays tells when the take is over; from a MIDI keyboard it is the take.
+  useEffect(
+    () =>
+      input.subscribe((e) => {
+        const h = heard.current;
+        if (phaseNow.current !== 'playing') return;
+        if (e.source === 'midi') {
+          const at = e.time - h.from;
+          const open = h.down.get(e.midi);
+          if (open) open.end = at;
+          h.down.delete(e.midi);
+          if (e.on) {
+            const n: TakeNote = { midi: e.midi, velocity: e.velocity, at, end: Infinity };
+            h.presses.push(n);
+            h.down.set(e.midi, n);
+          }
+        }
+        if (e.on) {
+          h.notes.push(e.midi);
+          place.current.hear(e.midi, e.time);
+          h.last = performance.now();
+        }
+      }),
+    [],
+  );
+
+  const finish = useCallback(() => {
+    if (phaseNow.current !== 'playing') return;
+    const h = heard.current;
+    const recording = mic.tape.stop();
+    mic.setExpected([]);
+    const ended = performance.now() - h.from;
+    for (const n of h.presses) if (n.end === Infinity) n.end = ended;
+    setPhase('reading');
+    // Lets the screen show that it is being read first.
+    later(60, () => {
+      const byKeys = h.presses.length > 0;
+      const source = byKeys ? keysSource(h.presses) : recording ? new Ear(recording.samples, recording.rate) : null;
+      if (!source?.attacks.length) return setPhase('silent');
+      const reading = read(source, score, bpm);
+      const run = runOf(reading, bpm, sort);
+      const wav = recording ? wavOf(recording.samples, recording.rate) : wavOf(renderTake(h.presses, (m, v) => piano.tone(m, v)), RENDER_RATE);
+      const made: Take = {
+        id: new Date().toISOString(),
+        kind: 'take',
+        activity: id,
+        title,
+        sort,
+        def,
+        bpm,
+        reading,
+        run,
+        audio: new Blob([wav], { type: 'audio/wav' }),
+      };
+      void keepRecording(made);
+      markActivity();
+      onRunRef.current(run);
+      setTake(made);
+      setPhase('done');
+    });
+  }, [score, bpm, sort, id, title, def, setPhase]);
+
+  // Ends by itself soon after the last note, or once the player has given up.
+  useEffect(() => {
+    if (phase !== 'playing') return;
+    const ms = 60000 / bpm;
+    const end = chords[chords.length - 1];
+    const last = new Set(end?.notes.map((n) => n.midi));
+    const ring = 1.4 * (score.length - (end?.beat ?? 0)) * ms + 1200;
+    let gap = 0;
+    for (let i = 1; i < chords.length; i++) gap = Math.max(gap, chords[i].beat - chords[i - 1].beat);
+    const given = Math.max(GIVEN_UP_MS, 3 * gap * ms);
+    const timer = window.setInterval(() => {
+      const h = heard.current;
+      const quiet = performance.now() - h.last;
+      markActivity();
+      const through = h.notes.length >= 0.75 * chords.length && h.notes.slice(-Math.max(2, last.size)).some((m) => last.has(m));
+      if ((through && quiet > ring) || (h.notes.length > 0 && quiet > given) || quiet > 4 * given) finish();
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [phase, bpm, chords, score, finish]);
+
+  const start = useCallback(() => {
+    clear();
+    setTake(null);
+    const { start: at, beats, unit, msPerBeat } = countIn(score, bpm);
+    setPhase('count');
+    const now = performance.now();
+    const clicks = Math.ceil(beats / unit - 1e-6);
+    const perBar = Math.round(score.measureBeats / unit);
+    for (let i = 0; i < clicks; i++) later(at - (beats - i * unit) * msPerBeat - now, () => setCount((i % perBar) + 1));
+    // The recording starts between the last click and the first note, so the clicks stay out of it.
+    const gap = (beats - (clicks - 1) * unit) * msPerBeat;
+    later(at - now - Math.min(400, gap / 2), () => {
+      mic.setExpected(score.notes.map((n) => n.midi));
+      mic.tape.start(true);
+      const t = performance.now();
+      heard.current = { notes: [], last: t, from: t, presses: [], down: new Map() };
+      place.current = new Place(chords);
+      setPhase('playing');
+    });
+  }, [score, chords, bpm, setPhase]);
+
+  // The look through a piece to sight-read counts down to its count-in.
+  useEffect(() => {
+    if (phase !== 'look') return;
+    const timer = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+  useEffect(() => {
+    if (phase === 'look' && left === 0) start();
+  }, [phase, left, start]);
+
+  const begin = () => {
+    if (!preview) return start();
+    audio.ensure();
+    setLeft(preview);
+    setPhase('look');
+  };
+  const stop = () => {
+    clear();
+    mic.tape.discard();
+    setPhase('ready');
+  };
+
+  const beats = counted(score, bpm);
+  return (
+    <div className="perform">
+      <header className="practice-top">
+        <button className="icon-btn" onClick={onBack} aria-label="Close">
+          <CloseIcon />
+        </button>
+        <div className="practice-title">
+          <h1>{title}</h1>
+          <p>{subtitle ?? `For real, at ${beats} beats a minute`}</p>
+        </div>
+      </header>
+      <main className="perform-body">
+        <Listening>
+          {phase === 'done' && take ? (
+            <TakeReport
+              take={take}
+              outcome={outcome?.(take.run)}
+              onPractise={onPractise}
+              actions={
+                <>
+                  {!once && (
+                    <button className="btn" onClick={begin}>
+                      Play it again
+                    </button>
+                  )}
+                  {actions?.(take.run)}
+                </>
+              }
+            />
+          ) : (
+            <>
+              <div className="perform-page">
+                <TakeSheet score={score} showFingers={settings.fingers} letters={letters} place={placed} label="The music to play" />
+                {phase === 'count' && (
+                  <div className="count-in" aria-live="assertive">
+                    {count || ''}
+                  </div>
+                )}
+              </div>
+              <footer className={`perform-foot ${phase}`} aria-live="polite">
+                {phase === 'ready' && (
+                  <>
+                    <p>
+                      {preview
+                        ? `You get ${preview} seconds to look through the piece. Then Keyfall counts you in and records while you play. Keep going, whatever happens.`
+                        : 'Keyfall counts you in, then stays silent and records while you play it through once.'}
+                    </p>
+                    <div className="row">
+                      <button className="btn primary big" onClick={begin}>
+                        Start
+                      </button>
+                      {onPractise && (
+                        <button className="btn" onClick={() => onPractise()}>
+                          Practise it first
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+                {phase === 'look' && (
+                  <>
+                    <p>
+                      Look through the piece: <b>{left}</b> s
+                    </p>
+                    <button className="btn primary" onClick={start}>
+                      I’m ready
+                    </button>
+                  </>
+                )}
+                {phase === 'count' && <p>Get ready…</p>}
+                {phase === 'playing' && (
+                  <>
+                    <Recording />
+                    <div className="row">
+                      <button className="btn primary" onClick={finish}>
+                        Done
+                      </button>
+                      {!once && (
+                        <button className="btn" onClick={stop}>
+                          Start over
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+                {phase === 'reading' && <p>Reading your take…</p>}
+                {phase === 'silent' && (
+                  <>
+                    <p>Keyfall heard nothing. Move the device closer to the piano, then try again.</p>
+                    <button className="btn primary" onClick={begin}>
+                      Try again
+                    </button>
+                  </>
+                )}
+              </footer>
+            </>
+          )}
+        </Listening>
+      </main>
+    </div>
+  );
+}
+
+/** Shows that the take is being recorded, with how loud it comes in. */
+function Recording() {
+  const dot = useRef<HTMLSpanElement>(null);
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => mic.subscribe(() => dot.current?.style.setProperty('--level', mic.level.toFixed(2))), []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <p className="recording">
+      <span ref={dot} className="rec-dot" aria-hidden="true" /> Recording{' '}
+      <span className="muted" aria-hidden="true">
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      </span>
+    </p>
+  );
+}

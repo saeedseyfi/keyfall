@@ -1,0 +1,90 @@
+// What a take showed: what a good run needs and how this one did, the one thing to work on,
+// the slips on the music, and the recording to listen back to.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { scoreOf } from '../lib/music/parse';
+import { useSettings } from '../lib/store';
+import type { Take } from '../lib/takes/library';
+import { adviceFor, beatAt, needsOf } from '../lib/takes/report';
+import { CheckIcon, CloseIcon, PauseIcon, PlayIcon } from './Icons';
+import { TakeSheet } from './TakeSheet';
+
+interface Props {
+  take: Take;
+  /** Under the verdict: what the run counts for. */
+  outcome?: ReactNode;
+  /** Opens the piece for practice, at the bars given. Left out for music played only once. */
+  onPractise?: (bars?: [number, number]) => void;
+  actions?: ReactNode;
+}
+
+export function TakeReport({ take, outcome, onPractise, actions }: Props) {
+  const settings = useSettings();
+  const score = useMemo(() => scoreOf(take.def), [take.def]);
+  const needs = needsOf(score, take.reading, take.bpm, take.sort);
+  const advice = adviceFor(score, take.reading, take.bpm, !onPractise);
+
+  // The recording, with a cursor on the music.
+  const url = useMemo(() => (take.audio ? URL.createObjectURL(take.audio) : null), [take.audio]);
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  const player = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const slips = take.reading.notes.filter((n) => n.verdict === 'missed' || n.verdict === 'wrong').length;
+
+  return (
+    <div className="report">
+      <header className="report-head">
+        <h2>{take.run.good ? 'A good run' : 'Not there yet'}</h2>
+        {outcome}
+      </header>
+      <ul className="needs">
+        {needs.map((n) => (
+          <li key={n.text} className={n.met ? 'met' : 'unmet'}>
+            {n.met ? <CheckIcon /> : <CloseIcon />}
+            <span>
+              <b>{n.text}</b> <span className="muted">({n.need})</span>
+              <span className="sr-only">{n.met ? ', met' : ', not met'}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {advice && (
+        <section className="advice">
+          <h3>{!onPractise ? 'To work on' : slips || !take.run.good ? 'Work on this first' : 'Next'}</h3>
+          <p>{advice.text}</p>
+          {onPractise && (advice.bars || !take.run.good) && (
+            <button className="btn small" onClick={() => onPractise(advice.bars)}>
+              {advice.bars ? (advice.bars[0] === advice.bars[1] ? `Practise bar ${advice.bars[0]}` : `Practise bars ${advice.bars[0]} to ${advice.bars[1]}`) : 'Practise it'}
+            </button>
+          )}
+        </section>
+      )}
+      <div className="report-sheet">
+        <TakeSheet
+          score={score}
+          showFingers={settings.fingers}
+          reading={take.reading}
+          beat={playing ? () => beatAt(take.reading, score, player.current?.currentTime ?? 0) : undefined}
+          label={slips ? `The music with ${slips} ${slips === 1 ? 'slip' : 'slips'} marked` : 'The music, with no slips'}
+        />
+        {slips > 0 && <p className="muted">Circled notes didn’t sound right. A name beside one is the key you played instead.</p>}
+        {url && (
+          <div className="listen">
+            <button
+              className="btn"
+              onClick={() => {
+                const p = player.current;
+                if (!p) return;
+                if (playing) p.pause();
+                else void p.play().catch(() => setPlaying(false));
+              }}
+            >
+              {playing ? <PauseIcon /> : <PlayIcon />} {playing ? 'Pause' : 'Listen back'}
+            </button>
+            <audio ref={player} src={url} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
+          </div>
+        )}
+      </div>
+      {actions && <div className="row report-actions">{actions}</div>}
+    </div>
+  );
+}

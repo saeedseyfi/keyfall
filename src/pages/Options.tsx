@@ -1,8 +1,12 @@
 import { useRef, useState } from 'react';
-import { dayKey, exportState, importState, store, useSettings, type LabelStyle, type ViewChoice } from '../lib/store';
+import { importState, store, useSettings, type LabelStyle } from '../lib/store';
+import { clearRecordings } from '../lib/takes/library';
+import { saveCopy } from '../ui/copy';
 import { InputPanel } from '../ui/InputPanel';
 import { InstallPanel } from '../ui/Install';
-import { Segmented } from '../ui/Practice';
+import { useMicState } from '../ui/Listening';
+import { Segmented } from '../ui/Segmented';
+import { SoundCheck } from '../ui/SoundCheck';
 
 /** Saves progress and settings to a file, and loads them back from one. */
 function CopyPanel() {
@@ -11,14 +15,7 @@ function CopyPanel() {
   const [message, setMessage] = useState('');
 
   const save = () => {
-    const url = URL.createObjectURL(new Blob([exportState()], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `keyfall-${dayKey()}.json`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveCopy();
     setMessage('');
   };
 
@@ -87,6 +84,8 @@ function CopyPanel() {
 export function Options() {
   const s = useSettings();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const listening = useMicState() === 'on';
   const set = store.setSettings;
 
   return (
@@ -96,14 +95,20 @@ export function Options() {
       </header>
 
       <section className="panel">
-        <h2>How you play</h2>
+        <h2>Your piano</h2>
         <InputPanel />
+        {listening && !checking && (
+          <button className="btn" onClick={() => setChecking(true)}>
+            Sound check
+          </button>
+        )}
+        {listening && checking && <SoundCheck onDone={() => setChecking(false)} />}
         <label className="field" htmlFor="latency">
           <span>
             Timing offset <b>{s.latencyMs} ms</b>
           </span>
           <input id="latency" type="range" min={0} max={250} step={10} value={s.latencyMs} onChange={(e) => set({ latencyMs: Number(e.target.value) })} />
-          <small className="muted">If Play mode marks your notes late while they sound on time, raise this until it stops.</small>
+          <small className="muted">The sound check sets it. If notes played on time still count as late, raise it.</small>
         </label>
       </section>
 
@@ -148,48 +153,34 @@ export function Options() {
             { value: 'none', label: 'Off' },
           ]}
         />
-        <span className="field-label">While practising, show</span>
-        <Segmented<ViewChoice>
-          label="While practising, show"
-          value={s.view}
-          onChange={(v) => set({ view: v })}
-          options={[
-            { value: 'both', label: 'Sheet and notes' },
-            { value: 'sheet', label: 'Sheet' },
-            { value: 'notes', label: 'Notes' },
-          ]}
-        />
-        <label className="check">
-          <input type="checkbox" checked={s.lightKeys} onChange={(e) => set({ lightKeys: e.target.checked })} />
-          Light up the keys to play
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={s.fadeNotes} onChange={(e) => set({ fadeNotes: e.target.checked })} />
-          Fade the falling notes under the sheet as you earn stars on a piece
-        </label>
         <label className="check">
           <input type="checkbox" checked={s.fingers} onChange={(e) => set({ fingers: e.target.checked })} />
           Fingering numbers
         </label>
-        <label className="check">
-          <input type="checkbox" checked={s.keyHints} onChange={(e) => set({ keyHints: e.target.checked })} />
-          Computer key letters on the keyboard
-        </label>
       </section>
 
       <section className="panel">
-        <h2>Daily goal</h2>
+        <h2>Daily practice</h2>
+        <span className="field-label">Minutes a day</span>
         <Segmented<number>
           label="Minutes a day"
           value={s.dailyGoal}
           onChange={(v) => set({ dailyGoal: v })}
-          options={[5, 10, 15, 20, 30].map((m) => ({ value: m, label: `${m} min` }))}
+          // With the goal kept from an earlier version, which offered others.
+          options={[...new Set([10, 20, 30, 45, s.dailyGoal])].sort((a, b) => a - b).map((m) => ({ value: m, label: `${m} min` }))}
         />
+        <label className="check">
+          <input type="checkbox" checked={s.film} onChange={(e) => set({ film: e.target.checked })} />
+          Film and check my hands and posture every few days
+        </label>
       </section>
 
       <section className="panel">
         <h2>Progress</h2>
-        <p className="muted">Stars, practice time and settings are saved in this browser. Save a copy to keep them safe or to move them to another device.</p>
+        <p className="muted">
+          What you have proven, your practice time and settings are saved in this browser. Save a copy to keep them safe or to move them to another device.
+          Recordings stay on this device.
+        </p>
         <CopyPanel />
         {confirmReset ? (
           <div className="row">
@@ -197,6 +188,7 @@ export function Options() {
               className="btn danger"
               onClick={() => {
                 store.reset();
+                void clearRecordings();
                 setConfirmReset(false);
               }}
             >
@@ -220,8 +212,8 @@ export function Options() {
         <p className="muted">The songs are public-domain melodies in Keyfall’s own arrangements.</p>
         <p className="muted">
           The music symbols come from Bravura, a font by Steinberg Media Technologies. The type is Fraunces and Figtree. All three fonts are under the
-          SIL Open Font License 1.1. Keyfall is built with React, under the MIT License. The full licence texts come with the app, in its licenses
-          folder.
+          SIL Open Font License 1.1. Keyfall is built with React, under the MIT License, and finds your hands and posture on video with MediaPipe,
+          under the Apache License 2.0. The full licence texts come with the app, in its licenses folder.
         </p>
       </section>
     </div>

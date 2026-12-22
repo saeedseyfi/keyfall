@@ -3,6 +3,7 @@
 // doesn't allow it, the state is 'blocked'.
 import { audio } from '../audio/engine';
 import { Tape } from '../audio/tape';
+import { CUT } from '../audio/ticks';
 import { input } from './hub';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector } from './pitch';
 import { policyAllows, refusedByFrame } from './policy';
@@ -23,6 +24,19 @@ const ECHO_MS = 400;
 const METER_FLOOR_DB = -80;
 const METER_TOP_DB = -20;
 
+/** The live signal without the metronome's ticks. */
+function cutTicks(source: AudioNode): AudioNode {
+  return CUT.reduce<AudioNode>((from, { type, hz, q }) => {
+    const filter = source.context.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = hz;
+    // A lowpass takes its quality in decibels, a notch as it is.
+    filter.Q.value = type === 'lowpass' ? 20 * Math.log10(q) : q;
+    from.connect(filter);
+    return filter;
+  }, source);
+}
+
 class Microphone {
   state: MicState = startingState();
   /** Signal level, 0 to 1 on a decibel scale, for a meter. */
@@ -36,8 +50,15 @@ class Microphone {
   private raf = 0;
   private expected: ReadonlySet<number> = new Set();
   private sensitivity = 0.5;
-  /** Records what the microphone hears, for listening back to a run. */
+  /** Records what the microphone hears, for reading a take and listening back to it. */
   readonly tape = new Tape();
+  /** Reports the keys the app plays itself too, for the sound check. */
+  hearsApp = false;
+
+  /** What it hears, for the sound of a film, while it listens. */
+  get track(): MediaStreamTrack | null {
+    return this.stream?.getAudioTracks()[0] ?? null;
+  }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -72,7 +93,7 @@ class Microphone {
       this.source = ctx.createMediaStreamSource(stream);
       this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = FFT_SIZE;
-      this.source.connect(this.analyser);
+      cutTicks(this.source).connect(this.analyser);
       this.tape.attach(ctx, this.source);
       this.frame = new Float32Array(FFT_SIZE);
       this.detector = new PitchDetector({ sampleRate: ctx.sampleRate, fftSize: FFT_SIZE });
@@ -104,7 +125,7 @@ class Microphone {
     const at = now - DETECTION_DELAY_MS;
     for (const midi of off) input.noteOff(midi, 'mic', at);
     for (const midi of on) {
-      if (audio.soundedWithin(midi, ECHO_MS)) continue;
+      if (!this.hearsApp && audio.soundedWithin(midi, ECHO_MS)) continue;
       input.noteOn(midi, 0.7, 'mic', at, sure.includes(midi));
     }
     this.listeners.forEach((fn) => fn());

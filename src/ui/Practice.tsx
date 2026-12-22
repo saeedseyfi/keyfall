@@ -1,146 +1,79 @@
-// The practice screen: sheet music, falling notes and keyboard driven by one practice
-// session, with transport, mode, hands, tempo and loop controls.
+// The practice screen: the music, falling notes where they help, and the keys to play, all
+// driven by one practice session. Whoever opens it (the coach or a lesson) sets it up and
+// says what a run's end shows; the player can change anything under More.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { audio } from '../lib/audio/engine';
 import { piano } from '../lib/audio/piano';
 import { Scheduler } from '../lib/audio/scheduler';
-import type { Recording } from '../lib/audio/tape';
 import { input } from '../lib/input/hub';
-import { computerKeys, fitBase } from '../lib/input/keyboard';
 import { mic } from '../lib/input/mic';
 import { measureAt, scoreOf } from '../lib/music/parse';
-import type { Hand, Score, SongDef } from '../lib/music/score';
+import type { Hand, SongDef } from '../lib/music/score';
 import { MIC_DELAY_MS, micAccepts, micExpected } from '../lib/practice/listening';
+import { review, type Review } from '../lib/practice/review';
 import {
   PracticeSession,
-  SONG_GOAL,
   WINDOWS,
   clickUnit,
+  rightShare,
   type Goal,
   type Guide,
   type HandChoice,
   type Loop,
   type Mode,
+  type NoteTiming,
   type RunResult,
   type SessionConfig,
   type Windows,
 } from '../lib/practice/session';
-import { markActivity, store, useProgress, useSettings, type LabelStyle, type Settings, type ViewChoice } from '../lib/store';
+import { markActivity, store, useSettings } from '../lib/store';
+import { counted } from '../lib/takes/report';
 import { FallingNotes } from './FallingNotes';
 import { FrameBus, FrameContext, useFrame } from './frame';
 import { rangeFor } from './geometry';
-import { BackIcon, CameraIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon, Stars } from './Icons';
-import { InputButton, useKeysBase } from './InputPanel';
+import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon } from './Icons';
+import { InputButton } from './InputPanel';
 import { Keyboard } from './Keyboard';
-import { ListenBack } from './ListenBack';
-import { Mirror } from './Mirror';
+import { Listening } from './Listening';
 import { PageView } from './PageView';
+import { Segmented } from './Segmented';
 import { SheetView } from './SheetView';
-import { TimingChart } from './TimingChart';
+import { useAwake } from './wake';
 
 export interface PracticeProps {
   def: SongDef;
   title: ReactNode;
   subtitle?: ReactNode;
-  onBack?: () => void;
-  onResult?: (r: RunResult) => void;
-  /** Lesson exercises: the results offer to carry on. */
-  onContinue?: () => void;
-  /** Starting settings, read once. */
-  initial?: Partial<SessionConfig>;
-  /** Called with the settings whenever the player changes them. */
-  onConfig?: (config: SessionConfig) => void;
-  /** Stars already earned on this piece. */
-  stars?: number;
+  onBack: () => void;
+  /** What to practise and how. A new object sets the screen up again from the start. */
+  setup: Partial<SessionConfig>;
+  /** What to show besides the sheet, changed with the setup. */
+  guide: Guide;
   /** The setup stars are counted against, read once. */
   goal?: Goal;
-  /** A lesson step's guide, read once: the view, lit keys and key names it opens with. Changing them then changes only the step. */
-  guide?: Guide;
   /** Timing windows for Play mode, read once. */
   windows?: Windows;
-  /** A guide without falling notes shows the music as a page rather than a scrolling line. */
-  page?: boolean;
-  /** Seconds to look through the piece before it starts, as in a sight-reading test. */
-  preview?: number;
-  /** Sight-reading: the results say how far the player kept going. */
-  sight?: boolean;
-  /** Offers a new piece after a run. */
-  onNew?: () => void;
-  /** Extra buttons for the top bar. */
-  actions?: ReactNode;
+  /** The task, above the music. */
+  task?: ReactNode;
+  onResult?: (r: RunResult) => void;
+  /** After each time round a loop, with its accuracy. */
+  onPass?: (accuracy: number) => void;
+  /** What the end of a run shows; there is no result in Listen mode. */
+  results: (r: RunResult | null, again: () => void) => ReactNode;
 }
 
-/** What the practice screen shows: the view, lit keys and key names. */
-type Shown = Pick<Settings, 'view' | 'lightKeys' | 'labels'>;
+/** How each guide shows the music: falling notes over a line of music, that line with the keys to play lit up, or a page to read. */
+type View = 'both' | 'sheet' | 'page';
+const VIEW: Record<Guide, View> = { notes: 'both', lights: 'sheet', sheet: 'page' };
 
-/** What a guide shows: falling notes over the sheet, the sheet with the keys to play lit up, or the sheet alone without key names. */
-function guideShows(guide: Guide, labels: LabelStyle, page: boolean): Shown {
-  if (guide === 'notes') return { view: 'both', lightKeys: true, labels };
-  const view = page ? 'page' : 'sheet';
-  if (guide === 'lights') return { view, lightKeys: true, labels };
-  return { view, lightKeys: false, labels: 'none' };
-}
-
-/** The guide a view amounts to. */
-function guideOf({ view, lightKeys }: Shown): Guide {
-  return view === 'both' || view === 'notes' ? 'notes' : lightKeys ? 'lights' : 'sheet';
-}
-
-/** Standard deviation of the timing offsets, in ms. */
-function spreadOf(timing: { offsetMs: number }[]): number {
-  const mean = timing.reduce((sum, t) => sum + t.offsetMs, 0) / timing.length;
-  return Math.sqrt(timing.reduce((sum, t) => sum + (t.offsetMs - mean) ** 2, 0) / timing.length);
-}
-
-/**
- * Opacity of the falling notes under the sheet, by stars earned on the piece: the more
- * of it the player has learned, the more they read from the sheet.
- */
-const NOTE_FADE = [1, 0.7, 0.45, 0.25];
-
-/** Drops a saved loop that no longer fits the piece. */
-function fitLoop(config: Partial<SessionConfig> | undefined, length: number): Partial<SessionConfig> | undefined {
-  const loop = config?.loop;
-  if (!loop || (loop.start >= 0 && loop.start < loop.end && loop.end <= length + 1e-6)) return config;
-  return { ...config, loop: null };
-}
+/** The end of a recording takes this long to come in, in ms, and the last note may still be on its way. */
+const TAPE_MS = 280;
 
 /** Elements where Space and the arrow keys already mean something. */
 function ownsKeys(target: EventTarget | null) {
   const el = target as HTMLElement | null;
   if (!el?.tagName) return false;
   return ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A', 'SUMMARY'].includes(el.tagName) || el.isContentEditable;
-}
-
-interface Option<T> {
-  value: T;
-  label: ReactNode;
-  title?: string;
-  className?: string;
-}
-
-export function Segmented<T extends string | number>({
-  value,
-  options,
-  onChange,
-  label,
-  className,
-}: {
-  value: T;
-  options: Option<T>[];
-  onChange: (v: T) => void;
-  label: string;
-  className?: string;
-}) {
-  return (
-    <div className={`seg ${className ?? ''}`} role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={String(o.value)} className={o.className} aria-pressed={o.value === value} title={o.title} onClick={() => onChange(o.value)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function Popover({ label, icon, children, active }: { label: string; icon: ReactNode; children: ReactNode; active?: boolean }) {
@@ -196,58 +129,28 @@ function ProgressBar({ session, loop, onSeek }: { session: PracticeSession; loop
   );
 }
 
-export function Practice({
-  def,
-  title,
-  subtitle,
-  onBack,
-  onResult,
-  onContinue,
-  initial,
-  onConfig,
-  stars = 0,
-  goal,
-  guide,
-  windows,
-  page = false,
-  preview,
-  sight = false,
-  onNew,
-  actions,
-}: PracticeProps) {
+export function Practice({ def, title, subtitle, onBack, setup, guide, goal, windows, task, onResult, onPass, results }: PracticeProps) {
+  useAwake();
   const settings = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const onResultRef = useRef(onResult);
-  onResultRef.current = onResult;
-  const onConfigRef = useRef(onConfig);
-  onConfigRef.current = onConfig;
-  const initialRef = useRef(initial);
-  const goalRef = useRef(goal ?? SONG_GOAL);
+  const calls = useRef({ onResult, onPass });
+  calls.current = { onResult, onPass };
+  // Through the microphone, a run in time is recorded, to be looked at again when it ends.
+  const taping = useRef<{ from: number; startMs: number; tempo: number } | null>(null);
+  const firstSetup = useRef(setup);
+  const goalRef = useRef(goal);
   const windowsRef = useRef(windows ?? WINDOWS);
-
-  // A lesson step keeps its view to itself; elsewhere the view is a setting.
-  const [own, setOwn] = useState<Shown | null>(() => (guide ? guideShows(guide, store.settings.labels, page) : null));
-  const shown: Shown = own ?? { view: settings.view, lightKeys: settings.lightKeys, labels: settings.labels };
-  const show = (patch: Partial<Shown>) => (own ? setOwn({ ...own, ...patch }) : store.setSettings(patch));
-  const shownGuide = guideOf(shown);
-  const guideRef = useRef(shownGuide);
-  guideRef.current = shownGuide;
 
   const score = useMemo(() => scoreOf(def), [def]);
   const session = useMemo(
-    () =>
-      new PracticeSession(
-        score,
-        { ...fitLoop(initialRef.current, score.length), latencyMs: store.settings.latencyMs, windows: windowsRef.current, guide: guideRef.current },
-        goalRef.current,
-      ),
+    () => new PracticeSession(score, { ...firstSetup.current, latencyMs: store.settings.latencyMs, windows: windowsRef.current }, goalRef.current),
     [score],
   );
   const scheduler = useMemo(
     () =>
       new Scheduler(session, {
-        metronome: () => settingsRef.current.metronome,
+        metronome: () => settingsRef.current.clicks && session.config.mode === 'play',
         metronomeVolume: () => settingsRef.current.metronomeVolume,
       }),
     [session],
@@ -255,82 +158,123 @@ export function Practice({
   const bus = useMemo(() => new FrameBus(), []);
 
   const [config, setConfigState] = useState<SessionConfig>(session.config);
+  // The guide can be changed for the moment; a new setup brings back its own.
+  const [shown, setShown] = useState<Guide>(guide);
   const [playing, setPlaying] = useState(false);
   const [atStart, setAtStart] = useState(true);
-  const [result, setResult] = useState<RunResult | null>(null);
-  // The microphone records each run from its start, for listening back.
-  const [recording, setRecording] = useState<Recording | null>(null);
-  const taping = useRef(false);
-  const dropTape = useCallback(() => {
-    mic.tape.discard();
-    taping.current = false;
-    setRecording(null);
-  }, []);
-  const focus = useProgress().focus[def.id];
-  const [mirror, setMirror] = useState(false);
+  const [ended, setEnded] = useState<{ result: RunResult | null } | null>(null);
   const [expected, setExpected] = useState<{ keys: Map<number, Hand>; fingers: Map<number, number> }>({ keys: new Map(), fingers: new Map() });
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
-  const [toast, setToast] = useState<string | null>(null);
   const [countIn, setCountIn] = useState(0);
-  const [previewLeft, setPreviewLeft] = useState(preview ?? 0);
 
   const [lo, hi] = useMemo(() => rangeFor(score.range[0], score.range[1]), [score]);
   const userHands: Hand[] = config.hands === 'both' || config.mode === 'listen' ? score.hands : [config.hands];
 
   // The session counts the most help shown during a run against its goal.
   useEffect(() => {
-    session.setConfig({ guide: shownGuide });
-  }, [session, shownGuide]);
+    session.setConfig({ guide: shown });
+  }, [session, shown]);
 
   useEffect(() => {
-    setConfigState(session.config);
-    setResult(null);
-    computerKeys.base = fitBase(score.range[0], score.range[1]);
     piano.prepare(score.notes.map((n) => n.midi));
-  }, [session, score]);
+  }, [score]);
+
+  const stopTape = useCallback(() => {
+    if (taping.current) mic.tape.discard();
+    taping.current = null;
+    session.setConfig({ reviewed: false });
+  }, [session]);
+  /** Records the run or pass now starting, if it can be judged from a recording: not one the app plays along in, or that starts midway. */
+  const startTape = useCallback(() => {
+    stopTape();
+    const { mode, hands, accompany, tempo, loop } = session.config;
+    const alone = hands === 'both' || score.hands.length < 2 || !accompany;
+    const reviewed = mic.state === 'on' && mode === 'play' && alone && Math.abs(session.pos - (loop?.start ?? 0)) < 1e-6;
+    if (!reviewed) return;
+    session.setConfig({ reviewed });
+    mic.tape.start(true);
+    taping.current = { from: session.pos, startMs: session.countInLeft * session.secondsPerBeat * 1000, tempo };
+  }, [session, score, stopTape]);
+  /** Looks at the recording of a run or pass that has just ended, once the last of it is in. */
+  const lookAgain = useCallback(
+    (to: number, live: NoteTiming[], then: (r: Review | null) => void) => {
+      const tape = taping.current;
+      const msPerBeat = session.secondsPerBeat * 1000;
+      if (!tape || Math.abs(tape.tempo - session.config.tempo) > 1e-6) {
+        stopTape();
+        return then(null);
+      }
+      const isUser = session.isUser.slice();
+      window.setTimeout(() => {
+        // Stopped, or set up anew, in the meantime.
+        if (taping.current !== tape) return;
+        const recording = mic.tape.stop();
+        taping.current = null;
+        if (session.playing) startTape();
+        const { from, startMs } = tape;
+        then(recording && review(recording, { score, isUser: (id) => isUser[id], from, to, msPerBeat, windows: session.config.windows, live, startMs }));
+      }, TAPE_MS);
+    },
+    [session, score, startTape, stopTape],
+  );
 
   const apply = useCallback(
     (patch: Partial<SessionConfig>, pause = false) => {
-      if (pause) session.pause();
+      if (pause) {
+        session.pause();
+        stopTape();
+      }
       session.setConfig(patch);
       scheduler.reset();
       setConfigState({ ...session.config });
-      setResult(null);
-      dropTape();
-      onConfigRef.current?.(session.config);
+      setEnded(null);
     },
-    [session, scheduler, dropTape],
+    [session, scheduler, stopTape],
   );
 
+  const play = useCallback(() => {
+    audio.ensure();
+    setEnded(null);
+    session.play(performance.now());
+    startTape();
+    setPlaying(true);
+  }, [session, startTape]);
+
+  // A new setup from outside starts from its beginning. A loop that only changes its tempo keeps
+  // going, after a new count-in: the player's hands are on the piano.
+  useEffect(() => {
+    const { loop } = session.config;
+    const going = session.playing && !!loop && !!setup.loop && loop.start === setup.loop.start && loop.end === setup.loop.end;
+    apply({ loop: null, ...setup }, true);
+    session.restart();
+    setShown(guide);
+    if (going) play();
+  }, [setup, guide, apply, play, session]);
+
   const toggle = useCallback(() => {
-    setPreviewLeft(0);
-    if (session.playing) {
-      session.pause();
-      scheduler.reset();
-    } else {
-      audio.ensure();
-      setResult(null);
-      session.play(performance.now());
-    }
-    setPlaying(session.playing);
-  }, [session, scheduler]);
+    if (!session.playing) return play();
+    session.pause();
+    stopTape();
+    scheduler.reset();
+    setPlaying(false);
+  }, [session, scheduler, play, stopTape]);
 
   const seek = useCallback(
     (beat: number) => {
       session.seek(beat);
+      stopTape();
       scheduler.reset();
-      setResult(null);
-      dropTape();
+      setEnded(null);
     },
-    [session, scheduler, dropTape],
+    [session, scheduler, stopTape],
   );
 
   const restart = useCallback(() => {
     session.restart();
+    stopTape();
     scheduler.reset();
-    setResult(null);
-    dropTape();
-  }, [session, scheduler, dropTape]);
+    setEnded(null);
+  }, [session, scheduler, stopTape]);
 
   const seekBar = useCallback(
     (delta: number) => {
@@ -340,23 +284,6 @@ export function Practice({
     },
     [score, session, seek],
   );
-
-  // The look through a sight-reading piece counts down, then the piece starts if sound can play.
-  const previewing = previewLeft > 0;
-  useEffect(() => {
-    if (!previewing) return;
-    const timer = window.setInterval(() => {
-      setPreviewLeft((left) => {
-        if (left > 1) return left - 1;
-        if (audio.ctx?.state === 'running' && !session.playing) {
-          session.play(performance.now());
-          setPlaying(true);
-        }
-        return 0;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [previewing, session]);
 
   // Session events.
   useEffect(() => {
@@ -377,65 +304,51 @@ export function Practice({
         }, 260),
       );
     });
-    const offFinish = session.onFinish((r) => {
-      setRecording(taping.current ? mic.tape.stop() : null);
-      taping.current = false;
-      setResult(r);
-      onResultRef.current?.(r);
-    });
-    let toastTimer = 0;
-    const offPass = session.onPass((pass, acc) => {
-      setToast(`Loop ${pass}: ${Math.round(acc * 100)}%`);
-      window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => setToast(null), 1800);
-    });
+    const offFinish = session.onFinish((r) =>
+      lookAgain(score.length, r.timing, (again) => {
+        const result = again ? session.result(again) : r;
+        setEnded({ result });
+        calls.current.onResult?.(result);
+      }),
+    );
+    const offPass = session.onPass((share, timing) =>
+      lookAgain(session.config.loop?.end ?? score.length, timing, (again) => calls.current.onPass?.(again ? rightShare('play', again.stats) : share)),
+    );
     return () => {
       offJudge();
       offFinish();
       offPass();
       flashTimers.forEach((t) => window.clearTimeout(t));
-      window.clearTimeout(toastTimer);
     };
-  }, [session]);
+  }, [session, score, lookAgain]);
 
-  // Player input.
+  // What the player plays.
   useEffect(() => {
     return input.subscribe((e) => {
-      if (!e.on) {
-        session.noteOff(e.midi, e.time);
-        return;
-      }
-      if (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time)) return;
+      if (!e.on || (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time))) return;
       const before = session.playing;
-      session.noteOn(e.midi, e.time, e.source, e.velocity);
+      session.noteOn(e.midi, e.time);
       if (!before && session.playing) {
         audio.ensure();
-        setResult(null);
+        setEnded(null);
       }
     });
   }, [session]);
 
-  // Keyboard shortcuts.
+  // Shortcuts for a computer keyboard.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (ownsKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey || result) return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        if (!e.repeat) toggle();
-      } else if (e.code === 'ArrowLeft') {
-        e.preventDefault();
-        seekBar(-1);
-      } else if (e.code === 'ArrowRight') {
-        e.preventDefault();
-        seekBar(1);
-      } else if (e.code === 'Home') {
-        e.preventDefault();
-        restart();
-      }
+      if (ownsKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey || ended) return;
+      if (e.code === 'Space' && !e.repeat) toggle();
+      else if (e.code === 'ArrowLeft') seekBar(-1);
+      else if (e.code === 'ArrowRight') seekBar(1);
+      else if (e.code === 'Home') restart();
+      else return;
+      e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, seekBar, restart, result]);
+  }, [toggle, seekBar, restart, ended]);
 
   // The frame loop: moves the transport, feeds the audio, then draws the views.
   useEffect(() => {
@@ -490,14 +403,9 @@ export function Practice({
       if (session.playing !== wasPlaying) {
         wasPlaying = session.playing;
         setPlaying(session.playing);
-        if (!session.playing) mic.tape.pause();
-        else if (taping.current) mic.tape.resume();
-        else if (session.config.mode !== 'listen') {
-          mic.tape.start();
-          taping.current = true;
-        }
+        if (!session.playing && session.finished && session.config.mode === 'listen') setEnded({ result: null });
       }
-      const start = !session.playing && session.pos < 1e-6;
+      const start = !session.playing && session.pos <= (session.config.loop?.start ?? 0) + 1e-6;
       if (start !== wasAtStart) {
         wasAtStart = start;
         setAtStart(start);
@@ -514,12 +422,11 @@ export function Practice({
     return () => {
       cancelAnimationFrame(raf);
       session.pause();
+      stopTape();
       piano.cancelScheduled();
       mic.setExpected([]);
-      mic.tape.discard();
-      taping.current = false;
     };
-  }, [session, scheduler, bus, score]);
+  }, [session, scheduler, bus, score, stopTape]);
 
   // Size the sheet from the space available.
   const stage = useRef<HTMLDivElement>(null);
@@ -531,65 +438,52 @@ export function Practice({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const view: ViewChoice = shown.view;
-  const falling = view === 'both' || view === 'notes';
+  const view = VIEW[shown];
   const sheetH = view === 'sheet' ? Math.max(150, Math.min(340, stageH - 8)) : Math.max(130, Math.min(230, Math.round(stageH * 0.42)));
 
-  const keysBase = useKeysBase();
-  const fineHint = settings.keyHints && typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
   const bars = score.measures.filter((m) => m.number > 0);
   const loopBars = config.loop
     ? [measureAt(score, config.loop.start), measureAt(score, config.loop.end - 1e-6)].map((i) => score.measures[i].number)
     : null;
-
   const setLoopBars = (from: number, to: number) => {
     const a = bars.find((m) => m.number === from);
     const b = bars.find((m) => m.number === to);
-    if (!a || !b) return;
-    apply({ loop: { start: a.start, end: b.start + b.length } }, true);
+    if (a && b) apply({ loop: { start: a.start, end: b.start + b.length } }, true);
   };
   const startLoop = () => {
     const m = score.measures[measureAt(score, session.pos + 1e-6)];
     const from = Math.max(1, m.number);
     setLoopBars(from, Math.min(bars[bars.length - 1].number, from + 1));
   };
+  const setTempo = (tempo: number) => apply({ tempo: Math.max(0.3, Math.min(1.5, Math.round(tempo * 20) / 20)) });
 
   const hint =
     config.mode === 'wait'
-      ? shown.lightKeys
-        ? 'Play the highlighted keys to begin. The music waits for each note.'
-        : 'Play the first notes to begin. The music waits for each note.'
+      ? shown !== 'sheet'
+        ? 'Play the lit keys on your piano to begin.'
+        : 'Play the first notes on your piano to begin.'
       : config.mode === 'play'
-        ? config.countIn
-          ? 'Press play. After a bar of clicks the music keeps time, so play each note as it reaches the keys.'
-          : 'Press play. The music keeps time, so play each note as it reaches the keys.'
-        : 'Press play to hear the piece.';
+        ? 'Press play. After a bar of clicks, play along.'
+        : 'Press play to hear it.';
 
   return (
     <FrameContext.Provider value={bus}>
       <div className={`practice view-${view}`}>
         <header className="practice-top">
-          {onBack && (
-            <button className="icon-btn" onClick={onBack} aria-label="Back">
-              <BackIcon />
-            </button>
-          )}
+          <button className="icon-btn" onClick={onBack} aria-label="Back">
+            <BackIcon />
+          </button>
           <div className="practice-title">
             <h1>{title}</h1>
             {subtitle && <p>{subtitle}</p>}
-            {focus && (
-              <p className="focus-line">
-                <b>Working on:</b> {focus}
-              </p>
-            )}
           </div>
-          {actions}
           <InputButton />
         </header>
+        {task}
 
         <div className="stage" ref={stage}>
-          {view === 'page' && <PageView session={session} showFingers={settings.fingers} userHands={userHands} onSeek={seek} />}
-          {(view === 'both' || view === 'sheet') && (
+          {view === 'page' && <PageView session={session} showFingers={settings.fingers} userHands={userHands} loop={config.loop} onSeek={seek} />}
+          {view !== 'page' && (
             <SheetView
               session={session}
               height={sheetH}
@@ -598,158 +492,91 @@ export function Practice({
               loop={config.loop}
               onSeek={seek}
               onScrub={(active) => {
-                if (active && session.playing) {
-                  session.pause();
-                  scheduler.reset();
-                  setPlaying(false);
-                }
+                if (active && session.playing) toggle();
               }}
             />
           )}
-          {falling && (
-            <FallingNotes
-              session={session}
-              lo={lo}
-              hi={hi}
-              labels={shown.labels}
-              fade={view === 'both' && settings.fadeNotes ? NOTE_FADE[Math.max(0, Math.min(3, stars))] : 1}
-            />
-          )}
+          {view === 'both' && <FallingNotes session={session} lo={lo} hi={hi} labels={settings.labels} />}
           {countIn > 0 && (
             <div className="count-in" aria-live="assertive">
               {countIn}
             </div>
           )}
-          {toast && (
-            <div className="toast" role="status">
-              {toast}
-            </div>
-          )}
-          {previewing && (
-            <div className="look-through" role="status">
-              <span>
-                Look through the piece: <b>{previewLeft}</b> s
-              </span>
-              <button className="btn primary small" onClick={toggle}>
-                Start now
-              </button>
-            </div>
-          )}
-          {atStart && !playing && !result && countIn === 0 && !previewing && <div className="start-hint">{hint}</div>}
+          {atStart && !playing && !ended && countIn === 0 && <div className="start-hint">{hint}</div>}
         </div>
 
-        <Keyboard
-          lo={lo}
-          hi={hi}
-          expected={shown.lightKeys ? expected.keys : undefined}
-          fingers={settings.fingers && shown.lightKeys ? expected.fingers : undefined}
-          flash={flash}
-          labels={shown.labels}
-          keyFifths={score.keyFifths}
-          hintBase={fineHint ? keysBase : null}
-        />
+        {shown !== 'sheet' && (
+          <Keyboard
+            lo={lo}
+            hi={hi}
+            expected={expected.keys}
+            fingers={settings.fingers ? expected.fingers : undefined}
+            flash={flash}
+            labels={settings.labels}
+            keyFifths={score.keyFifths}
+          />
+        )}
 
         <div className="controls">
           <ProgressBar session={session} loop={config.loop} onSeek={seek} />
           <div className="controls-row">
-            <div className="transport">
-              <button className="play-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Space)' : 'Play (Space)'}>
-                {playing ? <PauseIcon /> : <PlayIcon />}
+            <button className="icon-btn" onClick={restart} aria-label="Back to the start" title="Back to the start">
+              <RestartIcon />
+            </button>
+            <button className="play-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Space)' : 'Play (Space)'}>
+              {playing ? <PauseIcon /> : <PlayIcon />}
+            </button>
+            <div className="tempo-step" role="group" aria-label="Tempo">
+              <button className="icon-btn" onClick={() => setTempo(config.tempo - 0.05)} aria-label="Slower">
+                −
               </button>
-              <button className="icon-btn" onClick={restart} aria-label="Back to the start" title="Back to the start">
-                <RestartIcon />
-              </button>
-            </div>
-            <Segmented<Mode>
-              label="Mode"
-              value={config.mode}
-              onChange={(mode) => apply({ mode }, true)}
-              options={[
-                { value: 'wait', label: 'Wait', title: 'The music waits for you' },
-                { value: 'play', label: 'Play', title: 'Play in time' },
-                { value: 'listen', label: 'Listen', title: 'Listen and watch' },
-              ]}
-            />
-            {score.hands.length > 1 && (
-              <Segmented<HandChoice>
-                label="Hands"
-                value={config.hands}
-                onChange={(hands) => apply({ hands }, true)}
-                options={[
-                  { value: 'L', label: 'L', title: 'Left hand only', className: 'hand-L' },
-                  { value: 'both', label: 'Both', title: 'Both hands' },
-                  { value: 'R', label: 'R', title: 'Right hand only', className: 'hand-R' },
-                ]}
-              />
-            )}
-            <label className="tempo" htmlFor="tempo">
               <span>
-                Tempo <b>{Math.round(config.tempo * 100)}%</b>
+                <b>{counted(score, score.bpm * config.tempo)}</b>
+                <small>{Math.round(config.tempo * 100)}%</small>
               </span>
-              <input
-                id="tempo"
-                type="range"
-                min={25}
-                max={150}
-                step={5}
-                value={Math.round(config.tempo * 100)}
-                onChange={(e) => apply({ tempo: Number(e.target.value) / 100 })}
-              />
-            </label>
-            <div className="tools">
-              <button
-                className={`icon-btn ${settings.metronome ? 'on' : ''}`}
-                onClick={() => store.setSettings({ metronome: !settings.metronome })}
-                aria-pressed={settings.metronome}
-                aria-label="Metronome"
-                title="Metronome"
-              >
-                <MetronomeIcon />
+              <button className="icon-btn" onClick={() => setTempo(config.tempo + 0.05)} aria-label="Faster">
+                +
               </button>
-              <button
-                className={`icon-btn ${mirror ? 'on' : ''}`}
-                onClick={() => setMirror(!mirror)}
-                aria-pressed={mirror}
-                aria-label="Mirror: check posture and hand shape with the camera"
-                title="Mirror"
-              >
-                <CameraIcon />
-              </button>
-              <Popover label="Loop" icon={<LoopIcon />} active={!!config.loop}>
-                <LoopEditor
-                  bars={bars.map((m) => m.number)}
-                  value={loopBars}
-                  onSet={setLoopBars}
-                  onStart={startLoop}
-                  onClear={() => apply({ loop: null }, true)}
-                />
-              </Popover>
-              <Popover label="More options" icon={<MoreIcon />}>
-                <MoreOptions config={config} apply={apply} settings={settings} shown={shown} show={show} hasHands={score.hands.length > 1} />
-              </Popover>
             </div>
+            <button
+              className={`icon-btn ${settings.clicks ? 'on' : ''}`}
+              onClick={() => store.setSettings({ clicks: !settings.clicks })}
+              aria-pressed={settings.clicks}
+              aria-label="Metronome"
+              title="Metronome"
+            >
+              <MetronomeIcon />
+            </button>
+            <Popover label="Loop" icon={<LoopIcon />} active={!!config.loop}>
+              <LoopEditor
+                bars={bars.map((m) => m.number)}
+                value={loopBars}
+                onSet={setLoopBars}
+                onStart={startLoop}
+                onClear={() => apply({ loop: null }, true)}
+              />
+            </Popover>
+            <Popover label="More" icon={<MoreIcon />}>
+              <More config={config} apply={apply} guide={shown} setGuide={setShown} twoHands={score.hands.length > 1} />
+            </Popover>
           </div>
         </div>
 
-        {mirror && <Mirror onClose={() => setMirror(false)} />}
+        {config.mode !== 'listen' && !ended && (
+          <div className="ask">
+            <Listening>{null}</Listening>
+          </div>
+        )}
 
-        {result && (
-          <Results
-            result={result}
-            score={score}
-            goal={goalRef.current}
-            onAgain={() => {
-              restart();
-              audio.ensure();
-              session.play(performance.now());
-              setPlaying(true);
-            }}
-            onContinue={onContinue}
-            onNew={onNew}
-            onBack={onBack}
-            sight={sight}
-            listen={<ListenBack take={result.take} recording={recording} id={def.id} />}
-          />
+        {ended && (
+          <div className="results" role="dialog" aria-modal="true" aria-label="How it went">
+            <div className="results-card">
+              {results(ended.result, () => {
+                restart();
+                play();
+              })}
+            </div>
+          </div>
         )}
       </div>
     </FrameContext.Provider>
@@ -814,65 +641,59 @@ function LoopEditor({
   );
 }
 
-function MoreOptions({
+function More({
   config,
   apply,
-  settings,
-  shown,
-  show,
-  hasHands,
+  guide,
+  setGuide,
+  twoHands,
 }: {
   config: SessionConfig;
-  apply: (p: Partial<SessionConfig>) => void;
-  settings: Settings;
-  shown: Shown;
-  show: (patch: Partial<Shown>) => void;
-  hasHands: boolean;
+  apply: (p: Partial<SessionConfig>, pause?: boolean) => void;
+  guide: Guide;
+  setGuide: (g: Guide) => void;
+  twoHands: boolean;
 }) {
   return (
     <div className="pop-body">
-      <span className="pop-label">Show</span>
-      <Segmented<ViewChoice>
-        label="Show"
-        value={shown.view}
-        onChange={(v) => show({ view: v })}
+      <span className="pop-label">The music</span>
+      <Segmented<Mode>
+        label="The music"
+        value={config.mode}
+        onChange={(mode) => apply({ mode }, true)}
         options={[
-          { value: 'both', label: 'Both' },
-          { value: 'sheet', label: 'Sheet' },
-          { value: 'page', label: 'Page' },
-          { value: 'notes', label: 'Notes' },
+          { value: 'wait', label: 'Waits for me' },
+          { value: 'play', label: 'Keeps time' },
+          { value: 'listen', label: 'Plays itself' },
         ]}
       />
-      <span className="pop-label">Note names</span>
-      <Segmented<LabelStyle>
-        label="Note names"
-        value={shown.labels}
-        onChange={(v) => show({ labels: v })}
-        options={[
-          { value: 'letters', label: 'C D E' },
-          { value: 'solfege', label: 'Do Re Mi' },
-          { value: 'none', label: 'Off' },
-        ]}
-      />
-      <label className="check">
-        <input type="checkbox" checked={shown.lightKeys} onChange={(e) => show({ lightKeys: e.target.checked })} />
-        Light up the keys to play
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={settings.fingers} onChange={(e) => store.setSettings({ fingers: e.target.checked })} />
-        Fingering
-      </label>
-      {shown.view === 'both' && (
-        <label className="check">
-          <input type="checkbox" checked={settings.fadeNotes} onChange={(e) => store.setSettings({ fadeNotes: e.target.checked })} />
-          Fade the falling notes as you earn stars
-        </label>
+      {twoHands && (
+        <>
+          <span className="pop-label">Hands</span>
+          <Segmented<HandChoice>
+            label="Hands"
+            value={config.hands}
+            onChange={(hands) => apply({ hands }, true)}
+            options={[
+              { value: 'L', label: 'Left', className: 'hand-L' },
+              { value: 'both', label: 'Both' },
+              { value: 'R', label: 'Right', className: 'hand-R' },
+            ]}
+          />
+        </>
       )}
-      <label className="check">
-        <input type="checkbox" checked={config.countIn} onChange={(e) => apply({ countIn: e.target.checked })} />
-        Count in before Play mode
-      </label>
-      {hasHands && (
+      <span className="pop-label">Help</span>
+      <Segmented<Guide>
+        label="Help"
+        value={guide}
+        onChange={setGuide}
+        options={[
+          { value: 'notes', label: 'Falling notes' },
+          { value: 'lights', label: 'Lit keys' },
+          { value: 'sheet', label: 'Sheet only' },
+        ]}
+      />
+      {twoHands && config.hands !== 'both' && (
         <label className="check">
           <input type="checkbox" checked={config.accompany} onChange={(e) => apply({ accompany: e.target.checked })} />
           Play the other hand for me
@@ -882,155 +703,17 @@ function MoreOptions({
   );
 }
 
-/** How to earn the stars a run's setup held back. */
-function capTip(result: RunResult, goal: Goal): string | null {
-  switch (result.capped) {
-    case 'input':
-      return 'Notes played on the computer keys or the screen earn one star. Play on a piano, through MIDI or the microphone, for more.';
-    case 'guide':
-      return goal.guide === 'sheet'
-        ? 'Play it from the sheet alone, without the falling notes or the lit keys, for all three stars.'
-        : 'Play it from the sheet, without the falling notes, for all three stars.';
-    case 'mode':
-      return 'Wait mode earns one star. Play it in time for all three.';
-    case 'tempo':
-      return goal.tempo >= 1 ? 'Play it at full tempo for all three stars.' : `Play it at ${Math.round(goal.tempo * 100)}% tempo or faster for all three stars.`;
-    case 'hands':
-      return goal.hands === 'both' ? 'Play it with both hands for all three stars.' : `Play it with the ${goal.hands === 'R' ? 'right' : 'left'} hand for all three stars.`;
-    default:
-      return null;
-  }
-}
-
-function Results({
-  result,
-  score,
-  goal,
-  onAgain,
-  onContinue,
-  onNew,
-  onBack,
-  sight,
-  listen,
-}: {
-  result: RunResult;
-  score: Score;
-  goal: Goal;
-  onAgain: () => void;
-  onContinue?: () => void;
-  onNew?: () => void;
-  onBack?: () => void;
-  sight: boolean;
-  listen: ReactNode;
-}) {
-  const pct = Math.round(result.accuracy * 100);
-  const heading = !result.complete
-    ? 'Section done'
-    : result.stars === 3
-      ? 'Beautifully played'
-      : result.stars === 2
-        ? 'Well played'
-        : result.stars === 1
-          ? 'Nice work'
-          : 'Keep going';
-  // How steady the notes were, around their average.
-  const spread = result.timing.length >= 4 ? `, give or take ${Math.round(spreadOf(result.timing))} ms` : '';
-  const timing =
-    result.mode === 'play' && result.hit > 0
-      ? Math.abs(result.meanOffsetMs) < 25
-        ? `Your timing was on the beat${spread}.`
-        : result.meanOffsetMs > 0
-          ? `You played about ${Math.round(result.meanOffsetMs)} ms late on average${spread}.`
-          : `You played about ${Math.round(-result.meanOffsetMs)} ms early on average${spread}.`
-      : null;
-  // Sight-reading is about keeping going: the bars where the player played any of their notes.
-  let kept: string | null = null;
-  if (sight && result.mode === 'play') {
-    const mine = score.notes.filter((n) => result.hands === 'both' || n.hand === result.hands);
-    const bars = new Set(mine.map((n) => measureAt(score, n.start)));
-    const played = new Set(result.timing.map((t) => measureAt(score, score.notes[t.id].start)));
-    kept = `You kept going through ${[...bars].filter((b) => played.has(b)).length} of ${bars.size} bars.`;
-  }
-  // Touch from a MIDI keyboard: how many of each marking came through.
-  const t = result.touch;
-  const touchParts = t
-    ? (
-        [
-          ['dynamics', t.dynamics],
-          ['accents', t.accents],
-          ['staccato', t.staccato],
-          ['legato', t.legato],
-        ] as const
-      )
-        .filter(([, tally]) => tally)
-        .map(([name, tally]) => `${name} ${tally!.right} of ${tally!.total}`)
-    : [];
-  const touch = touchParts.length ? `Touch: ${touchParts.join(', ')}.` : result.touchMarks && !t ? 'Play on a MIDI keyboard to have your dynamics and touch checked.' : null;
-  const tip =
-    capTip(result, goal) ??
-    (result.stars < 2
-      ? result.mode === 'play'
-        ? 'Try Wait mode or a slower tempo, and loop the bars that trip you up.'
-        : 'Slow the tempo down and loop the bars that trip you up.'
-      : result.mode === 'wait'
-        ? 'Ready for Play mode, where the music keeps going without you.'
-        : result.tempo < 1
-          ? 'Try it a little faster next time.'
-          : null);
+/** A run in numbers, for the card at its end. */
+export function RunSummary({ result, heading }: { result: RunResult; heading: string }) {
+  const spots = result.slips.filter(([bar]) => bar > 0);
   return (
-    <div className="results" role="dialog" aria-modal="true" aria-labelledby="results-title">
-      <div className="results-card">
-        <Stars value={result.complete ? result.stars : 0} />
-        <h2 id="results-title">{heading}</h2>
-        <p className="big">{pct}%</p>
-        <dl className="tally">
-          <div>
-            <dt>Right</dt>
-            <dd>{result.hit}</dd>
-          </div>
-          {result.mode === 'play' && (
-            <div>
-              <dt>Missed</dt>
-              <dd>{result.missed}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Wrong keys</dt>
-            <dd>{result.wrong}</dd>
-          </div>
-          <div>
-            <dt>Tempo</dt>
-            <dd>{Math.round(result.tempo * 100)}%</dd>
-          </div>
-        </dl>
-        {kept && <p>{kept}</p>}
-        {timing && <p>{timing}</p>}
-        {touch && <p>{touch}</p>}
-        {result.mode === 'play' && result.timing.length > 1 && <TimingChart timing={result.timing} score={score} windows={result.windows} />}
-        {tip && <p className="muted">{tip}</p>}
-        {listen}
-        <div className="row">
-          <button className="btn" onClick={onAgain} autoFocus>
-            Play again
-          </button>
-          {onNew && (
-            <button className="btn" onClick={onNew}>
-              New piece
-            </button>
-          )}
-          {onContinue ? (
-            <button className="btn primary" onClick={onContinue}>
-              Continue
-            </button>
-          ) : (
-            onBack && (
-              <button className="btn primary" onClick={onBack}>
-                Done
-              </button>
-            )
-          )}
-        </div>
-      </div>
-    </div>
+    <>
+      <h2>{heading}</h2>
+      <p className="big">{Math.round(result.accuracy * 100)}%</p>
+      <p className="muted">
+        {result.mode === 'wait' ? `${result.hit} right, ${result.wrong} wrong` : `${result.hit} in time, ${result.missed} missed, ${result.wrong} wrong`}
+        {spots.length > 0 && spots.length <= 6 ? ` · slips in ${spots.length === 1 ? 'bar' : 'bars'} ${spots.map(([bar]) => bar).join(', ')}` : ''}
+      </p>
+    </>
   );
 }

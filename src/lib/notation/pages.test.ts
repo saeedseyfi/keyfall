@@ -15,12 +15,15 @@ const score = scoreOf({
 
 describe('pages', () => {
   it('breaks a piece into systems of whole bars', () => {
-    expect(systemsOf(score, 50, 20, 50 + 8 * 20 + 10, 10)).toEqual([
+    const xOf = (beat: number) => 50 + 20 * beat;
+    expect(systemsOf(score, xOf, 170, 170)).toEqual([
       { from: 0, to: 8 },
       { from: 8, to: 16 },
     ]);
+    // The first line, with the time signature, can hold less than the others.
+    expect(systemsOf(score, xOf, 100, 250).map((s) => s.to)).toEqual([4, 16]);
     // A bar wider than the page still gets a system.
-    expect(systemsOf(score, 50, 100, 300, 10)).toHaveLength(4);
+    expect(systemsOf(score, xOf, 50, 50)).toHaveLength(4);
   });
 
   it('slices bars into a score of their own, keeping the notes’ ids', () => {

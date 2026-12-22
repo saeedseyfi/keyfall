@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderPianoTone } from '../audio/piano';
+import { TICK_HZ, withoutTicks } from '../audio/ticks';
 import { PitchDetector } from './pitch';
 
 const RATE = 44100;
@@ -16,13 +17,13 @@ function tone(midi: number): Float32Array {
   return t;
 }
 
-/** Mixes notes [midi, startSeconds, gain] over a little room noise. */
-function mix(seconds: number, notes: [number, number, number?][]): Float32Array {
+/** Mixes notes [midi, startSeconds, gain] over a little room noise, or over none at all. */
+function mix(seconds: number, notes: [number, number, number?][], noise = 0.002): Float32Array {
   const out = new Float32Array(Math.floor(seconds * RATE));
   let seed = 7;
   for (let i = 0; i < out.length; i++) {
     seed = (seed * 16807) % 2147483647;
-    out[i] = ((seed / 2147483647) * 2 - 1) * 0.002;
+    out[i] = ((seed / 2147483647) * 2 - 1) * noise;
   }
   for (const [midi, start, gain = 0.5] of notes) {
     const t = tone(midi);
@@ -53,7 +54,8 @@ describe('PitchDetector', () => {
       if (found.length !== 1 || found[0].midi !== midi) wrong.push(`${midi}: ${found.map((f) => f.midi)}`);
     }
     expect(wrong).toEqual([]);
-  });
+    // A minute of audio: more than the default time on a busy machine.
+  }, 30_000);
 
   it('answers within about a tenth of a second', () => {
     const found = detect(mix(1, [[60, 0.3]]));
@@ -90,6 +92,13 @@ describe('PitchDetector', () => {
     expect(found.map((f) => f.midi)).toEqual(melody);
   });
 
+  it('hears two keys that are not struck quite together', () => {
+    for (const apart of [0.015, 0.03, 0.045, 0.06, 0.08]) {
+      expect(keys(detect(mix(1, [[60, 0.3], [67, 0.3 + apart]]))), `${apart * 1000} ms apart`).toEqual([60, 67]);
+      expect(keys(detect(mix(1, [[52, 0.3 + apart], [67, 0.3]]))), `${apart * 1000} ms apart`).toEqual([52, 67]);
+    }
+  });
+
   it('hears a repeated key as separate presses', () => {
     const found = detect(mix(2, [0, 1, 2, 3].map((i) => [67, 0.3 + i * 0.3] as [number, number])));
     expect(found.map((f) => f.midi)).toEqual([67, 67, 67, 67]);
@@ -103,6 +112,25 @@ describe('PitchDetector', () => {
   it('hears a soft note it is waiting for', () => {
     const soft = mix(1.2, [[62, 0.3, 0.04]]);
     expect(detect(soft, new Set([62])).map((f) => f.midi)).toEqual([62]);
+  });
+
+  it('hears a key through the metronome ticking louder than it, just after it', () => {
+    const missed: string[] = [];
+    for (const midi of [48, 60, 72]) {
+      for (const hz of [TICK_HZ.plain, TICK_HZ.accent]) {
+        for (const late of [0, 0.02, 0.04, 0.06]) {
+          const signal = mix(1, [[midi, 0.3, 0.05]]);
+          for (let i = 0; i < 0.09 * RATE; i++) {
+            const t = i / RATE;
+            const loud = t < 0.004 ? (1 - Math.cos((Math.PI * t) / 0.004)) / 2 : Math.exp(-87 * (t - 0.004));
+            signal[Math.round((0.3 + late) * RATE) + i] += 0.3 * loud * Math.sin(2 * Math.PI * hz * t);
+          }
+          const heard = keys(detect(withoutTicks(signal, RATE)));
+          if (heard.join() !== `${midi}`) missed.push(`${midi}, ${hz} Hz ${late * 1000} ms late: ${heard}`);
+        }
+      }
+    }
+    expect(missed).toEqual([]);
   });
 
   it('is sure of a key played on its own, so that it can count as a wrong note', () => {
@@ -120,5 +148,21 @@ describe('PitchDetector', () => {
 
   it('stays quiet with only room noise', () => {
     expect(detect(mix(1.2, []))).toEqual([]);
+  });
+
+  it('hears notes and chords struck out of digital silence, and softer ones after them', () => {
+    const tune = detect(mix(2.6, [[60, 0.4], [62, 0.9, 0.4], [62, 1.4, 0.3], [64, 1.9, 0.2]], 0));
+    expect(tune.map((f) => f.midi)).toEqual([60, 62, 62, 64]);
+    for (const c of [[60, 64, 67], [53, 57, 60], [55, 59, 62, 65]]) expect(keys(detect(mix(1, chord(c), 0)))).toEqual(c);
+  });
+
+  it('hears soft keys over the rumble of a room', () => {
+    const missed: number[] = [];
+    for (let midi = 54; midi <= 84; midi += 3) {
+      const signal = mix(1.4, [[midi, 0.7, 0.04]]);
+      for (let i = 0; i < signal.length; i++) signal[i] += 0.012 * Math.sin((2 * Math.PI * 38 * i) / RATE);
+      if (keys(detect(signal)).join() !== `${midi}`) missed.push(midi);
+    }
+    expect(missed).toEqual([]);
   });
 });

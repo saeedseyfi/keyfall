@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeImprovisation } from './improvise';
+import { heardByMic, judgeImprovisation } from './improvise';
 
 const C_POSITION = new Set([0, 2, 4, 5, 7]);
 const w = { start: 1000, msPerBeat: 500, bars: 2, beatsPerBar: 4, allowed: C_POSITION };
@@ -30,5 +30,18 @@ describe('judgeImprovisation', () => {
 
   it('gives nothing for silence', () => {
     expect(judgeImprovisation([], w)).toMatchObject({ bars: 0, notes: 0, share: 0 });
+  });
+});
+
+describe('heardByMic', () => {
+  const G = [67, 69, 71, 72, 74];
+  it('takes the keys of the position, and others near it when sure', () => {
+    expect(G.every((m) => heardByMic(G, m, false))).toBe(true);
+    expect(heardByMic(G, 70, false)).toBe(false);
+    expect(heardByMic(G, 70, true)).toBe(true);
+  });
+
+  it('leaves out the app’s chord above the position and what it suggests below', () => {
+    for (const midi of [79, 83, 86, 91, 55]) expect(heardByMic(G, midi, true)).toBe(false);
   });
 });

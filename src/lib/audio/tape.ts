@@ -60,10 +60,10 @@ export class Tape {
     while (this.recent.length > 1 && kept - this.recent[0].length >= PRE_ROLL_S * this.rate) kept -= this.recent.shift()!.length;
   }
 
-  /** Starts a recording with the last second before it. Does nothing while no microphone is attached. */
-  start() {
+  /** Starts a recording, with the last second before it unless `fresh`. Does nothing while no microphone is attached. */
+  start(fresh = false) {
     if (!this.node) return;
-    this.chunks = [...this.recent];
+    this.chunks = fresh ? [] : [...this.recent];
     this.length = this.chunks.reduce((sum, c) => sum + c.length, 0);
     this.state = 'recording';
   }

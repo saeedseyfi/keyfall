@@ -1,49 +1,39 @@
 // Settings and progress, kept in localStorage when the page is allowed to use it.
 import { useSyncExternalStore } from 'react';
-import type { HandChoice, RunResult, SessionConfig } from './practice/session';
+import { addRun, type Check, type DayPlan, type Evidence, type Run } from './journey';
+import type { Look } from './video/views';
 
 export type LabelStyle = 'none' | 'letters' | 'solfege';
-export type ViewChoice = 'both' | 'notes' | 'sheet' | 'page';
 
 export interface Settings {
   labels: LabelStyle;
   fingers: boolean;
-  /** Light up the keys to play next. */
-  lightKeys: boolean;
-  /** In the sheet-and-notes view, the falling notes fade as the player earns stars on a piece. */
-  fadeNotes: boolean;
-  keyHints: boolean;
   volume: number;
   reverb: boolean;
-  metronome: boolean;
+  /** The metronome clicks while practising in time. */
+  clicks: boolean;
   metronomeVolume: number;
   /** Play the app's piano sound for MIDI input (off when the instrument makes its own). */
   midiSound: boolean;
   micSensitivity: number;
+  /** The player has let the microphone listen, so it starts by itself when it's needed. */
+  listen: boolean;
+  /** The sound check has been done, or skipped. */
+  soundChecked: boolean;
+  /** How late the player's notes come in: the time sound takes out of the speaker and back in through the microphone. */
   latencyMs: number;
-  view: ViewChoice;
   /** Minutes a day. */
   dailyGoal: number;
-  /** Home offers to install Keyfall as an app until the player says not now. */
+  /** A video check of the player's hands or posture is part of practice every few days. */
+  film: boolean;
+  /** Today offers to install Keyfall as an app until the player says not now. */
   installCard: boolean;
-}
-
-export interface SongProgress {
-  stars: number;
-  best: number;
-  plays: number;
-  last: string;
-  /** Best stars by hand choice. */
-  hands: Partial<Record<HandChoice, number>>;
 }
 
 export interface LessonProgress {
   stars: number;
   at: string;
 }
-
-/** The practice setup a library song keeps between visits. */
-export type PracticeSetup = Pick<SessionConfig, 'mode' | 'hands' | 'tempo' | 'loop' | 'accompany' | 'countIn'>;
 
 /** How far a teacher has seen a skill come: still working on it, or secure. */
 export type MarkLevel = 'working' | 'secure';
@@ -77,16 +67,22 @@ export interface Teacher {
 }
 
 export interface Progress {
-  songs: Record<string, SongProgress>;
   lessons: Record<string, LessonProgress>;
   /** Seconds practised per local date (YYYY-MM-DD). */
   days: Record<string, number>;
-  trainer: { best: number; answered: number; correct: number };
-  lastSong?: string;
-  setups: Record<string, PracticeSetup>;
   teacher: Teacher;
-  /** The one thing to change next time, noted after listening back, by piece id. */
-  focus: Record<string, string>;
+  /** What practice has shown of each activity (content/activities.ts), by its id. */
+  runs: Record<string, Evidence>;
+  /** Proofs and pieces the teacher has signed off, with the day. */
+  signed: Record<string, string>;
+  /** Each unit's test. */
+  checks: Record<string, Check>;
+  /** Today's practice. */
+  plan: DayPlan | null;
+  /** The stage of learning (practice/coach.ts) each piece has come to, by its id. */
+  stages: Record<string, number>;
+  /** Video checks of the hands and posture, oldest first. */
+  looks: Look[];
 }
 
 interface State {
@@ -97,29 +93,30 @@ interface State {
 export const DEFAULT_SETTINGS: Settings = {
   labels: 'letters',
   fingers: true,
-  lightKeys: true,
-  fadeNotes: true,
-  keyHints: true,
   volume: 0.8,
   reverb: true,
-  metronome: false,
+  clicks: true,
   metronomeVolume: 0.6,
   midiSound: true,
   micSensitivity: 0.5,
+  listen: false,
+  soundChecked: false,
   latencyMs: 0,
-  view: 'both',
-  dailyGoal: 10,
+  dailyGoal: 20,
+  film: true,
   installCard: true,
 };
 
 export const EMPTY_PROGRESS: Progress = {
-  songs: {},
   lessons: {},
   days: {},
-  trainer: { best: 0, answered: 0, correct: 0 },
-  setups: {},
   teacher: { next: '', tasks: [], notes: '', lessons: [], marks: {} },
-  focus: {},
+  runs: {},
+  signed: {},
+  checks: {},
+  plan: null,
+  stages: {},
+  looks: [],
 };
 
 const KEY = 'keyfall:v1';
@@ -137,7 +134,7 @@ function fromSaved(data: Saved): State {
     progress: {
       ...EMPTY_PROGRESS,
       ...data.progress,
-      trainer: { ...EMPTY_PROGRESS.trainer, ...data.progress?.trainer },
+      looks: Array.isArray(data.progress?.looks) ? data.progress.looks : [],
       teacher: {
         ...teacher,
         tasks: Array.isArray(teacher.tasks) ? teacher.tasks : [],
@@ -215,7 +212,7 @@ export function importState(text: string): boolean {
   }
   if (!isRecord(data) || data.app !== FILE_TAG || !isRecord(data.settings) || !isRecord(data.progress)) return false;
   const p = data.progress;
-  const records = ['songs', 'lessons', 'days', 'setups', 'trainer', 'teacher'];
+  const records = ['lessons', 'days', 'teacher', 'runs', 'signed', 'checks', 'stages'];
   if (records.some((k) => k in p && !isRecord(p[k]))) return false;
   commit(fromSaved({ settings: data.settings as Partial<Settings>, progress: p as Partial<Progress> }));
   return true;
@@ -301,22 +298,6 @@ export function lessonsDone(p: Progress): Record<string, LessonProgress> {
 
 // Recording ---------------------------------------------------------------------------
 
-export function recordSong(id: string, r: RunResult) {
-  store.updateProgress((p) => {
-    const old = p.songs[id];
-    const complete = r.complete;
-    const stars = complete ? r.stars : 0;
-    const song: SongProgress = {
-      stars: Math.max(old?.stars ?? 0, stars),
-      best: Math.max(old?.best ?? 0, complete ? r.accuracy : 0),
-      plays: (old?.plays ?? 0) + 1,
-      last: new Date().toISOString(),
-      hands: { ...old?.hands, [r.hands]: Math.max(old?.hands[r.hands] ?? 0, stars) },
-    };
-    return { ...p, songs: { ...p.songs, [id]: song }, lastSong: id };
-  });
-}
-
 export function recordLesson(id: string, stars: number) {
   store.updateProgress((p) => {
     const old = p.lessons[id];
@@ -324,17 +305,48 @@ export function recordLesson(id: string, stars: number) {
   });
 }
 
-export function saveSetup(id: string, setup: PracticeSetup) {
-  store.updateProgress((p) => ({ ...p, setups: { ...p.setups, [id]: setup } }));
+/** Adds a run to what practice has shown of an activity. */
+export function recordRun(id: string, run: Run, on = dayKey()) {
+  store.updateProgress((p) => ({ ...p, runs: { ...p.runs, [id]: addRun(p.runs[id], run, on) } }));
 }
 
-export function setFocus(id: string, text: string) {
+/** Records or takes back a teacher's word that a proof or piece is secure. */
+export function signOff(id: string, signed: boolean, on = dayKey()) {
   store.updateProgress((p) => {
-    const focus = { ...p.focus };
-    if (text) focus[id] = text;
-    else delete focus[id];
-    return { ...p, focus };
+    const all = { ...p.signed };
+    if (signed) all[id] = on;
+    else delete all[id];
+    return { ...p, signed: all };
   });
+}
+
+/** Keeps a unit's test as it was sat, and ticks it off today's plan if it was due. */
+export function saveCheck(unit: string, check: Check) {
+  store.updateProgress((p) => ({ ...p, checks: { ...p.checks, [unit]: check }, plan: ticked(p.plan, `test-${unit}`) }));
+}
+
+export function savePlan(plan: DayPlan) {
+  store.updateProgress((p) => (p.plan === plan ? p : { ...p, plan }));
+}
+
+export function saveStage(id: string, stage: number) {
+  store.updateProgress((p) => ({ ...p, stages: { ...p.stages, [id]: stage } }));
+}
+
+/** Keeps what a film showed, and ticks it off today's plan if it was due. */
+export function saveLook(look: Look) {
+  store.updateProgress((p) => ({
+    ...p,
+    looks: [...p.looks, look].slice(-60),
+    plan: p.plan && { ...p.plan, blocks: p.plan.blocks.map((b) => (b.kind === 'video' && b.view === look.view ? { ...b, done: true, skipped: look.skipped } : b)) },
+  }));
+}
+
+const ticked = (plan: DayPlan | null, id: string) => plan && { ...plan, blocks: plan.blocks.map((b) => (b.id === id ? { ...b, done: true } : b)) };
+
+/** Ticks a block of today's plan off. */
+export function finishBlock(id: string) {
+  store.updateProgress((p) => ({ ...p, plan: ticked(p.plan, id) }));
 }
 
 export function updateTeacher(fn: (t: Teacher) => Teacher) {
@@ -358,17 +370,6 @@ export function finishTeacherLesson(on = dayKey()) {
     lessons: [...t.lessons, { on, notes: t.notes.trim(), tasks: t.tasks }],
     notes: '',
     tasks: t.tasks.map((x) => ({ ...x, done: false })),
-  }));
-}
-
-export function recordTrainer(answered: number, correct: number, streak: number) {
-  store.updateProgress((p) => ({
-    ...p,
-    trainer: {
-      best: Math.max(p.trainer.best, streak),
-      answered: p.trainer.answered + answered,
-      correct: p.trainer.correct + correct,
-    },
   }));
 }
 

@@ -1,0 +1,130 @@
+// Finding keys on the piano: a key by its name, in any octave, or a note on the staff, in its
+// own. The first key played answers; a wrong one is named, and the player goes on looking.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { input } from '../../lib/input/hub';
+import { mic } from '../../lib/input/mic';
+import { rng } from '../../lib/music/generate';
+import { keyName, spellMidi } from '../../lib/music/theory';
+import type { Clef } from '../../lib/notation/layout';
+import { markActivity } from '../../lib/store';
+import { MiniStaff } from '../MiniStaff';
+import { DrillSummary, useDrillSet, type DrillProps } from './set';
+
+export type KeyPool = { keys: { midi: number; name: string }[] } | { treble: number[]; bass: number[] };
+
+interface Question {
+  midi: number;
+  /** Named keys count in any octave. */
+  name?: string;
+  clef?: Clef;
+}
+
+/** `count` questions from the pool, none twice running. */
+function questions(pool: KeyPool, count: number, seed: number): Question[] {
+  const all: Question[] =
+    'keys' in pool
+      ? pool.keys
+      : [...pool.treble.map((midi) => ({ midi, clef: 'treble' as const })), ...pool.bass.map((midi) => ({ midi, clef: 'bass' as const }))];
+  const rand = rng(seed);
+  const out: Question[] = [];
+  let left: Question[] = [];
+  while (out.length < count) {
+    if (!left.length) left = [...all];
+    const last = out[out.length - 1];
+    const fits = left.filter((q) => q.midi % 12 !== (last?.midi ?? -1) % 12);
+    const from = fits.length ? fits : left;
+    const q = from[Math.floor(rand() * from.length)];
+    left.splice(left.indexOf(q), 1);
+    out.push(q);
+  }
+  return out;
+}
+
+const answers = (q: Question, midi: number) => (q.name ? midi % 12 === q.midi % 12 : midi === q.midi);
+
+export function KeyTest({ pool, count = 12, onDone, outcome, once }: { pool: KeyPool } & DrillProps) {
+  const set = useDrillSet(count, onDone);
+  const list = useMemo(() => questions(pool, count, set.seed), [pool, count, set.seed]);
+  const q = list[Math.min(set.at, count - 1)];
+  const [wrong, setWrong] = useState<number | null>(null);
+  const [right, setRight] = useState(false);
+  const asked = useRef(performance.now());
+  const times = useRef<number[]>([]);
+  const live = useRef({ q, right, wrong, set });
+  live.current = { q, right, wrong, set };
+
+  useEffect(() => {
+    asked.current = performance.now();
+    mic.setExpected(q.name ? [-24, -12, 0, 12, 24].map((o) => q.midi + o) : [q.midi]);
+    return () => mic.setExpected([]);
+  }, [q, set.at]);
+
+  useEffect(() => {
+    let timer = 0;
+    const off = input.subscribe((e) => {
+      const s = live.current;
+      if (!e.on || s.right || s.set.finished) return;
+      if (!answers(s.q, e.midi)) {
+        // The microphone can take a partial or the last note for a key: only a sure one answers.
+        if (e.source === 'mic' && !e.sure) return;
+        s.set.record(0);
+        setWrong(e.midi);
+        return;
+      }
+      markActivity();
+      s.set.record(1);
+      if (s.wrong === null) times.current.push(performance.now() - asked.current);
+      setRight(true);
+      live.current.right = true;
+      timer = window.setTimeout(() => {
+        setRight(false);
+        setWrong(null);
+        s.set.next();
+      }, 650);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  if (set.finished) {
+    const each = times.current.length ? times.current.reduce((a, b) => a + b, 0) / times.current.length / 1000 : null;
+    return (
+      <DrillSummary
+        stars={set.stars}
+        line={`${set.total} of ${count} right first time${each ? `, in ${each.toFixed(1)} seconds on average` : ''}.`}
+        outcome={outcome}
+        once={once}
+        onAgain={() => {
+          times.current = [];
+          set.again();
+        }}
+      />
+    );
+  }
+  return (
+    <div className="drill key-test">
+      <p className="drill-q">{q.name ? 'Play this key on your piano, in any octave.' : 'Play this note on your piano.'}</p>
+      {q.name ? (
+        <p className={`key-asked ${right ? 'good' : ''}`}>{q.name}</p>
+      ) : (
+        <div className="figure">
+          <MiniStaff clef={q.clef!} notes={[{ spelling: spellMidi(q.midi), cls: right ? 'good' : undefined }]} height={170} label={`A note on the ${q.clef} staff`} />
+        </div>
+      )}
+      <p className={`feedback ${right ? 'good' : ''}`} aria-live="polite">
+        {right
+          ? 'Right.'
+          : wrong === null
+            ? '\u00a0'
+            : !q.name && wrong % 12 === q.midi % 12
+              ? 'The right name, in another octave. Look again.'
+              : `That was ${keyName(wrong, 'letters')}. Look again.`}
+      </p>
+      <p className="muted">
+        {set.at + 1} of {count}
+      </p>
+    </div>
+  );
+}

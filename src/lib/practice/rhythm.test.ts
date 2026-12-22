@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeTaps, tapTimes } from './rhythm';
+import { judgeTaps } from './rhythm';
 import { WINDOWS } from './session';
 
 // Quarter, two eighths, half: at 60 bpm a beat is 1000 ms.
@@ -20,26 +20,18 @@ describe('judgeTaps', () => {
     expect(r.accuracy).toBeCloseTo(3 / 4.5, 5);
   });
 
+  it('makes the most of a tapped-back rhythm with a note left out at either end, or one too many', () => {
+    expect(judgeTaps(ONSETS, [5000, 6000, 6500], 1000, WINDOWS, false)).toMatchObject({ perfect: 3, missed: 1, extra: 0 });
+    expect(judgeTaps(ONSETS, [6000, 6500, 7000], 1000, WINDOWS, false).offsets).toEqual([null, 0, 0, 0]);
+    expect(judgeTaps(ONSETS, [4400, 5000, 6000, 6500, 7000], 1000, WINDOWS, false)).toMatchObject({ perfect: 4, missed: 0, extra: 1 });
+  });
+
   it('takes a tapped-back rhythm from its first tap, at a steady tempo near the one played', () => {
     const slower = judgeTaps(ONSETS, [5000, 6100, 6650, 7200], 1000, WINDOWS, false);
     expect(slower.stretch).toBeCloseTo(1.1, 5);
     expect(slower).toMatchObject({ perfect: 4, accuracy: 1 });
-    // Far too slow: the tempo stretches a quarter at most, so the notes fall outside the windows.
-    expect(judgeTaps(ONSETS, [0, 2000, 3000, 4000], 1000, WINDOWS, false).stretch).toBe(1.25);
+    // The right rhythm at half the tempo.
+    expect(judgeTaps(ONSETS, [0, 2000, 3000, 4000], 1000, WINDOWS, false)).toMatchObject({ stretch: 2, missed: 0, accuracy: 0.5 });
     expect(judgeTaps(ONSETS, [], 1000, WINDOWS, false)).toMatchObject({ missed: 4, accuracy: 0 });
-  });
-});
-
-describe('tapTimes', () => {
-  it('takes the microphone’s taps only when there are no others', () => {
-    expect(tapTimes([{ time: 0, mic: true }, { time: 500, mic: true }])).toEqual([0, 500]);
-    // Taps on the screen, which the microphone hears as well.
-    const both = [
-      { time: 0, mic: false },
-      { time: 15, mic: true },
-      { time: 500, mic: false },
-      { time: 510, mic: true },
-    ];
-    expect(tapTimes(both)).toEqual([0, 500]);
   });
 });
