@@ -2,7 +2,8 @@
 // 1. Find the latest attack inside the frame and analyse only the audio after it, so a
 //    new note is not smeared over its neighbours by the step at its start. An attack must
 //    also rise clear of the room's background, learnt while no key sounds: a fixed level
-//    would leave a quiet microphone deaf.
+//    would leave a quiet microphone deaf. Both are measured without the room's rumble,
+//    which swells by itself and would hide soft keys pitched well above it.
 // 2. Score every key by the energy at its partials, take the strongest, subtract its
 //    partials (keeping any excess above a smooth envelope, which belongs to other
 //    notes) and repeat. This iterative estimation removes octave and overtone ghosts.
@@ -44,6 +45,8 @@ export interface DetectorTuning {
   onsetFloor: number;
   /** How far the energy after an attack must rise over the room's background (mean squares); 0 for no such test. */
   onsetAbove: number;
+  /** The frequency below which that test hears less and less, in Hz, to leave out the room's rumble. */
+  rumbleHz: number;
   /** Least level (RMS) of the audio analysed for keys, at the middle sensitivity: the eager end lowers it 12 dB, the strict end raises it 12 dB. */
   levelGate: number;
   /** Look for attacks in the differentiated signal, where a new note stands out over held ones. */
@@ -69,7 +72,8 @@ export interface DetectorTuning {
 export const DEFAULT_TUNING: DetectorTuning = {
   onsetRatio: 1.5,
   onsetFloor: 1e-8,
-  onsetAbove: 4,
+  onsetAbove: 12,
+  rumbleHz: 600,
   levelGate: 1e-4,
   onsetEmphasis: true,
   attackSpread: 4096,
@@ -115,6 +119,10 @@ export class PitchDetector {
   private energy: Float32Array;
   /** Block energies attacks are looked for in. */
   private onsetEnergy: Float32Array;
+  /** Block energies without the room's rumble. */
+  private clearEnergy: Float32Array;
+  /** How much of the last sample the filter that takes the rumble out keeps. */
+  private keep: number;
   private raw: Float32Array;
   /** Scores before the attacks that belong together, and up to the latest of them. */
   private beforeRaw: Float32Array;
@@ -130,7 +138,7 @@ export class PitchDetector {
   private fund: Float32Array;
   private share: Float32Array;
   private frames = 0;
-  /** The room's background: the median block energy of quiet frames, quick to fall and slow to rise. */
+  /** The room's background without its rumble: the median block energy of quiet frames, quick to fall and slow to rise. */
   private background = 0;
   private lastT = 0;
   private sorted = new Float32Array(0);
@@ -150,6 +158,8 @@ export class PitchDetector {
     this.residual = new Float32Array(maxBin + 1);
     this.energy = new Float32Array(this.fftSize / BLOCK);
     this.onsetEnergy = new Float32Array(this.fftSize / BLOCK);
+    this.clearEnergy = new Float32Array(this.fftSize / BLOCK);
+    this.keep = Math.exp((-2 * Math.PI * this.tuning.rumbleHz) / opts.sampleRate);
     this.raw = new Float32Array(n);
     this.beforeRaw = new Float32Array(n);
     this.latestRaw = new Float32Array(n);
@@ -183,26 +193,32 @@ export class PitchDetector {
   private findAttack(frame: Float32Array): { start: number; before: number } | null {
     const e = this.energy;
     const d = this.onsetEnergy;
-    const emphasis = this.tuning.onsetEmphasis;
+    const c = this.clearEnergy;
+    const { onsetRatio, onsetFloor, onsetAbove, onsetEmphasis, attackSpread } = this.tuning;
+    let clear = 0;
     for (let b = 0; b < e.length; b++) {
       let sum = 0;
-      let diff = 0;
+      let diffs = 0;
+      let clears = 0;
       for (let i = b * BLOCK; i < (b + 1) * BLOCK; i++) {
+        const diff = i > 0 ? frame[i] - frame[i - 1] : 0;
+        clear = this.keep * (clear + diff);
         sum += frame[i] * frame[i];
-        if (emphasis && i > 0) diff += (frame[i] - frame[i - 1]) * (frame[i] - frame[i - 1]);
+        diffs += diff * diff;
+        clears += clear * clear;
       }
       e[b] = sum / BLOCK;
-      d[b] = emphasis ? diff / BLOCK : e[b];
+      d[b] = onsetEmphasis ? diffs / BLOCK : e[b];
+      c[b] = clears / BLOCK;
     }
-    const { onsetRatio, onsetAbove, attackSpread } = this.tuning;
-    const onsetFloor = Math.max(this.tuning.onsetFloor, onsetAbove * this.background);
     let latest = -1;
     let first = -1;
     for (let b = d.length - 2; b >= 4; b--) {
       if (latest >= 0 && (latest - b) * BLOCK > attackSpread) break;
       const after = (d[b] + d[b + 1]) / 2;
       const before = (d[b - 1] + d[b - 2] + d[b - 3] + d[b - 4]) / 4;
-      const attack = emphasis ? after > onsetRatio * before && (e[b] + e[b + 1]) / 2 > onsetFloor : after > onsetRatio * before + onsetFloor;
+      const attack =
+        after > onsetRatio * before + (onsetEmphasis ? 0 : onsetFloor) && (e[b] + e[b + 1]) / 2 > onsetFloor && (c[b] + c[b + 1]) / 2 > onsetAbove * this.background;
       if (!attack) continue;
       if (latest < 0) latest = b;
       first = b;
@@ -229,7 +245,7 @@ export class PitchDetector {
     this.lastT = t;
     if (attacked || this.active.includes(1)) return;
     if (this.sorted.length !== this.energy.length) this.sorted = new Float32Array(this.energy.length);
-    this.sorted.set(this.energy);
+    this.sorted.set(this.clearEnergy);
     this.sorted.sort();
     const median = this.sorted[this.sorted.length >> 1];
     const ceiling = this.background > 0 ? this.background * Math.pow(10, (BACKGROUND_RISE_DB * dt) / 10) : Infinity;

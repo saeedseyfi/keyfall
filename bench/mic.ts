@@ -540,17 +540,26 @@ export interface MaestroResult {
   transcription: Transcription;
   /** Play mode with every note played LATE seconds after it is written (Keyfall's songs only). */
   late?: ModeResult;
+  /** Play mode with the keys of a chord struck APART (Keyfall's songs only). */
+  apart?: ModeResult;
 }
 
 /** How late the songs are played in the late run: inside the widest timing window. */
 const LATE = 0.15;
+/** How far from its chord each key is struck, in seconds (the standard deviation): as an even player does, and as a learner's two hands do. */
+const TOGETHER = 0.005;
+const APART = 0.025;
 
 export const seedOf = (id: string) => 1 + [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7);
+
+/** A recording as a phone hears it in the condition. */
+const heardIn = (samples: Float32Array, rate: number, condition: Condition, seed: number) =>
+  scaled(withNoise(samples, rate, condition.snr, seed % 240), condition.gain);
 
 /** Play mode, wait mode and transcription of one recording, and with `late`, play mode played late. */
 function runPiece(id: string, piece: Piece, samples: Float32Array, condition: Condition, tuning: Tuning, late = false): MaestroResult {
   const seed = seedOf(id);
-  const x = scaled(withNoise(samples, piece.rate, condition.snr, seed % 240), condition.gain);
+  const x = heardIn(samples, piece.rate, condition, seed);
   const result: MaestroResult = { play: playMode(piece, x, tuning, seed), wait: waitMode(piece, x, tuning, seed), transcription: transcribe(piece, x, tuning) };
   if (late) result.late = playMode(piece, x, tuning, seed, LATE);
   return result;
@@ -618,9 +627,10 @@ export function mix(notes: readonly Note[], gainOf: (n: Note) => number): { rate
 /**
  * A song at its written tempo as a player might play it: each note is the Steinway's mf
  * recording of its key, from 6 dB softer to 3 dB louder, struck off the beat by a random
- * 20 ms or so (chord notes 5 ms apart), and damped 30 ms before its written end.
+ * 20 ms or so (and each key of a chord by `spread`, in seconds, more), and damped 30 ms
+ * before its written end.
  */
-export function renderSong(def: SongDef, seed: number): { piece: Piece; samples: Float32Array } {
+export function renderSong(def: SongDef, seed: number, spread = TOGETHER): { piece: Piece; samples: Float32Array } {
   const score = parseSong(def);
   const rand = random(seed);
   const gauss = () => Math.sqrt(-2 * Math.log(rand())) * Math.cos(2 * Math.PI * rand());
@@ -632,7 +642,7 @@ export function renderSong(def: SongDef, seed: number): { piece: Piece; samples:
     if (n.midi < LO || n.midi > HI) continue;
     let shift = late.get(n.start);
     if (shift === undefined) late.set(n.start, (shift = 0.02 * gauss()));
-    const on = lead + n.start * spb + shift + 0.005 * gauss();
+    const on = lead + n.start * spb + shift + spread * gauss();
     notes.push({ midi: n.midi, on, off: Math.max(on + 0.08, lead + (n.start + n.dur) * spb - 0.03), velocity: 64 });
   }
   const { rate, samples } = mix(notes, () => Math.pow(10, (9 * rand() - 6) / 20));
@@ -642,8 +652,11 @@ export function renderSong(def: SongDef, seed: number): { piece: Piece; samples:
 function runSong(id: string, condition: Condition, tuning: Tuning): MaestroResult {
   const def = songDefs().find((d) => d.id === id);
   if (!def) throw new Error(`Unknown song ${id}`);
-  const { piece, samples } = renderSong(def, seedOf(id));
-  return runPiece(id, piece, samples, condition, tuning, true);
+  const seed = seedOf(id);
+  const { piece, samples } = renderSong(def, seed);
+  const loose = renderSong(def, seed, APART);
+  const apart = playMode(loose.piece, heardIn(loose.samples, loose.piece.rate, condition, seed), tuning, seed);
+  return { ...runPiece(id, piece, samples, condition, tuning, true), apart };
 }
 
 // Iowa: single notes of a real Steinway ---------------------------------------------
@@ -846,14 +859,18 @@ function pieceReport(heading: string, pieces: MaestroResult[], lines: string[]):
   lines.push(`transcription (onsets within 50 ms): precision ${pct(tr.matchRange, tr.est)}, recall ${pct(tr.matchRange, tr.refRange)} in range (${pct(tr.matchRange, tr.refAll)} of all keys), F1 ${(100 * f(p, rRange)).toFixed(1)} in range, ${(100 * f(p, rAll)).toFixed(1)} over all keys`);
   lines.push('      recall by onsets a second: ' + BINS.map(([, , name]) => `${name}: ${pct(tr.bins[name].match, tr.bins[name].ref)} of ${tr.bins[name].ref}`).join(' | '));
   cond.transcription = { ...tr, precision: p, recallRange: rRange, recallAll: rAll, f1Range: f(p, rRange), f1All: f(p, rAll) };
-  const lates = pieces.flatMap((m) => (m.late ? [m.late] : []));
-  if (lates.length) {
-    const t = sumModes(lates);
+  for (const [key, how] of [
+    ['late', `every note ${LATE * 1000} ms late`],
+    ['apart', `keys struck ${APART * 1000} ms or so from their chord`],
+  ] as const) {
+    const runs = pieces.flatMap((m) => m[key] ?? []);
+    if (!runs.length) continue;
+    const t = sumModes(runs);
     lines.push(
-      `play, every note ${LATE * 1000} ms late: right notes credited ${pct(t.credited, t.correct)} of ${t.correct}` +
+      `play, ${how}: right notes credited ${pct(t.credited, t.correct)} of ${t.correct}` +
         ` | false wrong notes ${(t.falseWrong / t.minutes).toFixed(2)}/min (${pct(t.falseWrong, t.correct)} of right notes)`,
     );
-    cond.late = { ...t, offsets: undefined };
+    cond[key] = { ...t, offsets: undefined };
   }
   return cond;
 }

@@ -149,4 +149,14 @@ describe('PitchDetector', () => {
   it('stays quiet with only room noise', () => {
     expect(detect(mix(1.2, []))).toEqual([]);
   });
+
+  it('hears soft keys over the rumble of a room', () => {
+    const missed: number[] = [];
+    for (let midi = 54; midi <= 84; midi += 3) {
+      const signal = mix(1.4, [[midi, 0.7, 0.04]]);
+      for (let i = 0; i < signal.length; i++) signal[i] += 0.012 * Math.sin((2 * Math.PI * 38 * i) / RATE);
+      if (keys(detect(signal)).join() !== `${midi}`) missed.push(midi);
+    }
+    expect(missed).toEqual([]);
+  });
 });
