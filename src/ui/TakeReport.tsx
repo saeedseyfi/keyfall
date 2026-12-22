@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { scoreOf } from '../lib/music/parse';
 import { useSettings } from '../lib/store';
+import { fileOf } from '../lib/takes/file';
 import type { Take } from '../lib/takes/library';
 import { adviceFor, beatAt, needsOf } from '../lib/takes/report';
+import { saveOrSend } from './copy';
 import { CheckIcon, CloseIcon, PauseIcon, PlayIcon } from './Icons';
 import { TakeSheet } from './TakeSheet';
 
@@ -82,6 +84,9 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
               }}
             >
               {playing ? <PauseIcon /> : <PlayIcon />} {playing ? 'Pause' : 'Listen back'}
+            </button>
+            <button className="btn ghost" onClick={() => void saveOrSend(fileOf(take)!)}>
+              Save or send
             </button>
             <audio ref={player} src={url} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
           </div>
