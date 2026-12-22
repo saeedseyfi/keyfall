@@ -1,6 +1,7 @@
 // The practice screen: the music, falling notes where they help, and the keys to play, all
-// driven by one practice session. Whoever opens it (the coach or a lesson) sets it up and
-// says what a run's end shows; the player can change anything under More.
+// driven by one practice session. The coach sets it up and says what a run's end shows; the
+// player can change anything under More. Nothing in it needs a tap: it starts by itself or
+// with a key, and stops when nobody plays along.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { audio } from '../lib/audio/engine';
 import { piano } from '../lib/audio/piano';
@@ -31,13 +32,15 @@ import { counted } from '../lib/takes/report';
 import { FallingNotes } from './FallingNotes';
 import { FrameBus, FrameContext, useFrame } from './frame';
 import { rangeFor } from './geometry';
+import { useGoOn } from './GoOn';
 import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon } from './Icons';
 import { InputButton } from './InputPanel';
 import { Keyboard } from './Keyboard';
-import { Listening } from './Listening';
+import { Listening, useAutoListen, useListens } from './Listening';
 import { PageView } from './PageView';
 import { Segmented } from './Segmented';
 import { SheetView } from './SheetView';
+import { useSoundOn } from './sound';
 import { useAwake } from './wake';
 
 export interface PracticeProps {
@@ -47,6 +50,8 @@ export interface PracticeProps {
   onBack: () => void;
   /** What to practise and how. A new object sets the screen up again from the start. */
   setup: Partial<SessionConfig>;
+  /** Once set up, the music to listen to or a run in time starts by itself, and otherwise with a key. */
+  auto?: boolean;
   /** What to show besides the sheet, changed with the setup. */
   guide: Guide;
   /** The setup stars are counted against, read once. */
@@ -59,7 +64,9 @@ export interface PracticeProps {
   /** After each time round a loop, with its accuracy. */
   onPass?: (accuracy: number) => void;
   /** What the end of a run shows; there is no result in Listen mode. */
-  results: (r: RunResult | null, again: () => void) => ReactNode;
+  results: (r: RunResult | null) => ReactNode;
+  /** Shown over the music, which waits for it to go. */
+  card?: ReactNode;
 }
 
 /** How each guide shows the music: falling notes over a line of music, that line with the keys to play lit up, or a page to read. */
@@ -68,6 +75,9 @@ const VIEW: Record<Guide, View> = { notes: 'both', lights: 'sheet', sheet: 'page
 
 /** The end of a recording takes this long to come in, in ms, and the last note may still be on its way. */
 const TAPE_MS = 280;
+
+/** Nobody is playing along once this many notes were due and nothing was heard for this long, in ms. */
+const AWAY = { notes: 8, ms: 12_000 };
 
 /** Elements where Space and the arrow keys already mean something. */
 function ownsKeys(target: EventTarget | null) {
@@ -129,13 +139,13 @@ function ProgressBar({ session, loop, onSeek }: { session: PracticeSession; loop
   );
 }
 
-export function Practice({ def, title, subtitle, onBack, setup, guide, goal, windows, task, onResult, onPass, results }: PracticeProps) {
+export function Practice({ def, title, subtitle, onBack, setup, auto = false, guide, goal, windows, task, onResult, onPass, results, card }: PracticeProps) {
   useAwake();
   const settings = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const calls = useRef({ onResult, onPass });
-  calls.current = { onResult, onPass };
+  const calls = useRef({ onResult, onPass, auto });
+  calls.current = { onResult, onPass, auto };
   // Through the microphone, a run in time is recorded, to be looked at again when it ends.
   const taping = useRef<{ from: number; startMs: number; tempo: number } | null>(null);
   const firstSetup = useRef(setup);
@@ -166,6 +176,15 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
   const [expected, setExpected] = useState<{ keys: Map<number, Hand>; fingers: Map<number, number> }>({ keys: new Map(), fingers: new Map() });
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
   const [countIn, setCountIn] = useState(0);
+  /** To start by itself as soon as it can. */
+  const [due, setDue] = useState(false);
+  /** The last run was stopped, as nobody was heard. */
+  const [away, setAway] = useState(false);
+  const heard = useRef({ any: false, at: 0, missed: 0 });
+  // From the start, so that a key can go on from the music to listen to as well.
+  useAutoListen();
+  const soundOn = useSoundOn();
+  const listens = useListens();
 
   const [lo, hi] = useMemo(() => rangeFor(score.range[0], score.range[1]), [score]);
   const userHands: Hand[] = config.hands === 'both' || config.mode === 'listen' ? score.hands : [config.hands];
@@ -235,6 +254,9 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
   const play = useCallback(() => {
     audio.ensure();
     setEnded(null);
+    setDue(false);
+    setAway(false);
+    heard.current = { any: false, at: performance.now(), missed: 0 };
     session.play(performance.now());
     startTape();
     setPlaying(true);
@@ -248,8 +270,14 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
     apply({ loop: null, ...setup }, true);
     session.restart();
     setShown(guide);
+    setAway(false);
     if (going) play();
+    else setDue(calls.current.auto && session.config.mode !== 'wait');
   }, [setup, guide, apply, play, session]);
+  const covered = !!card;
+  useEffect(() => {
+    if (due && !covered && soundOn && (listens || session.config.mode === 'listen')) play();
+  }, [due, covered, soundOn, listens, play, session]);
 
   const toggle = useCallback(() => {
     if (!session.playing) return play();
@@ -276,6 +304,14 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
     setEnded(null);
   }, [session, scheduler, stopTape]);
 
+  /** Back at the start, where a key begins again. */
+  const standBy = useCallback(() => {
+    session.pause();
+    restart();
+    setPlaying(false);
+    setAway(true);
+  }, [session, restart]);
+
   const seekBar = useCallback(
     (delta: number) => {
       const i = measureAt(score, session.pos + 1e-6);
@@ -289,7 +325,10 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
   useEffect(() => {
     const flashTimers = new Map<number, number>();
     const offJudge = session.onJudgement((j) => {
-      if (j.kind === 'miss') return;
+      if (j.kind === 'miss') {
+        heard.current.missed++;
+        return;
+      }
       const kind = j.kind === 'wrong' ? 'bad' : 'good';
       setFlash((f) => new Map(f).set(j.midi, kind));
       window.clearTimeout(flashTimers.get(j.midi));
@@ -307,24 +346,32 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
     const offFinish = session.onFinish((r) =>
       lookAgain(score.length, r.timing, (again) => {
         const result = again ? session.result(again) : r;
+        if (result.mode === 'play' && !result.hit && !heard.current.any) return standBy();
         setEnded({ result });
         calls.current.onResult?.(result);
       }),
     );
-    const offPass = session.onPass((share, timing) =>
-      lookAgain(session.config.loop?.end ?? score.length, timing, (again) => calls.current.onPass?.(again ? rightShare('play', again.stats) : share)),
-    );
+    const offPass = session.onPass((share, timing) => {
+      const { any } = heard.current;
+      heard.current.any = false;
+      lookAgain(session.config.loop?.end ?? score.length, timing, (again) => {
+        const right = again ? rightShare('play', again.stats) : share;
+        if (session.config.mode === 'play' && !right && !any) return standBy();
+        calls.current.onPass?.(right);
+      });
+    });
     return () => {
       offJudge();
       offFinish();
       offPass();
       flashTimers.forEach((t) => window.clearTimeout(t));
     };
-  }, [session, score, lookAgain]);
+  }, [session, score, lookAgain, standBy]);
 
   // What the player plays.
   useEffect(() => {
     return input.subscribe((e) => {
+      if (e.on && (e.source === 'midi' || e.strong)) heard.current = { any: true, at: performance.now(), missed: 0 };
       if (!e.on || (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time))) return;
       const before = session.playing;
       session.noteOn(e.midi, e.time);
@@ -363,6 +410,7 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
       session.update(now);
       scheduler.tick();
       if (session.playing) markActivity();
+      if (session.playing && session.config.mode === 'play' && heard.current.missed >= AWAY.notes && now - heard.current.at > AWAY.ms) standBy();
       bus.run(now);
 
       const keys = new Map<number, Hand>();
@@ -426,7 +474,7 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
       piano.cancelScheduled();
       mic.setExpected([]);
     };
-  }, [session, scheduler, bus, score, stopTape]);
+  }, [session, scheduler, bus, score, stopTape, standBy]);
 
   // Size the sheet from the space available.
   const stage = useRef<HTMLDivElement>(null);
@@ -457,13 +505,15 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
   };
   const setTempo = (tempo: number) => apply({ tempo: Math.max(0.3, Math.min(1.5, Math.round(tempo * 20) / 20)) });
 
+  const waiting = atStart && !playing && !ended && !card && countIn === 0;
+  useGoOn(play, { on: waiting && !due && config.mode === 'play' && listens });
   const hint =
     config.mode === 'wait'
       ? shown !== 'sheet'
         ? 'Play the lit keys on your piano to begin.'
         : 'Play the first notes on your piano to begin.'
       : config.mode === 'play'
-        ? 'Press play. After a bar of clicks, play along.'
+        ? `${away ? 'Keyfall heard nothing. When you’re ready, play' : 'Play'} any key: a bar of clicks, then play along.`
         : 'Press play to hear it.';
 
   return (
@@ -502,7 +552,7 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
               {countIn}
             </div>
           )}
-          {atStart && !playing && !ended && countIn === 0 && <div className="start-hint">{hint}</div>}
+          {waiting && <div className="start-hint">{hint}</div>}
         </div>
 
         {shown !== 'sheet' && (
@@ -562,20 +612,15 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
           </div>
         </div>
 
-        {config.mode !== 'listen' && !ended && (
+        {config.mode !== 'listen' && !ended && !card && (
           <div className="ask">
             <Listening>{null}</Listening>
           </div>
         )}
 
-        {ended && (
+        {(ended || card) && (
           <div className="results" role="dialog" aria-modal="true" aria-label="How it went">
-            <div className="results-card">
-              {results(ended.result, () => {
-                restart();
-                play();
-              })}
-            </div>
+            <div className="results-card">{card || (ended && results(ended.result))}</div>
           </div>
         )}
       </div>

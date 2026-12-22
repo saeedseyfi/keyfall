@@ -14,6 +14,7 @@ import { loadFinder, megabytes, type Finder } from '../lib/video/models';
 import { VIEW_TITLE, type View } from '../lib/video/views';
 import { Screen } from './Do';
 import { FilmReport, Lines, frameOf } from './FilmReport';
+import { GoOn } from './GoOn';
 import { CameraIcon } from './Icons';
 import { Placement } from './Placement';
 
@@ -101,19 +102,22 @@ export function VideoCheck({ view, onBack, onDone, onSkip }: Props) {
       {children}
     </Screen>
   );
-  const again = (
-    <button className="btn" onClick={open}>
-      Film it again
-    </button>
-  );
-  const onward = (
-    <button className="btn primary" onClick={onDone}>
-      Carry on
-    </button>
-  );
 
   if (phase === 'film') return page(<Studio view={view} onFilm={finish} onSkip={onSkip} />);
-  if (phase === 'done' && typeof result !== 'string') return page(<FilmReport film={result} before={before} />, <>{again} {onward}</>);
+  if (phase === 'done' && typeof result !== 'string') {
+    const again = (
+      <button className="btn" onClick={open}>
+        Film it again
+      </button>
+    );
+    // It waits, as the device has to go back to the music stand.
+    return page(
+      <FilmReport film={result} before={before} />,
+      <GoOn onGo={onDone} beside={again}>
+        Carry on
+      </GoOn>,
+    );
+  }
   if (phase === 'done') {
     return page(
       <div className="between">
@@ -121,14 +125,16 @@ export function VideoCheck({ view, onBack, onDone, onSkip }: Props) {
         <p>{hintFor(view, result as Problem)}</p>
         <p className="muted">Light from the front or the side helps, and so does a sleeve that ends above the wrist.</p>
       </div>,
-      <>
-        <button className="btn primary" onClick={open}>
-          Film it again
-        </button>
-        <button className="btn ghost" onClick={onSkip ?? onBack}>
-          Leave it for today
-        </button>
-      </>,
+      <GoOn
+        onGo={open}
+        beside={
+          <button className="btn ghost" onClick={onSkip ?? onBack}>
+            Leave it for today
+          </button>
+        }
+      >
+        Film it again
+      </GoOn>,
     );
   }
   const { place, play } = HOW[view];

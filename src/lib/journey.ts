@@ -1,6 +1,7 @@
 // The rules of the path (content/path.ts): what counts as a good run, when something is
-// proven, when lessons and units open, what a test asks and how it is marked, and what to
-// practise today. Pure: dates come in as YYYY-MM-DD, so tests can walk through weeks.
+// learned and when it is proven, when lessons and units open, what a test asks and how it is
+// marked, and what to practise now. What comes next opens by practice, never by waiting.
+// Pure: dates come in as YYYY-MM-DD, so tests can walk through weeks.
 import { activityById, partOf, type Activity, type Part } from '../content/activities';
 import type { Lesson } from '../content/course';
 import { PATH, type Proof, type UnitPath } from '../content/path';
@@ -8,10 +9,12 @@ import type { TouchResult } from './practice/touch';
 import type { Rhythm } from './takes/rhythm';
 import type { Look, View } from './video/views';
 
-/** Something is proven by good runs on this many different days. */
+/** Something is learned by this many good runs, with something else played between one and the next. */
+export const GOOD_TIMES = 3;
+/** It is proven once it was right on this many different days. */
 export const GOOD_DAYS = 3;
-/** Days until something proven comes back for review, longer each time it is still there. */
-const REVIEW_AFTER = [7, 14, 30, 60];
+/** Days until something learned comes back, by the days it was right on: longer each time it is still there. */
+const BACK_AFTER = [1, 3, 7, 14, 30, 60];
 
 /** What practice has shown of one activity. */
 export interface Evidence {
@@ -20,6 +23,18 @@ export interface Evidence {
   /** The last run: its day, its score from 0 to 1, and whether it was good. */
   last: { on: string; score: number; good: boolean };
   tries: number;
+  /** Good runs, one a visit at most. Left out of progress from before they were counted, where each good day stands for one. */
+  times?: number;
+  /** The visit of the last good run. */
+  visit?: number;
+}
+
+/** What is being played: a new visit starts with every change to something else, and every day. */
+export interface Visit {
+  /** The activity, or whatever else was done. */
+  id: string;
+  on: string;
+  n: number;
 }
 
 export interface Run {
@@ -34,6 +49,8 @@ export interface Check {
   marks: number;
   best: number;
   passed?: string;
+  /** Activities that lost too many marks, to play right before the test is sat again. */
+  left?: string[];
 }
 
 /** The part of a player's progress the rules read. */
@@ -45,19 +62,42 @@ export interface JourneyState {
   checks: Record<string, Check>;
   /** Video checks, oldest first. */
   looks: Look[];
+  visit?: Visit | null;
+  /** The day each proof and piece was learned. */
+  learned?: Record<string, string>;
 }
 
 /** Good days kept of an activity: the first, which proved it, and the latest. */
 const KEEP_DAYS = 12;
 
-export function addRun(old: Evidence | undefined, run: Run, on: string): Evidence {
+/** Good runs of an activity, those of one visit counted once. */
+export const timesOf = (e: Evidence | undefined) => (e ? (e.times ?? e.good.length) : 0);
+
+function addRun(old: Evidence | undefined, run: Run, on: string, visit: number): Evidence {
   const good = old?.good ?? [];
   const more = run.good && !good.includes(on) ? [...good, on] : good;
   return {
     good: more.length > KEEP_DAYS ? [...more.slice(0, GOOD_DAYS), ...more.slice(GOOD_DAYS - KEEP_DAYS)] : more,
     last: { on, score: run.score, good: run.good },
     tries: (old?.tries ?? 0) + 1,
+    times: timesOf(old) + (run.good && old?.visit !== visit ? 1 : 0),
+    visit: run.good ? visit : old?.visit,
   };
+}
+
+/** Notes what is being done now, so that a good run of something else counts again. */
+export const withVisit = <S extends JourneyState>(s: S, id: string, on: string): S =>
+  s.visit?.id === id && s.visit.on === on ? s : { ...s, visit: { id, on, n: (s.visit?.n ?? 0) + 1 } };
+
+/** Progress after a run: what it shows of the activity, what it completes, and what a test sat before still asks for. */
+export function withRun<S extends JourneyState>(before: S, id: string, run: Run, on: string): S {
+  const s = withVisit(before, id, on);
+  const runs = { ...s.runs, [id]: addRun(s.runs[id], run, on, s.visit!.n) };
+  if (!run.good) return { ...s, runs };
+  const learned = { ...s.learned };
+  for (const a of ASKED) if (a.items.includes(id) && !learned[a.id] && enough(runs, a.items)) learned[a.id] = on;
+  const checks = Object.fromEntries(Object.entries(s.checks).map(([unit, c]) => [unit, c.left?.includes(id) ? { ...c, left: c.left.filter((x) => x !== id) } : c]));
+  return { ...s, runs, learned, checks };
 }
 
 /** Whole days from one date to a later one. */
@@ -134,32 +174,45 @@ export function countFor(kind: Activity['kind']): number {
 // Proofs, units and lessons ---------------------------------------------------------------
 
 export interface ProofStatus {
-  state: 'waiting' | 'learning' | 'proven';
+  /** What is learned opens the next step. Right on enough days, it is proven. */
+  state: 'waiting' | 'learning' | 'learned' | 'proven';
+  /** Good runs, with something else played in between. */
+  times: number;
   /** Different days with a good run. */
   days: number;
   /** Activities without a good run yet. */
   left: string[];
-  /** A proven one: the day it comes back. */
+  /** Once learned: the day it comes back. */
   due?: string;
   signed?: string;
 }
 
+/** Whether something is learned, and so proven or on the way to it. */
+export const isLearned = (status: ProofStatus) => status.state === 'learned' || status.state === 'proven';
+
 function addDays(day: string, n: number): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 }
+
+const timesIn = (runs: JourneyState['runs'], items: string[]) => items.reduce((n, i) => n + timesOf(runs[i]), 0);
+
+/** Whether these activities have been right often enough to be learned, each of them at least once. */
+const enough = (runs: JourneyState['runs'], items: string[]) => items.every((i) => runs[i]?.good.length) && timesIn(runs, items) >= GOOD_TIMES;
 
 function statusOf(s: JourneyState, id: string, items: string[], open: boolean): ProofStatus {
   const good = new Set(items.flatMap((i) => s.runs[i]?.good ?? []));
   const left = items.filter((i) => !s.runs[i]?.good.length);
   const signed = s.signed[id];
   const proven = !!signed || (good.size >= GOOD_DAYS && left.length === 0);
+  const learned = proven || enough(s.runs, items);
   const last = [...good, ...(signed ? [signed] : [])].sort().pop();
-  const over = Math.max(0, good.size - GOOD_DAYS);
+  const days = Math.max(good.size, signed ? GOOD_DAYS : 1);
   return {
-    state: proven ? 'proven' : open ? 'learning' : 'waiting',
+    state: proven ? 'proven' : learned ? 'learned' : open ? 'learning' : 'waiting',
+    times: timesIn(s.runs, items),
     days: good.size,
     left,
-    ...(proven && last ? { due: addDays(last, REVIEW_AFTER[Math.min(over, REVIEW_AFTER.length - 1)]) } : {}),
+    ...(learned && last ? { due: addDays(last, BACK_AFTER[Math.min(days, BACK_AFTER.length) - 1]) } : {}),
     ...(signed ? { signed } : {}),
   };
 }
@@ -183,6 +236,9 @@ export function provenOn(s: JourneyState, id: string, items: string[]): string |
   return [days[GOOD_DAYS - 1], ...firsts].sort().pop();
 }
 
+/** The day something was learned; for progress from before that was kept, the day it was proven. */
+export const learnedOn = (s: JourneyState, id: string, items: string[]): string | undefined => s.learned?.[id] ?? provenOn(s, id, items);
+
 /** Everything the path asks to be proven, unit by unit: its proofs, then its pieces. */
 export const ASKED = PATH.flatMap((u) => [
   ...u.proofs.map((p) => ({ unit: u, id: p.id, title: p.title, items: p.items })),
@@ -194,20 +250,20 @@ export type UnitState = 'locked' | 'open' | 'ready' | 'passed';
 export interface UnitStatus {
   state: UnitState;
   lessons: number;
-  /** Proofs proven and pieces learned, of those it asks for. */
-  proven: number;
+  /** Proofs and pieces learned, of those it asks for. */
+  learned: number;
   asked: number;
 }
 
 export function unitStatus(s: JourneyState, u: UnitPath): UnitStatus {
   const i = PATH.indexOf(u);
   const lessons = u.unit.lessons.filter((l) => isDone(s, l.id)).length;
-  const pieces = Math.min(u.learn, u.pieces.filter((id) => pieceStatus(s, id, u).state === 'proven').length);
-  const proven = u.proofs.filter((p) => proofStatus(s, p).state === 'proven').length + pieces;
+  const pieces = Math.min(u.learn, u.pieces.filter((id) => isLearned(pieceStatus(s, id, u))).length);
+  const learned = u.proofs.filter((p) => isLearned(proofStatus(s, p))).length + pieces;
   const asked = u.proofs.length + u.learn;
   const open = i === 0 || !!s.checks[PATH[i - 1].unit.id]?.passed;
-  const state = s.checks[u.unit.id]?.passed ? 'passed' : !open ? 'locked' : lessons === u.unit.lessons.length && proven === asked ? 'ready' : 'open';
-  return { state, lessons, proven, asked };
+  const state = s.checks[u.unit.id]?.passed ? 'passed' : !open ? 'locked' : lessons === u.unit.lessons.length && learned === asked ? 'ready' : 'open';
+  return { state, lessons, learned, asked };
 }
 
 /** The unit being worked on: the first not passed, or undefined once the path is done. */
@@ -274,11 +330,11 @@ export function toFilm(s: JourneyState, today: string): View | null {
 /** Skills for a teacher to judge that films can speak for, and the views that do. */
 export const FILMED: Record<string, View[]> = { 'tech.posture': ['body'], 'tech.hand-shape': ['right', 'left'] };
 
-export type SkillState = 'ahead' | 'learning' | 'proven' | 'teacher' | 'filmed';
+export type SkillState = 'ahead' | 'learning' | 'learned' | 'proven' | 'teacher' | 'filmed';
 
 /**
- * Where a skill stands. One the path proves counts once a proof of it is proven, one only a
- * teacher can judge once a teacher marks it secure or signs off a proof of it, and any other
+ * Where a skill stands. One the path proves is learned and proven with a proof of it, one only
+ * a teacher can judge once a teacher marks it secure or signs off a proof of it, and any other
  * with its lesson. 'filmed' is a teacher's skill that has come out right on video and waits
  * for the teacher.
  */
@@ -290,7 +346,8 @@ export function skillState(s: JourneyState, skill: { id: string; judge: string }
   if (proofs.some((p) => (forTeacher ? s.signed[p.id] : proofStatus(s, p).state === 'proven'))) return 'proven';
   if (!taught) return 'ahead';
   if (forTeacher) return FILMED[skill.id]?.every((v) => rightOnFilm(s.looks, v) >= GOOD_DAYS) ? 'filmed' : 'teacher';
-  return proofs.length ? 'learning' : 'proven';
+  if (!proofs.length) return 'proven';
+  return proofs.some((p) => proofStatus(s, p).state === 'learned') ? 'learned' : 'learning';
 }
 
 // Tests -----------------------------------------------------------------------------------
@@ -327,7 +384,7 @@ export function testOf(s: JourneyState, u: UnitPath, seed: number): CheckItem[] 
   const items = units.flatMap((x) => x.proofs.flatMap((p) => p.items));
   const of = (part: Part) => items.filter((id) => partOf(activityById(id)!) === part);
   const pieces = units.flatMap((x) => x.pieces);
-  const learned = pieces.filter((id) => s.signed[id] || (s.runs[id]?.good.length ?? 0) >= GOOD_DAYS);
+  const learned = pieces.filter((id) => s.signed[id] || enough(s.runs, [id]));
   const from = learned.length ? learned : pieces.length ? pieces.slice(0, 3) : of('piece');
   const chosen: Record<Part, string[]> = {
     piece: draw(from, whole ? 3 : 1),
@@ -356,18 +413,23 @@ function share(total: number, weights: number[]): number[] {
 /** Marks for one item from its score. */
 export const marksFor = (item: CheckItem, score: number) => Math.round(item.max * score);
 
-/** A unit's record after a test. Passing opens the next unit, but a test taken before everything is proven needs a distinction. */
-export function sitTest(s: JourneyState, u: UnitPath, marks: number, on: string): Check {
+/** The share of its marks a part of a test must have, or it has to be played right before the next go. A bit over what the test needs. */
+const FIRM = { ready: 0.8, early: 0.9 };
+
+/** A unit's record after a test, with the marks of each part. Passing opens the next unit, but a test taken before everything is learned needs a distinction. */
+export function sitTest(s: JourneyState, u: UnitPath, items: CheckItem[], marks: number[], on: string): Check {
   const old = s.checks[u.unit.id];
-  const { state } = unitStatus(s, u);
-  const passed = old?.passed ?? (marks >= (state === 'ready' ? MARKS.pass : MARKS.distinction) ? on : undefined);
-  return { on, marks, best: Math.max(old?.best ?? 0, marks), ...(passed ? { passed } : {}) };
+  const ready = unitStatus(s, u).state === 'ready';
+  const total = marks.reduce((a, b) => a + b, 0);
+  const passed = old?.passed ?? (total >= (ready ? MARKS.pass : MARKS.distinction) ? on : undefined);
+  const left = items.filter((item, i) => marks[i] < (ready ? FIRM.ready : FIRM.early) * item.max).map((item) => item.activity);
+  return { on, marks: total, best: Math.max(old?.best ?? 0, total), ...(passed ? { passed } : { left }) };
 }
 
-/** Whether a unit's test was sat today and not passed: what it showed needs practice before the next go, on another day. */
-export function satToday(s: JourneyState, u: UnitPath, today: string): boolean {
+/** What a unit's test, sat and not passed, showed to need practice: it opens again once each of these has been right. */
+export function toMend(s: JourneyState, u: UnitPath): string[] {
   const check = s.checks[u.unit.id];
-  return check?.on === today && !check.passed;
+  return check?.passed ? [] : (check?.left ?? []);
 }
 
 export function gradeOf(marks: number): 'Distinction' | 'Merit' | 'Pass' | null {
@@ -376,9 +438,9 @@ export function gradeOf(marks: number): 'Distinction' | 'Merit' | 'Pass' | null 
 
 // Today -----------------------------------------------------------------------------------
 
-export type Block = { id: string; minutes: number; done?: boolean; /** Put off to another day, so done with. */ skipped?: boolean } & (
+export type Block = { id: string; minutes: number; done?: boolean; /** Put off to another day, so done with. */ skipped?: boolean; /** The set of the day it is in, from the second on. */ set?: number } & (
   | { kind: 'lesson'; lesson: string }
-  /** Activities to play for real. `review` ones are proven and come back to be kept. */
+  /** Activities to play for real. `review` ones are learned and come back to be kept. */
   | { kind: 'prove'; title: string; items: string[]; review?: boolean }
   | { kind: 'piece'; piece: string }
   | { kind: 'test'; unit: string }
@@ -388,73 +450,75 @@ export type Block = { id: string; minutes: number; done?: boolean; /** Put off t
 const MINUTES: Record<Activity['kind'], number> = { play: 1.5, keys: 1.5, notes: 1.5, tap: 2, ear: 2, playback: 2.5, sight: 2.5 };
 const ORDER: Record<Part, number> = { technique: 0, reading: 1, piece: 2, ear: 3 };
 
-/** Up to `n` activities of a proof for today: those without a good run first, then those longest ago; none already good today. */
-function itemsFor(s: JourneyState, items: string[], today: string, n: number): string[] {
-  const last = (id: string) => s.runs[id]?.good.at(-1) ?? '';
-  return items
-    .filter((id) => last(id) !== today)
-    .sort((a, b) => last(a).localeCompare(last(b)))
-    .slice(0, n);
-}
-
-const proveBlock = (s: JourneyState, id: string, title: string, items: string[], today: string, n: number, review = false): Block | null => {
-  const chosen = itemsFor(s, items, today, n);
-  if (!chosen.length) return null;
-  const minutes = chosen.reduce((sum, i) => sum + MINUTES[activityById(i)!.kind], 0);
-  return { id: `${review ? 'review' : 'prove'}-${id}`, kind: 'prove', title, items: chosen, minutes, ...(review ? { review } : {}) };
-};
-
 export interface PlanInput {
   today: string;
+  /** Minutes to fill. */
   minutes: number;
   /** Whether video checks are part of practice. */
   film?: boolean;
-  /** Blocks done today already: they aren't offered again. */
-  done?: string[];
+  /** Which set of the day this is, from 1. */
+  set?: number;
 }
 
-/** Today's practice: a warm-up, what is new, a piece, then reading, ear and something to keep, as much as the time allows. */
-export function planDay(s: JourneyState, { today, minutes, film = true, done = [] }: PlanInput): Block[] {
+/**
+ * A set of practice: a warm-up, what is new, a piece, then reading, ear and something to keep,
+ * as much as the time allows. What isn't learned yet comes in every set, so there is always
+ * something else between one good run of it and the next.
+ */
+export function planDay(s: JourneyState, { today, minutes, film = true, set = 1 }: PlanInput): Block[] {
   const u = currentUnit(s);
+  const just = s.visit?.on === today ? s.visit.id : undefined;
   const wanted: Block[] = [];
   const add = (b: Block | null) => {
-    if (b && !done.includes(b.id) && !wanted.some((w) => w.id === b.id)) wanted.push(b);
+    if (b && !wanted.some((w) => w.id === b.id)) wanted.push(b);
   };
-  const reviews = PATH.flatMap((x) => [
+  /** Up to `n` activities to play for real: those not right yet first, then those right least often, then longest ago. What was just played comes last. */
+  const prove = (id: string, title: string, items: string[], n: number, review = false): Block => {
+    const order = (i: string) => [i === just ? 1 : 0, s.runs[i]?.good.length ? 1 : 0, timesOf(s.runs[i])];
+    const chosen = [...items]
+      .sort((a, b) => {
+        const [x, y] = [order(a), order(b)];
+        const k = x.findIndex((v, j) => v !== y[j]);
+        return k < 0 ? (s.runs[a]?.last.on ?? '').localeCompare(s.runs[b]?.last.on ?? '') : x[k] - y[k];
+      })
+      .slice(0, n);
+    return { id, kind: 'prove', title, items: chosen, minutes: chosen.reduce((sum, i) => sum + MINUTES[activityById(i)!.kind], 0), ...(review ? { review } : {}) };
+  };
+  const kept = PATH.flatMap((x) => [
     ...x.proofs.map((p) => ({ id: p.id, title: p.title, items: p.items, status: proofStatus(s, p) })),
     ...x.pieces.map((id) => ({ id, title: activityById(id)!.title, items: [id], status: pieceStatus(s, id, x) })),
   ])
-    .filter((r) => r.status.state === 'proven' && r.status.due! <= today)
+    .filter((r) => isLearned(r.status))
     .sort((a, b) => a.status.due!.localeCompare(b.status.due!));
+  const reviews = kept.filter((r) => r.status.due! <= today);
+  const review = (r: (typeof kept)[number], n: number) => prove(`review-${r.id}`, r.title, r.items, n, true);
 
-  // Early on, so that what the film shows can be put right in the rest of the practice.
-  const video = () => {
-    const view = film && toFilm(s, today);
-    if (view) add({ id: 'video', kind: 'video', view, minutes: 2 });
-  };
+  // First, while the device is still in the player's hand: it goes elsewhere for the film. What the film shows can then be put right in the rest.
+  const view = film && toFilm(s, today);
+  if (view) add({ id: 'video', kind: 'video', view, minutes: 2 });
 
   if (u) {
     const learning = u.proofs
-      .map((p) => ({ p, status: proofStatus(s, p) }))
+      .map((p) => ({ p, status: proofStatus(s, p), part: partOf(activityById(p.items[0])!) }))
       .filter(({ status }) => status.state === 'learning')
-      // The least proven first, so that nothing lags behind.
-      .sort((a, b) => a.status.days - b.status.days);
-    const parts = learning.map(({ p }) => ({ p, part: partOf(activityById(p.items[0])!) })).sort((a, b) => ORDER[a.part] - ORDER[b.part]);
+      // Those right least often first, so that nothing lags behind.
+      .sort((a, b) => a.status.times - b.status.times)
+      .sort((a, b) => ORDER[a.part] - ORDER[b.part]);
     const lesson = nextLesson(s);
-    const piece = u.pieces.map((id) => ({ id, status: pieceStatus(s, id, u) })).filter((x) => x.status.state === 'learning').sort((a, b) => b.status.days - a.status.days)[0];
-    const pieces = u.pieces.filter((id) => pieceStatus(s, id, u).state === 'proven').length;
+    const pieces = u.pieces.map((id) => ({ id, status: pieceStatus(s, id, u) }));
+    const [piece] = pieces.filter((x) => x.status.state === 'learning').sort((a, b) => b.status.times - a.status.times);
+    const mend = toMend(s, u);
 
-    const warm = parts.find((x) => x.part === 'technique') ?? parts.find((x) => x.part === 'reading');
-    if (warm) add(proveBlock(s, warm.p.id, warm.p.title, warm.p.items, today, 3));
-    else if (reviews.length) add(proveBlock(s, reviews[0].id, reviews[0].title, reviews[0].items, today, 2, true));
-    video();
-    if (unitStatus(s, u).state === 'ready' && !satToday(s, u, today)) add({ id: `test-${u.unit.id}`, kind: 'test', unit: u.unit.id, minutes: endsStage(u) ? 12 : 8 });
+    if (mend.length) add(prove(`mend-${u.unit.id}`, 'What the test showed', mend, mend.length));
+    const warm = learning.find((x) => x.part === 'technique') ?? learning.find((x) => x.part === 'reading');
+    if (warm) add(prove(`prove-${warm.p.id}`, warm.p.title, warm.p.items, 3));
+    else if (reviews.length) add(review(reviews[0], 2));
+    if (unitStatus(s, u).state === 'ready' && !mend.length) add({ id: `test-${u.unit.id}`, kind: 'test', unit: u.unit.id, minutes: endsStage(u) ? 12 : 8 });
     if (lesson && lessonStatus(s, lesson).state === 'open') add({ id: `lesson-${lesson.id}`, kind: 'lesson', lesson: lesson.id, minutes: 8 });
-    if (piece && pieces < u.learn) add({ id: `piece-${piece.id}`, kind: 'piece', piece: piece.id, minutes: 8 });
-    for (const { p } of parts) add(proveBlock(s, p.id, p.title, p.items, today, 2));
+    if (piece && pieces.filter((x) => isLearned(x.status)).length < u.learn) add({ id: `piece-${piece.id}`, kind: 'piece', piece: piece.id, minutes: s.runs[piece.id] ? 3 : 8 });
+    for (const { p } of learning) add(prove(`prove-${p.id}`, p.title, p.items, 2));
   }
-  video();
-  for (const r of reviews) add(proveBlock(s, r.id, r.title, r.items, today, 1, true));
+  for (const r of reviews) add(review(r, 1));
 
   // What the time allows, in the order above; what must come (a test, a lesson, the piece) always fits.
   const out: Block[] = [];
@@ -465,7 +529,13 @@ export function planDay(s: JourneyState, { today, minutes, film = true, done = [
     out.push(b);
     left -= b.minutes;
   }
-  return out;
+  // A good run straight after the last one wouldn't count, so a set never starts with what was just played.
+  const starts = (b: Block) => (b.kind === 'prove' ? b.items[0] : b.kind === 'piece' ? b.piece : b.id);
+  const at = out.findIndex((b) => starts(b) !== just);
+  if (at > 0) out.unshift(...out.splice(at, 1));
+  const other = at < 0 && out.length ? kept.find((r) => r.items.some((i) => i !== just)) : undefined;
+  if (other) out.unshift(review(other, 1));
+  return set > 1 ? out.map((b) => ({ ...b, id: `${b.id}~${set}`, set })) : out;
 }
 
 /** A day's plan, kept so that it stays put while the player works through it. */
@@ -474,15 +544,18 @@ export interface DayPlan {
   blocks: Block[];
 }
 
-/** Time left, in minutes, too short to add anything for. */
+/** Minutes short of the day's goal that are too few for another set. */
 const SPARE = 2;
 
-/** The plan to show now: the day's own, a new one for a new day, or with more at its end once all of it is done and time is left. */
-export function keepPlan(plan: DayPlan | null, s: JourneyState, input: Omit<PlanInput, 'done'>): DayPlan {
+/** The plan to show now: the day's own, a new one for a new day, or with another set once all of it is done and the goal isn't reached. */
+export function keepPlan(plan: DayPlan | null, s: JourneyState, input: Omit<PlanInput, 'set'>, practised = 0): DayPlan {
   if (!plan || plan.on !== input.today) return { on: input.today, blocks: planDay(s, input) };
-  if (plan.blocks.some((b) => !b.done)) return plan;
-  const left = input.minutes - plan.blocks.reduce((sum, b) => sum + b.minutes, 0);
-  if (left <= SPARE) return plan;
-  const more = planDay(s, { ...input, minutes: left, done: plan.blocks.map((b) => b.id) });
+  const left = input.minutes - practised;
+  return left <= SPARE || plan.blocks.some((b) => !b.done) ? plan : withMore(plan, s, { ...input, minutes: left });
+}
+
+/** The plan with another set at its end, if there is anything to practise. */
+export function withMore(plan: DayPlan, s: JourneyState, input: Omit<PlanInput, 'set'>): DayPlan {
+  const more = planDay(s, { ...input, set: (plan.blocks.at(-1)?.set ?? 1) + 1 });
   return more.length ? { ...plan, blocks: [...plan.blocks, ...more] } : plan;
 }

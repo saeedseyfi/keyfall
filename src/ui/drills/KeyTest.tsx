@@ -1,6 +1,6 @@
 // Finding keys on the piano: a key by its name, in any octave, or a note on the staff, in its
 // own. The first key played answers; a wrong one is named, and the player goes on looking.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { onAnswer } from '../../lib/input/answer';
 import { mic } from '../../lib/input/mic';
 import { rng } from '../../lib/music/generate';
@@ -19,15 +19,15 @@ interface Question {
   clef?: Clef;
 }
 
-/** `count` questions from the pool, none twice running. */
-function questions(pool: KeyPool, count: number, seed: number): Question[] {
+/** `count` questions from the pool, none twice running, those for the keys in `first` before the others. */
+function questions(pool: KeyPool, count: number, seed: number, first: number[]): Question[] {
   const all: Question[] =
     'keys' in pool
       ? pool.keys
       : [...pool.treble.map((midi) => ({ midi, clef: 'treble' as const })), ...pool.bass.map((midi) => ({ midi, clef: 'bass' as const }))];
   const rand = rng(seed);
   const out: Question[] = [];
-  let left: Question[] = [];
+  let left: Question[] = all.filter((q) => first.includes(q.midi));
   while (out.length < count) {
     if (!left.length) left = [...all];
     const last = out[out.length - 1];
@@ -42,9 +42,16 @@ function questions(pool: KeyPool, count: number, seed: number): Question[] {
 
 const answers = (q: Question, midi: number) => (q.name ? midi % 12 === q.midi % 12 : midi === q.midi);
 
-export function KeyTest({ pool, count = 12, onDone, outcome, once }: { pool: KeyPool } & DrillProps) {
+interface Props extends DrillProps {
+  pool: KeyPool;
+  /** The keys missed in the last set, for this one to begin with, and then those missed in it. */
+  missed?: RefObject<number[]>;
+}
+
+export function KeyTest({ pool, count = 12, missed, onDone, outcome }: Props) {
   const set = useDrillSet(count, onDone);
-  const list = useMemo(() => questions(pool, count, set.seed), [pool, count, set.seed]);
+  const [first] = useState(() => [...(missed?.current ?? [])]);
+  const list = useMemo(() => questions(pool, count, set.seed, first), [pool, count, set.seed, first]);
   const q = list[Math.min(set.at, count - 1)];
   const [wrong, setWrong] = useState<number | null>(null);
   const [right, setRight] = useState(false);
@@ -61,12 +68,14 @@ export function KeyTest({ pool, count = 12, onDone, outcome, once }: { pool: Key
   }, [q, set.at]);
 
   useEffect(() => {
+    if (missed) missed.current = [];
     let timer = 0;
     const asked = (midi: number) => answers(live.current.q, midi);
     const off = onAnswer(asked, (e, isRight) => {
       const s = live.current;
       if (s.right || s.set.finished) return;
       if (!isRight) {
+        if (s.wrong === null) missed?.current.push(s.q.midi);
         s.set.record(0);
         setWrong(e.midi);
         return;
@@ -86,7 +95,7 @@ export function KeyTest({ pool, count = 12, onDone, outcome, once }: { pool: Key
       off();
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [missed]);
 
   if (set.finished) {
     const each = times.current.length ? times.current.reduce((a, b) => a + b, 0) / times.current.length / 1000 : null;
@@ -95,11 +104,6 @@ export function KeyTest({ pool, count = 12, onDone, outcome, once }: { pool: Key
         stars={set.stars}
         line={`${set.total} of ${count} right first time${each ? `, in ${each.toFixed(1)} seconds on average` : ''}.`}
         outcome={outcome}
-        once={once}
-        onAgain={() => {
-          times.current = [];
-          set.again();
-        }}
       />
     );
   }

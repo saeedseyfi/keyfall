@@ -99,6 +99,10 @@ export interface Advice {
   text: string;
   /** Bars to practise alone, by number. */
   bars?: [number, number];
+  /** More than one slip there, so to be mended even after a good run. */
+  mend?: boolean;
+  /** Too new to play through yet, so back to its first steps. */
+  learn?: boolean;
 }
 
 const list = (items: (string | number)[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
@@ -133,6 +137,7 @@ function rhythmAdvice(score: Score, r: Rhythm, once: boolean): Advice | null {
     return {
       text: `You went on too ${m.long ? 'late' : 'soon'} after the ${lengthName(m)}. ${how}${once ? '' : ': clap the rhythm as you count aloud, then play it'}.`,
       bars: [Math.max(1, barOf(m.at)), Math.max(1, barOf(m.at + m.beats))],
+      mend: true,
     };
   }
   const byBar = new Map<number, Rhythm['off']>();
@@ -146,6 +151,7 @@ function rhythmAdvice(score: Score, r: Rhythm, once: boolean): Advice | null {
   return {
     text: `Bar ${bar}: ${what}.${once ? '' : ' Clap it as you count aloud, then play it slowly until it’s right three times running.'}`,
     bars: [Math.max(1, barOf(off[0].from)), bar],
+    mend: off.length > 1,
   };
 }
 
@@ -166,7 +172,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, onc
   const hand = (id: number) => (score.hands.length > 1 ? `${score.notes[id].hand === 'R' ? 'right' : 'left'} hand` : null);
   const bars = barsOf(score, r).filter((b) => b.number > 0);
   const slips = r.notes.filter((n) => n.verdict === 'missed' || n.verdict === 'wrong');
-  if (r.accuracy < 0.6) return once ? null : { text: 'Too much of it is still new to play through. Go back to one hand at a time, slowly.' };
+  if (r.accuracy < 0.6) return once ? null : { text: `Too much of it is still new to play through. Go back to ${score.hands.length > 1 ? 'one hand at a time' : 'playing it note by note'}, slowly.`, learn: true };
   const breaks = r.stops.length + r.restarts.length;
   const least = sort === 'sight' ? GOOD_SIGHT : GOOD;
   const rhythm = r.rhythm ? rhythmAdvice(score, r.rhythm, once) : null;
@@ -188,6 +194,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, onc
       return {
         text: `The ${n.hand === 'R' ? 'right' : 'left'} hand’s ${name(n.midi)} went wrong ${often.length} times, in bars ${list(in_)}.${once ? '' : ' Find that key without looking before you start.'}`,
         bars: [in_[0], in_[0]],
+        mend: true,
       };
     }
     const worst = [...bars].sort((a, b) => b.slips + b.breaks - (a.slips + a.breaks))[0];
@@ -205,7 +212,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, onc
           : `${here.length} notes didn’t come out`;
       const others = bars.filter((b) => b.slips && b !== worst).length;
       const mend = `Practise from bar ${from} into it slowly until it’s right three times running${others ? ', then play the whole piece again' : ''}.`;
-      return { text: `Bar ${worst.number}: ${what}.${once ? '' : ` ${mend}`}`, bars: [from, to] };
+      return { text: `Bar ${worst.number}: ${what}.${once ? '' : ` ${mend}`}`, bars: [from, to], mend: here.length > 1 };
     }
   }
   if (breaks) {
@@ -213,7 +220,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, onc
     const from = Math.max(1, worst.number - 1);
     const where = breaks === 1 ? ` at bar ${worst.number}` : ` ${plural(breaks, 'time')}`;
     const join = `${breaks === 1 ? 'Start' : `Begin with bar ${worst.number}: start`} in the bar before it and play across the join until it runs.`;
-    return { text: `The notes are right, but the music broke off${where}. ${once ? 'Keep the beat going past a slip.' : join}`, bars: [from, worst.number] };
+    return { text: `The notes are right, but the music broke off${where}. ${once ? 'Keep the beat going past a slip.' : join}`, bars: [from, worst.number], mend: true };
   }
   const tempo = tempoShare(r, bpm);
   if (tempo < 0.9) {
@@ -228,7 +235,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, onc
   if (missing && missing.t!.right / missing.t!.total < 0.7) {
     return { text: `Only ${missing.t!.right} of ${missing.t!.total} ${MARKS[missing.k]} could be heard. ${MARK_TIPS[missing.k]}` };
   }
-  return rhythm ?? (once ? null : { text: 'Nothing to mend. Leave it now and play it again on another day.' });
+  return rhythm ?? (once ? null : { text: 'Nothing to mend. Play something else, then come back to it.' });
 }
 
 /** How the marks came out, one line each, for those the piece has. */

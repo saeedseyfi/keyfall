@@ -13,6 +13,7 @@ import { TestPage } from './pages/TestPage';
 import { Today } from './pages/Today';
 import { OptionsIcon, PathIcon, ProgressIcon, TodayIcon } from './ui/Icons';
 import { UpdateNotice } from './ui/Install';
+import { useSoundFromTaps } from './ui/sound';
 
 interface NavItem {
   page: Route['page'];
@@ -99,6 +100,7 @@ export function App() {
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const key = route.page + ('id' in route ? `-${route.id}` : '');
+  useSoundFromTaps();
 
   useEffect(() => {
     document.title = TITLES[route.page] ?? 'Keyfall';

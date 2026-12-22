@@ -53,23 +53,33 @@ export function useHears(): boolean {
   return state === 'on' || (status.state === 'ready' && status.devices.length > 0);
 }
 
+/** True once the piano is heard and the sound check is behind the player, so that keys can start things and answer. */
+export function useListens(): boolean {
+  const hears = useHears();
+  const status = useMidiStatus();
+  const { soundChecked } = useSettings();
+  return hears && (soundChecked || (status.state === 'ready' && status.devices.length > 0));
+}
+
+/** Starts the microphone by itself where the player has let it listen before and the browser still allows it. */
+export function useAutoListen(on = true) {
+  const hears = useHears();
+  const [tried, setTried] = useState(false);
+  useEffect(() => {
+    if (!on || tried || hears || mic.state !== 'off' || !store.settings.listen) return;
+    setTried(true);
+    startMic();
+  }, [on, tried, hears]);
+}
+
 /** Shows its children once Keyfall can hear the piano, and how to get there until then: the microphone or a cable, and one sound check. */
 export function Listening({ children }: { children: ReactNode }) {
   const hears = useHears();
+  const listens = useListens();
   const state = useMicState();
   const status = useMidiStatus();
-  // Asked for before, the microphone starts by itself where the browser still allows it.
-  const [tried, setTried] = useState(false);
-  useEffect(() => {
-    if (tried || hears || mic.state !== 'off' || !store.settings.listen) return;
-    setTried(true);
-    startMic();
-  }, [tried, hears]);
-  const { soundChecked } = useSettings();
-  if (hears) {
-    const byCable = status.state === 'ready' && status.devices.length > 0;
-    return byCable || soundChecked ? <>{children}</> : <SoundCheck onDone={() => undefined} />;
-  }
+  useAutoListen();
+  if (hears) return listens ? <>{children}</> : <SoundCheck onDone={() => undefined} />;
   return (
     <div className="listening">
       <MicIcon />

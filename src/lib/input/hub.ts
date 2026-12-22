@@ -13,6 +13,8 @@ export interface NoteEvent {
   sure?: boolean;
   /** Microphone only: about as strong as any other key struck with it, so not likely a partial of one. */
   strong?: boolean;
+  /** Microphone only: far louder than what the room makes, so a key and no voice or knock. */
+  clear?: boolean;
 }
 
 type NoteListener = (e: NoteEvent) => void;
@@ -34,7 +36,7 @@ class InputHub {
     return () => this.pedalListeners.delete(fn);
   }
 
-  noteOn(midi: number, velocity: number, source: Source, time = performance.now(), heard?: Pick<NoteEvent, 'sure' | 'strong'>) {
+  noteOn(midi: number, velocity: number, source: Source, time = performance.now(), heard?: Pick<NoteEvent, 'sure' | 'strong' | 'clear'>) {
     const set = this.held.get(midi) ?? new Set<Source>();
     set.add(source);
     this.held.set(midi, set);

@@ -116,6 +116,17 @@ export const CloseIcon = () => (
   </Icon>
 );
 
+/** How often something was right, of the times it takes. */
+export function Dots({ n, of, label }: { n: number; of: number; label: string }) {
+  return (
+    <span className="dots" role="img" aria-label={label}>
+      {Array.from({ length: of }, (_, i) => (
+        <i key={i} className={i < n ? 'on' : ''} />
+      ))}
+    </span>
+  );
+}
+
 export function Stars({ value, max = 3 }: { value: number; max?: number }) {
   return (
     <span className="stars" role="img" aria-label={`${value} of ${max} stars`}>

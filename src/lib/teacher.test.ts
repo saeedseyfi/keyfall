@@ -41,16 +41,17 @@ describe('since the last lesson', () => {
     });
     const s = sinceLastLesson(p, NOW);
     expect(s.lessons.map((l) => l.id)).toEqual(['beat']);
-    expect(s.played.map((x) => [x.id, x.days])).toEqual([
-      ['lightly-row', 1],
-      ['mary-had-a-little-lamb', 3],
+    expect(s.played.map((x) => [x.id, x.times, x.days])).toEqual([
+      ['lightly-row', 1, 1],
+      ['mary-had-a-little-lamb', 3, 3],
     ]);
     expect(s.drills.map((x) => x.id)).toEqual(['keys-white']);
     expect(s.proven.map((x) => x.id)).toContain('mary-had-a-little-lamb');
     expect(s.proven.map((x) => x.id)).not.toContain('lightly-row');
     expect(s.tests).toEqual([{ unit: 'keyboard', title: 'The keyboard and the beat', marks: 121, passed: true }]);
     const text = summaryText(p, NOW);
-    expect(text).toContain('Lightly Row (right on 1 of 3 days)');
+    expect(text).toContain('Lightly Row (right once)');
+    expect(text).toContain('Mary Had a Little Lamb (right 3 times, on 3 days)');
     expect(text).toContain('Test on The keyboard and the beat: 121 of 150, passed.');
   });
 });

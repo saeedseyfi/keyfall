@@ -63,6 +63,10 @@ describe('what to work on', () => {
     const a = adviceFor(TUNE, r, 100, 'exercise')!;
     expect(a.text).toContain('Bar 2: you played E where the music has F.');
     expect(a.bars).toEqual([1, 2]);
+    // One slip needn't be mended after a good run; two in a bar are.
+    expect(a.mend).toBe(false);
+    notes[6] = [65, 6];
+    expect(adviceFor(TUNE, read(keysSource(keys(notes)), TUNE, 100), 100, 'exercise')!.mend).toBe(true);
     expect(barsOf(TUNE, r).map((b) => b.slips)).toEqual([0, 1, 0, 0]);
   });
 
@@ -109,6 +113,7 @@ describe('what to work on', () => {
     expect(adviceFor(TUNE, one, 100, 'exercise')).toEqual({
       text: 'Bar 2: the E came late. Clap it as you count aloud, then play it slowly until it’s right three times running.',
       bars: [2, 2],
+      mend: false,
     });
     const three = late(3, 5, 6);
     expect(runOf(three, 100, 'exercise').good).toBe(false);

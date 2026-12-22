@@ -1,5 +1,6 @@
-// Playing something for real: the music as a page, a bar counted in, then silence while the
-// player plays and Keyfall records. The take is read against the score and reported on.
+// Playing something for real: the music as a page, a bar counted in once the player presses a
+// key, then silence while they play and Keyfall records. The take is read against the score
+// and reported on.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { audio } from '../lib/audio/engine';
 import { piano, RENDER_RATE } from '../lib/audio/piano';
@@ -19,9 +20,11 @@ import { Place } from '../lib/takes/place';
 import { read } from '../lib/takes/judge';
 import { keysSource } from '../lib/takes/keys';
 import { keepRecording, type Take } from '../lib/takes/library';
-import { counted, runOf, type Sort } from '../lib/takes/report';
+import { adviceFor, counted, runOf, type Advice, type Sort } from '../lib/takes/report';
+import { useGoOn } from './GoOn';
 import { CloseIcon } from './Icons';
-import { Listening } from './Listening';
+import { Listening, useListens } from './Listening';
+import { Mind } from './Mind';
 import { TakeReport } from './TakeReport';
 import { TakeSheet } from './TakeSheet';
 import { useAwake } from './wake';
@@ -35,16 +38,20 @@ interface Props {
   sort: Sort;
   /** Seconds to look through the music before it starts, as in a sight-reading test. */
   preview?: number;
+  /** Begins with that look by itself. */
+  auto?: boolean;
   onBack: () => void;
   /** Called with each run as soon as it is read. */
   onRun: (run: Run) => void;
   onPractise?: (bars?: [number, number]) => void;
   /** What a run counts for, under the verdict. */
   outcome?: (run: Run) => ReactNode;
-  /** Buttons after a run, besides playing again. */
-  actions?: (run: Run) => ReactNode;
-  /** A test: one go only. */
+  /** What leads on from the report: playing again, the bars it says to work on, or something else. */
+  ways: (run: Run, again: () => void, advice: Advice | null) => ReactNode;
+  /** One go only, so no starting over. */
   once?: boolean;
+  /** As in an exam: any part may be tried out during the look, so no key ends it, and nothing is brought to mind. */
+  test?: boolean;
 }
 
 type Phase = 'ready' | 'look' | 'count' | 'playing' | 'reading' | 'silent' | 'done';
@@ -60,23 +67,22 @@ function countIn(score: Score, bpm: number): { start: number; beats: number; uni
   return { start: performance.now() + (t0 - ctx.currentTime) * 1000, beats, unit, msPerBeat: spb * 1000 };
 }
 
-/** Silence after which a take that broke off ends by itself, at least. */
+/** Silence after which a take that broke off ends by itself, at least; one never begun takes twice as long. */
 const GIVEN_UP_MS = 7000;
 
-export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, onRun, onPractise, outcome, actions, once = false }: Props) {
+export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = false, onBack, onRun, onPractise, outcome, ways, once = false, test = false }: Props) {
   useAwake();
   const settings = useSettings();
   const score = useMemo(() => scoreOf(def), [def]);
   const chords = useMemo(() => chordsOf(score), [score]);
   const bpm = def.bpm;
-  const [phase, setPhaseState] = useState<Phase>('ready');
-  const phaseNow = useRef<Phase>('ready');
+  const [phase, setPhaseState] = useState<Phase>(auto && preview ? 'look' : 'ready');
+  const phaseNow = useRef<Phase>(phase);
   const setPhase = useCallback((p: Phase) => {
     phaseNow.current = p;
     setPhaseState(p);
   }, []);
   const [count, setCount] = useState(0);
-  const [left, setLeft] = useState(preview);
   const [take, setTake] = useState<Take | null>(null);
   const timers = useRef<number[]>([]);
   const heard = useRef({ notes: [] as number[], last: 0, from: 0, presses: [] as TakeNote[], down: new Map<number, TakeNote>() });
@@ -178,7 +184,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
       const quiet = performance.now() - h.last;
       markActivity();
       const through = h.notes.length >= 0.75 * chords.length && h.notes.slice(-Math.max(2, last.size)).some((m) => last.has(m));
-      if ((through && quiet > ring) || (h.notes.length > 0 && quiet > given) || quiet > 4 * given) finish();
+      if ((through && quiet > ring) || (h.notes.length > 0 && quiet > given) || quiet > 2 * given) finish();
     }, 200);
     return () => window.clearInterval(timer);
   }, [phase, bpm, chords, score, finish]);
@@ -204,22 +210,15 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
     });
   }, [score, chords, bpm, setPhase]);
 
-  // The look through a piece to sight-read counts down to its count-in.
-  useEffect(() => {
-    if (phase !== 'look') return;
-    const timer = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [phase]);
-  useEffect(() => {
-    if (phase === 'look' && left === 0) start();
-  }, [phase, left, start]);
-
   const begin = () => {
     if (!preview) return start();
     audio.ensure();
-    setLeft(preview);
     setPhase('look');
   };
+  const listens = useListens();
+  useGoOn(begin, { on: listens && (phase === 'ready' || phase === 'silent') });
+  // The look through a piece to sight-read counts down to its count-in.
+  const { left } = useGoOn(start, { on: listens && phase === 'look', after: preview, strict: true, keys: !test });
   const stop = () => {
     clear();
     mic.tape.discard();
@@ -227,6 +226,9 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
   };
 
   const beats = counted(score, bpm);
+  const counts = preview
+    ? `you get ${preview} seconds to look through the piece. Then Keyfall counts you in and records while you play. Keep going, whatever happens.`
+    : 'Keyfall counts you in, then stays silent and records while you play it through once.';
   return (
     <div className="perform">
       <header className="practice-top">
@@ -241,21 +243,12 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
       <main className="perform-body">
         <Listening>
           {phase === 'done' && take ? (
-            <TakeReport
-              take={take}
-              outcome={outcome?.(take.run)}
-              onPractise={onPractise}
-              actions={
-                <>
-                  {!once && (
-                    <button className="btn" onClick={begin}>
-                      Play it again
-                    </button>
-                  )}
-                  {actions?.(take.run)}
-                </>
-              }
-            />
+            <>
+              <div className="perform-page">
+                <TakeReport take={take} outcome={outcome?.(take.run)} once={once} />
+              </div>
+              <footer className="perform-foot done">{ways(take.run, begin, once ? null : adviceFor(score, take.reading, bpm, sort))}</footer>
+            </>
           ) : (
             <>
               <div className="perform-page">
@@ -269,10 +262,9 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
               <footer className={`perform-foot ${phase}`} aria-live="polite">
                 {phase === 'ready' && (
                   <>
+                    {!test && !preview && <Mind />}
                     <p>
-                      {preview
-                        ? `You get ${preview} seconds to look through the piece. Then Keyfall counts you in and records while you play. Keep going, whatever happens.`
-                        : 'Keyfall counts you in, then stays silent and records while you play it through once.'}
+                      <b>Play any key:</b> {counts}
                     </p>
                     <div className="row">
                       <button className="btn primary big" onClick={begin}>
@@ -289,7 +281,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
                 {phase === 'look' && (
                   <>
                     <p>
-                      Look through the piece: <b>{left}</b> s
+                      Look through the piece: <b>{Math.ceil(left)}</b> s. {test ? 'Try out any part of it.' : 'Any key starts it sooner.'}
                     </p>
                     <button className="btn primary" onClick={start}>
                       I’m ready
@@ -315,7 +307,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, onBack, o
                 {phase === 'reading' && <p>Reading your take…</p>}
                 {phase === 'silent' && (
                   <>
-                    <p>Keyfall heard nothing. Move the device closer to the piano, then try again.</p>
+                    <p>Keyfall heard nothing. Move the device closer to the piano, then play any key to try again.</p>
                     <button className="btn primary" onClick={begin}>
                       Try again
                     </button>

@@ -39,6 +39,8 @@ const RING_MS = 1000;
 const RELEASE_FRAMES = 4;
 /** How much an attack must raise a key's score to count as a press. */
 const RISE = 1.6;
+/** How far over the threshold for unexpected keys a key must score to be clear. */
+const CLEAR = 8;
 /** Least share of the score of the strongest key struck for one to be strong. */
 const STRONG = 0.5;
 /** The detector's settings that the microphone benchmark (bench/) tunes on real recordings. */
@@ -106,6 +108,8 @@ export interface Detection {
   sure: number[];
   /** Keys in `on` at least half as strong as the strongest struck with them: a key's partials seldom are. */
   strong: number[];
+  /** Keys in `on` that stand far out from the room: voices and knocks seldom do. */
+  clear: number[];
 }
 
 /** The value that a share of the values lie below. */
@@ -279,13 +283,14 @@ export class PitchDetector {
     const off: number[] = [];
     const sure: number[] = [];
     const strong: number[] = [];
+    const clear: number[] = [];
 
     const attack = this.findAttack(frame);
     this.trackBackground(t, attack !== null);
     const start = attack?.start ?? 0;
     const length = N - start;
     // Too little of a new attack to analyse yet: leave every key as it is for now.
-    if (length < MIN_LENGTH) return { on, off, sure, strong };
+    if (length < MIN_LENGTH) return { on, off, sure, strong, clear };
 
     const fromRest = attack !== null && this.scoreUpTo(frame, attack.before, length, this.beforeRaw);
     const again = attack !== null && this.scoreUpTo(frame, start, length, this.latestRaw);
@@ -345,6 +350,7 @@ export class PitchDetector {
       on.push(midi);
       if (this.isSure(i, selected, expected)) sure.push(midi);
       if (selected.get(i)! >= STRONG * loudest) strong.push(midi);
+      if (this.margin[i] >= CLEAR) clear.push(midi);
     };
     for (let i = 0; i < n; i++) {
       const midi = this.comb.keys[i].midi;
@@ -372,7 +378,7 @@ export class PitchDetector {
         }
       }
     }
-    return { on, off, sure, strong };
+    return { on, off, sure, strong, clear };
   }
 
   /** Notes how clearly key i was picked, with its score and that of the strongest key of the frame. */
