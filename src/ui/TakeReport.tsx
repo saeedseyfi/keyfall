@@ -2,6 +2,7 @@
 // the slips on the music, and the recording to listen back to.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { scoreOf } from '../lib/music/parse';
+import { barsText } from '../lib/practice/coach';
 import { useSettings } from '../lib/store';
 import { fileOf } from '../lib/takes/file';
 import type { Take } from '../lib/takes/library';
@@ -14,16 +15,18 @@ interface Props {
   take: Take;
   /** Under the verdict: what the run counts for. */
   outcome?: ReactNode;
-  /** Opens the piece for practice, at the bars given. Left out for music played only once. */
+  /** Music played only once, so not to be practised. */
+  once?: boolean;
+  /** Opens the piece for practice, at the bars given, where nothing else on the screen does. */
   onPractise?: (bars?: [number, number]) => void;
   actions?: ReactNode;
 }
 
-export function TakeReport({ take, outcome, onPractise, actions }: Props) {
+export function TakeReport({ take, outcome, once = false, onPractise, actions }: Props) {
   const settings = useSettings();
   const score = useMemo(() => scoreOf(take.def), [take.def]);
   const needs = needsOf(score, take.reading, take.bpm, take.sort);
-  const advice = adviceFor(score, take.reading, take.bpm, take.sort, !onPractise);
+  const advice = adviceFor(score, take.reading, take.bpm, take.sort, once);
 
   // The recording, with a cursor on the music.
   const url = useMemo(() => (take.audio ? URL.createObjectURL(take.audio) : null), [take.audio]);
@@ -53,11 +56,11 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
       </ul>
       {advice && (
         <section className="advice">
-          <h3>{!onPractise ? 'To work on' : slips || uneven || !take.run.good ? 'Work on this first' : 'Next'}</h3>
+          <h3>{once ? 'To work on' : slips || uneven || !take.run.good ? 'Work on this first' : 'Next'}</h3>
           <p>{advice.text}</p>
           {onPractise && (advice.bars || !take.run.good) && (
             <button className="btn small" onClick={() => onPractise(advice.bars)}>
-              {advice.bars ? (advice.bars[0] === advice.bars[1] ? `Practise bar ${advice.bars[0]}` : `Practise bars ${advice.bars[0]} to ${advice.bars[1]}`) : 'Practise it'}
+              Practise {advice.bars ? barsText(advice.bars) : 'it'}
             </button>
           )}
         </section>

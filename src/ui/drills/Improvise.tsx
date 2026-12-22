@@ -1,5 +1,5 @@
 // Making music up over chords I and V: a tune in a five-finger position, or an answer to a
-// two-bar question that ends on the home note.
+// two-bar question that ends on the home note. It starts with a key.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { drillStars } from '../../content/drills';
 import { piano } from '../../lib/audio/piano';
@@ -10,8 +10,10 @@ import { KEYS, degreeMidi, rng, type KeyName, type Sound } from '../../lib/music
 import { heardByMic, judgeImprovisation, type Improvised } from '../../lib/practice/improvise';
 import { store } from '../../lib/store';
 import { rangeFor } from '../geometry';
-import { Stars } from '../Icons';
+import { useGoOn } from '../GoOn';
 import { Keyboard } from '../Keyboard';
+import { useSoundOn } from '../sound';
+import { DrillSummary } from './set';
 
 const BPM = 72;
 const BAR = 4;
@@ -32,9 +34,24 @@ function question(key: KeyName, seed: number): Sound[] {
   return degs.map((d, i) => ({ midi: degreeMidi(key, d, 4), at: i, dur: i === 6 ? 2 : 1, velocity: 0.7 }));
 }
 
-export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: KeyName; bars: number; answer?: boolean; onDone?: (stars: number) => void }) {
+/** Seconds until another go begins by itself. */
+const PAUSE = 2.5;
+
+interface Props {
+  keyName: KeyName;
+  bars: number;
+  answer?: boolean;
+  /** Begins by itself, as another go does. */
+  auto?: boolean;
+  onDone?: (stars: number) => void;
+}
+
+export function Improvise({ keyName, bars, answer = false, auto = false, onDone }: Props) {
   const [phase, setPhase] = useState<'ready' | 'question' | 'playing' | 'done'>('ready');
   const [result, setResult] = useState<Improvised | null>(null);
+  /** Nothing was heard, so it waits for the player. */
+  const [away, setAway] = useState(false);
+  const sound = useSoundOn();
   const played = useRef<{ midi: number; time: number }[]>([]);
   const timers = useRef<number[]>([]);
   const onDoneRef = useRef(onDone);
@@ -66,13 +83,18 @@ export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: 
     const out = playSounds(sounds, BPM, { countIn: BAR, pulse: beats, bar: BAR });
     const from = out.start + (answer ? 2 * BAR * out.msPerBeat : 0);
     played.current = [];
-    setResult(null);
+    setAway(false);
     setPhase(answer ? 'question' : 'playing');
     const now = performance.now();
     timers.current.push(window.setTimeout(() => setPhase('playing'), from - now));
     timers.current.push(
       window.setTimeout(
         () => {
+          if (!played.current.some((p) => p.time > from)) {
+            setAway(true);
+            setPhase('ready');
+            return;
+          }
           const r = judgeImprovisation(played.current, {
             start: from,
             msPerBeat: out.msPerBeat,
@@ -90,10 +112,11 @@ export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: 
     );
   };
 
+  useGoOn(start, { on: sound && phase === 'ready', after: auto && !away ? PAUSE : undefined });
+
   const label = KEYS[keyName].label;
   const [lo, hi] = rangeFor(position[0] - 5, position[0] + 12);
   const lit = new Map(position.map((m) => [m, 'R' as const]));
-  const stars = result ? drillStars(result.share) : 0;
   return (
     <div className="drill">
       <p className="drill-q">
@@ -102,19 +125,27 @@ export function Improvise({ keyName, bars, answer = false, onDone }: { keyName: 
           : `In ${label}: after the count-in, make up a tune on the lit keys over ${bars} bars of chords. Play something in every bar.`}
       </p>
       <Keyboard lo={lo} hi={hi} expected={lit} labels="letters" className="lesson-keys" />
-      <div className="row">
-        <button className="btn primary" onClick={start} disabled={phase === 'question' || phase === 'playing'}>
-          {phase === 'ready' ? 'Start' : phase === 'question' ? 'Listen…' : phase === 'playing' ? 'Your turn' : 'Again'}
-        </button>
-      </div>
-      {result && (
-        <div className="drill-done">
-          <Stars value={stars} />
-          <p>
-            You played in {result.bars} of {result.total} bars, with {result.inPosition} of {result.notes} notes on the lit keys
-            {result.home === null ? '.' : result.home ? ', and came home at the end.' : ', but the last note wasn’t the home note.'}
-          </p>
-        </div>
+      {result ? (
+        <DrillSummary
+          stars={drillStars(result.share)}
+          line={`You played in ${result.bars} of ${result.total} bars, with ${result.inPosition} of ${result.notes} notes on the lit keys${
+            result.home === null ? '.' : result.home ? ', and came home at the end.' : ', but the last note wasn’t the home note.'
+          }`}
+        />
+      ) : (
+        <>
+          <p className="drill-cue">{phase === 'question' ? 'Listen' : phase === 'playing' ? 'Your turn' : '\u00a0'}</p>
+          {phase === 'ready' && (
+            <>
+              <p className="feedback" aria-live="polite">
+                {away ? 'Keyfall heard nothing. When you’re ready, play any key to start.' : 'Play any key to start.'}
+              </p>
+              <button className="btn primary" onClick={start}>
+                Start
+              </button>
+            </>
+          )}
+        </>
       )}
     </div>
   );

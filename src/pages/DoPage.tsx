@@ -1,27 +1,24 @@
 import { useState } from 'react';
 import { activityById } from '../content/activities';
-import { back } from '../lib/router';
+import { back, go } from '../lib/router';
+import { useProgress } from '../lib/store';
 import { PieceCoach } from '../ui/Coach';
 import { Do } from '../ui/Do';
+import type { Onward } from '../ui/GoOn';
+import { purposeOf } from '../ui/Outcome';
 import { NotThere } from './TestPage';
 
 const leave = () => back('path');
 
-/** One activity for real, opened from the path. */
+/** One activity for real, opened from the path: it leads to the rest of what it belongs to that isn't right yet, then to the day's practice. */
 export function DoPage({ id }: { id: string }) {
-  const activity = activityById(id);
+  const [at, setAt] = useState(id);
+  const progress = useProgress();
+  const activity = activityById(at);
   if (!activity) return <NotThere what="This piece or exercise doesn’t exist." onBack={leave} />;
-  return (
-    <Do
-      activity={activity}
-      onBack={leave}
-      actions={() => (
-        <button className="btn primary" onClick={leave}>
-          Done
-        </button>
-      )}
-    />
-  );
+  const left = purposeOf(progress, at)?.status.left.find((x) => x !== at);
+  const next: Onward = left ? { label: `Next: ${activityById(left)!.title}`, go: () => setAt(left) } : { label: 'On to today’s practice', go: () => go('now') };
+  return <Do key={at} activity={activity} onBack={leave} next={next} stay more={[{ label: 'Done', go: leave }]} />;
 }
 
 /** A piece or exercise with the coach, opened from the path. */

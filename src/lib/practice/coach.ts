@@ -1,5 +1,5 @@
 // How to learn a piece: listen, one hand at a time while the music waits, both together, then
-// in time and up to tempo. After each run it says what to do next. A spot that keeps going
+// in time and up to tempo. After each run it says what comes next. A spot that keeps going
 // wrong is taken out, slowed down and repeated until it is right three times running, as good
 // pianists practise (Duke, Simmons & Cash 2009).
 import { measureAt } from '../music/parse';
@@ -38,6 +38,9 @@ export function stagesFor(score: Score, reads: boolean): Stage[] {
   ];
 }
 
+/** Bars by number, as in "bars 3 to 4". */
+export const barsText = ([a, b]: [number, number]) => (a === b ? `bar ${a}` : `bars ${a} to ${b}`);
+
 /** Bars of a run with slips in them: [bar number, slips]. */
 export type Slips = [number, number][];
 
@@ -65,6 +68,21 @@ export function nextFor(r: Pick<RunResult, 'mode' | 'accuracy' | 'slips'>): Next
   if (r.accuracy >= PASS[r.mode]) return { kind: 'on' };
   const bars = weakSpot(r.slips);
   return bars ? { kind: 'loop', bars } : { kind: 'again' };
+}
+
+/** The tempo to try again at when slips are spread all over a run. */
+export const slowerThan = (tempo: number) => Math.min(tempo, Math.max(0.4, Math.round((tempo - 0.15) * 20) / 20));
+
+/** After this many tries that went wrong something else comes first, and this one comes back later. */
+export const MOST_TRIES = 3;
+
+/** What follows something played for real or a set of questions: what comes next, the bars that went wrong, or the whole once more. */
+export type Way = 'next' | 'practise' | 'again';
+
+/** `failed` counts the tries that weren't good, the last one included; `spot` is whether there are bars to work on. */
+export function wayOn({ good, failed, spot = false, once = false }: { good: boolean; failed: number; spot?: boolean; /** A test: one try only. */ once?: boolean }): Way {
+  if (once || good || failed >= MOST_TRIES) return 'next';
+  return spot ? 'practise' : 'again';
 }
 
 /** Repeating a spot: how many times running it was right, and the tempo it has come down to. */

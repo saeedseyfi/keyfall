@@ -1,7 +1,7 @@
 // What practice has shown: time, skills, recordings, and the part a teacher fills in.
 import { useState } from 'react';
 import { SKILLS, STRANDS, type Skill, type Strand } from '../content/skills';
-import { ASKED, FILMED, GOOD_DAYS, lastLook, provenOn, rightOnFilm, skillState, unitStatus, viewsTaught, type SkillState } from '../lib/journey';
+import { ASKED, FILMED, GOOD_DAYS, GOOD_TIMES, lastLook, provenOn, rightOnFilm, skillState, unitStatus, viewsTaught, type SkillState } from '../lib/journey';
 import {
   dayKey,
   finishTeacherLesson,
@@ -15,11 +15,10 @@ import {
   type TeacherTask,
 } from '../lib/store';
 import { useRecordings } from '../lib/takes/library';
-import { daysText, filmText, shortDate, sinceLastLesson, summaryText } from '../lib/teacher';
+import { filmText, rightText, shortDate, sinceLastLesson, summaryText } from '../lib/teacher';
 import { faultOf } from '../lib/video/checks';
 import { VIEW_NAME, VIEW_TITLE, type Look } from '../lib/video/views';
-import { CameraIcon, CloseIcon, FreezeIcon, PlayIcon } from '../ui/Icons';
-import { Days } from '../ui/Outcome';
+import { CameraIcon, CloseIcon, Dots, FreezeIcon, PlayIcon } from '../ui/Icons';
 import { Segmented } from '../ui/Segmented';
 import { PracticeWeek } from '../ui/WeekChart';
 
@@ -72,40 +71,44 @@ function Mine() {
 
 const STATE_TEXT: Record<SkillState, string> = {
   proven: 'Proven',
+  learned: 'Learned',
   learning: 'Learning',
   teacher: 'For your teacher to check',
   filmed: 'Right on video',
   ahead: 'Ahead of you',
 };
 
-/** The skills map, by strand: how many are proven, and each one's state on request. */
+/** The skills map, by strand: how many are learned and proven, and each one's state on request. */
 function Skills({ progress }: { progress: State }) {
   const secure = (id: string) => progress.teacher.marks[id]?.level === 'secure';
   const states = SKILLS.map((skill) => ({ skill, state: skillState(progress, skill, secure) }));
-  const proven = states.filter((x) => x.state === 'proven').length;
+  const count = (list: typeof states, state: SkillState) => list.filter((x) => x.state === state).length;
+  const proven = count(states, 'proven');
   return (
     <section>
       <div className="section-head">
         <h2>Skills</h2>
         <span className="muted">
-          {proven} of {SKILLS.length} proven
+          {proven + count(states, 'learned')} of {SKILLS.length} learned, {proven} proven
         </span>
       </div>
       <div className="strands">
         {(Object.keys(STRANDS) as Strand[]).map((strand) => {
           const own = states.filter((x) => x.skill.strand === strand);
-          const n = own.filter((x) => x.state === 'proven').length;
-          const learning = own.filter((x) => x.state !== 'proven' && x.state !== 'ahead').length;
+          const kept = count(own, 'proven');
+          const learned = count(own, 'learned');
+          const learning = own.length - kept - learned - count(own, 'ahead');
           return (
             <details key={strand} className="strand">
               <summary>
                 <span className="strand-name">{STRANDS[strand]}</span>
                 <span className="strand-bar" aria-hidden="true">
-                  <i className="proven" style={{ width: `${(n / own.length) * 100}%` }} />
+                  <i className="proven" style={{ width: `${(kept / own.length) * 100}%` }} />
+                  <i className="learned" style={{ width: `${(learned / own.length) * 100}%` }} />
                   <i className="learning" style={{ width: `${(learning / own.length) * 100}%` }} />
                 </span>
                 <span className="muted">
-                  {n} of {own.length}
+                  {kept + learned} of {own.length}
                 </span>
               </summary>
               <ul className="skill-list">
@@ -118,7 +121,7 @@ function Skills({ progress }: { progress: State }) {
         })}
       </div>
       <p className="legend muted">
-        <i className="proven" /> Proven <i className="learning" /> Learning
+        <i className="proven" /> Proven <i className="learned" /> Learned <i className="learning" /> Learning
       </p>
     </section>
   );
@@ -156,7 +159,7 @@ function OnVideo({ progress }: { progress: State }) {
                   {look ? `${shortDate(look.on)}: ${look.fix.length ? look.fix.map((f) => faultOf(f)?.title).join('. ') : 'all right'}.` : 'Not filmed yet.'}
                 </p>
               </div>
-              <Days days={rightOnFilm(progress.looks, view)} />
+              <Dots n={rightOnFilm(progress.looks, view)} of={GOOD_DAYS} label={`All right on ${Math.min(GOOD_DAYS, rightOnFilm(progress.looks, view))} of ${GOOD_DAYS} days`} />
               <a className="btn small" href={`#film-${view}`}>
                 <CameraIcon /> Film
               </a>
@@ -336,8 +339,10 @@ function Since({ progress }: { progress: State }) {
           <span className="stat-value">{since.minutes}</span>
         </div>
         <div className="stat">
-          <span className="stat-label">Proven</span>
-          <span className="stat-value">{since.proven.length}</span>
+          <span className="stat-label">Learned</span>
+          <span className="stat-value">
+            {since.learned.length} {since.proven.length > 0 && <small>and {since.proven.length} proven</small>}
+          </span>
         </div>
       </div>
       {since.played.length > 0 && (
@@ -346,7 +351,7 @@ function Since({ progress }: { progress: State }) {
           <ul className="plain-list">
             {since.played.map((x) => (
               <li key={x.id}>
-                {x.title} <span className="muted">{daysText(x.days)}</span>
+                {x.title} <span className="muted">{rightText(x)}</span>
               </li>
             ))}
           </ul>
@@ -436,7 +441,7 @@ function SignOffs({ progress }: { progress: State }) {
   return (
     <section className="panel">
       <h2>To sign off</h2>
-      <p className="muted">The app counts these as proven after good runs on {GOOD_DAYS} days. A teacher who has heard them played well can sign them off.</p>
+      <p className="muted">Keyfall counts these as learned after {GOOD_TIMES} good runs, and as proven after good runs on {GOOD_DAYS} days. A teacher who has heard them played well can sign them off.</p>
       <ul className="marks">
         {open.map(({ id, title }) => (
           <li key={id}>

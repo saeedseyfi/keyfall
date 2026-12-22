@@ -173,12 +173,17 @@ export function Options() {
           <input type="checkbox" checked={s.film} onChange={(e) => set({ film: e.target.checked })} />
           Film and check my hands and posture every few days
         </label>
+        <label className="check">
+          <input type="checkbox" checked={s.goOn} onChange={(e) => set({ goOn: e.target.checked })} />
+          Go on by itself after a moment
+        </label>
+        <small className="muted">So that your hands can stay on the piano. Without it, any key on the piano still goes on.</small>
       </section>
 
       <section className="panel">
         <h2>Progress</h2>
         <p className="muted">
-          What you have proven, your practice time and settings are saved in this browser. Save a copy to keep them safe or to move them to another device.
+          What you have learned, your practice time and settings are saved in this browser. Save a copy to keep them safe or to move them to another device.
           Recordings stay on this device.
         </p>
         <CopyPanel />

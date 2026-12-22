@@ -228,7 +228,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, onc
   if (missing && missing.t!.right / missing.t!.total < 0.7) {
     return { text: `Only ${missing.t!.right} of ${missing.t!.total} ${MARKS[missing.k]} could be heard. ${MARK_TIPS[missing.k]}` };
   }
-  return rhythm ?? (once ? null : { text: 'Nothing to mend. Leave it now and play it again on another day.' });
+  return rhythm ?? (once ? null : { text: 'Nothing to mend. Play something else, then come back to it.' });
 }
 
 /** How the marks came out, one line each, for those the piece has. */

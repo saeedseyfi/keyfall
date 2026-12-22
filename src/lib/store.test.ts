@@ -10,6 +10,7 @@ import {
   importState,
   lessonsDone,
   markSkill,
+  recordLesson,
   recordRun,
   saveCheck,
   savePlan,
@@ -130,7 +131,14 @@ describe('evidence', () => {
     store.reset();
     recordRun('twinkle', { score: 0.9, good: true }, '2026-12-14');
     recordRun('twinkle', { score: 0.5, good: false }, '2026-12-15');
-    expect(store.progress.runs.twinkle).toEqual({ good: ['2026-12-14'], last: { on: '2026-12-15', score: 0.5, good: false }, tries: 2 });
+    expect(store.progress.runs.twinkle).toMatchObject({ good: ['2026-12-14'], times: 1, last: { on: '2026-12-15', score: 0.5, good: false }, tries: 2 });
+    // Straight after itself a good run doesn't count again; after a lesson it does.
+    recordRun('twinkle', { score: 0.9, good: true }, '2026-12-15');
+    recordRun('twinkle', { score: 0.9, good: true }, '2026-12-15');
+    expect(store.progress.runs.twinkle.times).toBe(2);
+    recordLesson('find-c', 3, '2026-12-15');
+    recordRun('twinkle', { score: 0.9, good: true }, '2026-12-15');
+    expect(store.progress.runs.twinkle).toMatchObject({ good: ['2026-12-14', '2026-12-15'], times: 3 });
     signOff('twinkle', true, '2026-12-16');
     expect(store.progress.signed).toEqual({ twinkle: '2026-12-16' });
     signOff('twinkle', false);

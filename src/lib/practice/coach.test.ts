@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildScore, scoreOf } from '../music/parse';
 import { PATH } from '../../content/path';
 import { songById } from '../../content/songs';
-import { RIGHT_RUNNING, afterPass, loopOf, nextFor, slipsByBar, stagesFor, startDrill, weakSpot, type Drill } from './coach';
+import { MOST_TRIES, RIGHT_RUNNING, afterPass, loopOf, nextFor, slipsByBar, slowerThan, stagesFor, startDrill, wayOn, weakSpot, type Drill } from './coach';
 import { PracticeSession } from './session';
 
 const two = buildScore({ id: 'coach-two', title: 't', composer: 't', level: 1, bpm: 60, time: [4, 4], pickup: 1, rh: 'G4q | C4q D4 E4 F4 | G4w | C4h.', lh: 'rq | C3w | G2w | C3h.' }).score;
@@ -94,5 +94,29 @@ describe('bars', () => {
       s.restart();
       expect(s.pos, id).toBe(loop.start);
     }
+  });
+});
+
+describe('what follows a run', () => {
+  it('goes on after a good one', () => {
+    expect(wayOn({ good: true, failed: 0 })).toBe('next');
+    expect(wayOn({ good: true, failed: 2, spot: true })).toBe('next');
+  });
+
+  it('goes to the bars that went wrong, or tries the whole again', () => {
+    expect(wayOn({ good: false, failed: 1, spot: true })).toBe('practise');
+    expect(wayOn({ good: false, failed: 1 })).toBe('again');
+  });
+
+  it('turns to something else after a few that went wrong, and at once in a test', () => {
+    expect(wayOn({ good: false, failed: MOST_TRIES, spot: true })).toBe('next');
+    expect(wayOn({ good: false, failed: 1, spot: true, once: true })).toBe('next');
+  });
+
+  it('tries again slower, down to a limit', () => {
+    expect(slowerThan(1)).toBe(0.85);
+    expect(slowerThan(0.6)).toBe(0.45);
+    expect(slowerThan(0.45)).toBe(0.4);
+    expect(slowerThan(0.35)).toBe(0.35);
   });
 });

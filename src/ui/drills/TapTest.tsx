@@ -1,15 +1,19 @@
 // Rhythm drills on one key of the piano: read a rhythm and play it with the clicks, or hear
-// one and play it back.
+// one and play it back. The first waits for a key; from there one follows the other, and a
+// rhythm that went wrong comes again.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RhythmLevel } from '../../content/drills';
 import { playSounds } from '../../lib/audio/sounds';
 import { input } from '../../lib/input/hub';
 import { mic } from '../../lib/input/mic';
 import { barBeats, onsetsOf, rhythm, rhythmSong, rhythmSounds, rng } from '../../lib/music/generate';
+import { MOST_TRIES } from '../../lib/practice/coach';
 import { STRETCH, judgeTaps, type TapResult } from '../../lib/practice/rhythm';
 import { WINDOWS, type Windows } from '../../lib/practice/session';
 import { store } from '../../lib/store';
+import { useGoOn } from '../GoOn';
 import { Keyboard } from '../Keyboard';
+import { useSoundOn } from '../sound';
 import { StaticSheet } from '../StaticSheet';
 import { DrillSummary, useDrillSet, type DrillProps } from './set';
 
@@ -20,12 +24,21 @@ interface Props extends DrillProps {
   /** Hear the rhythm and play it back, rather than read it. */
   echo: boolean;
   windows?: Windows;
+  /** Begins by itself, as in a set that follows another. */
+  auto?: boolean;
 }
 
 /** The key to play on. The microphone counts it, and any other key it is sure of. */
 const KEY = 60;
 const MARKED = new Map([[KEY, 'R' as const]]);
 const HEARD = new Map([[KEY, 'good' as const]]);
+
+/** Seconds to look at a new rhythm before its bar of clicks, before one to hear, and to see how the last one went. */
+const PAUSE = { read: 2.5, echo: 1, right: 2, wrong: 3.5 };
+/** Least share in time for a rhythm not to come again. */
+const RIGHT = 0.75;
+/** With nothing played for this long after a rhythm to play back, in ms, nobody is there. */
+const NOBODY_MS = 8000;
 
 function verdict(r: TapResult, echo: boolean): string {
   const n = r.offsets.length;
@@ -39,7 +52,7 @@ function verdict(r: TapResult, echo: boolean): string {
   return parts.join(' ');
 }
 
-export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, outcome, once }: Props) {
+export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = false, onDone, outcome, once }: Props) {
   const set = useDrillSet(count, onDone);
   const bars = useMemo(() => rhythm(level.spec, rng(set.seed + set.at)), [level, set.seed, set.at]);
   const onsets = useMemo(() => onsetsOf(bars), [bars]);
@@ -49,9 +62,14 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
 
   const [phase, setPhase] = useState<Phase>('ready');
   const [result, setResult] = useState<TapResult | null>(null);
+  /** Goes at this rhythm. */
+  const [goes, setGoes] = useState(0);
+  /** Waits for the player: at the start, or as nobody was heard. */
+  const [waits, setWaits] = useState<'start' | 'away' | null>(auto ? null : 'start');
   /** The beat of the count-in, or 0 outside it. */
   const [beat, setBeat] = useState(0);
   const [heard, setHeard] = useState(false);
+  const sound = useSoundOn();
   const taps = useRef<number[]>([]);
   const run = useRef({ start: 0, msPerBeat: 0, anchored: false });
   const timer = useRef(0);
@@ -61,10 +79,16 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
 
   const judge = () => {
     window.clearTimeout(timer.current);
+    if (!taps.current.length) {
+      setWaits('away');
+      setPhase('ready');
+      return;
+    }
     const { start, msPerBeat, anchored } = run.current;
     const times = anchored ? taps.current.map((t) => t - start).filter((t) => t > -windows.ok) : taps.current;
     const r = judgeTaps(onsets, times, msPerBeat, windows, anchored);
     setResult(r);
+    setGoes((n) => n + 1);
     setPhase('judged');
     set.record(r.accuracy);
   };
@@ -102,13 +126,20 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
   const start = () => {
     taps.current = [];
     setResult(null);
+    setWaits(null);
     for (const t of [timer.current, ...beats.current]) window.clearTimeout(t);
     if (echo) {
       const p = playSounds(rhythmSounds(bars), level.bpm, { countIn: bar, bar });
       run.current = { start: 0, msPerBeat: p.msPerBeat, anchored: false };
       countUp(p.start, p.msPerBeat);
       setPhase('listen');
-      timer.current = window.setTimeout(() => setPhase('tap'), p.end - performance.now() + 150);
+      timer.current = window.setTimeout(
+        () => {
+          setPhase('tap');
+          timer.current = window.setTimeout(() => live.current.judge(), NOBODY_MS);
+        },
+        p.end - performance.now() + 150,
+      );
     } else {
       const p = playSounds([], level.bpm, { countIn: bar, pulse: length, bar });
       run.current = { start: p.start, msPerBeat: p.msPerBeat, anchored: true };
@@ -120,25 +151,20 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
   const next = () => {
     setPhase('ready');
     setResult(null);
+    setGoes(0);
     set.next();
   };
+  const again = !once && !!result && result.accuracy < RIGHT && goes < MOST_TRIES;
+  const judged = phase === 'judged';
+  const onward = judged && !again ? next : start;
+  useGoOn(onward, {
+    on: sound && !set.finished && (judged || phase === 'ready'),
+    after: judged ? (again ? PAUSE.wrong : PAUSE.right) : waits ? undefined : echo ? PAUSE.echo : PAUSE.read,
+    of: `${phase} ${set.at} ${goes}`,
+  });
 
-  if (set.finished) {
-    const pct = Math.round((set.total / count) * 100);
-    return (
-      <DrillSummary
-        stars={set.stars}
-        line={`${pct}% in time over ${count} rhythms.`}
-        outcome={outcome}
-        once={once}
-        onAgain={() => {
-          setPhase('ready');
-          set.again();
-        }}
-      />
-    );
-  }
-  const music = !echo || phase === 'judged';
+  if (set.finished) return <DrillSummary stars={set.stars} line={`${Math.round((set.total / count) * 100)}% in time over ${count} rhythms.`} outcome={outcome} />;
+  const music = !echo || judged;
   return (
     <div className="drill beside">
       <p className="drill-q">{echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.'}</p>
@@ -146,22 +172,12 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
       <p className={`drill-cue ${music ? '' : 'main'}`}>{beat || (phase === 'listen' ? 'Listen' : phase === 'tap' ? (echo ? 'Now play it' : 'Play') : '\u00a0')}</p>
       <Keyboard lo={48} hi={71} expected={MARKED} flash={heard ? HEARD : undefined} labels="none" className="lesson-keys" />
       <p className={`feedback ${result && result.missed === 0 ? 'good' : ''}`} aria-live="polite">
-        {result ? verdict(result, echo) : '\u00a0'}
+        {result ? `${verdict(result, echo)}${again ? ' Once more.' : ''}` : waits ? `${waits === 'away' ? 'Keyfall heard nothing. When you’re ready, play' : 'Play'} any key to start.` : '\u00a0'}
       </p>
       <div className="row">
-        {phase === 'ready' && (
-          <button className="btn primary" onClick={start}>
-            {echo ? 'Listen' : 'Start'}
-          </button>
-        )}
-        {phase === 'tap' && echo && (
-          <button className="btn" onClick={judge}>
-            Done
-          </button>
-        )}
-        {phase === 'judged' && (
-          <button className="btn primary" onClick={next}>
-            Next
+        {(judged || phase === 'ready') && (
+          <button className={`btn ${waits ? 'primary' : ''}`} onClick={onward}>
+            {!judged ? (echo ? 'Listen' : 'Start') : again ? 'Once more' : 'Next'}
           </button>
         )}
         <span className="muted">

@@ -1005,19 +1005,19 @@ a.lesson-row:hover {
   color: var(--coral-ink);
 }
 
-/* Three marks, one for each day or time running that something was right. */
-.days {
+/* A dot for each time something was right, or each note of a tune. */
+.dots {
   display: inline-flex;
   flex: none;
   gap: 5px;
 }
-.days i {
+.dots i {
   width: 12px;
   height: 12px;
   border: 2px solid var(--line-strong);
   border-radius: 50%;
 }
-.days i.on {
+.dots i.on {
   border-color: var(--coral);
   background: var(--coral);
 }
@@ -1172,6 +1172,35 @@ a.lesson-row:hover {
   justify-content: center;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
+}
+/* The way on, which fills as it counts down. */
+.go-on {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.go-on .row {
+  justify-content: center;
+}
+.go-on .btn.primary {
+  position: relative;
+  overflow: hidden;
+  max-width: 100%;
+  white-space: normal;
+}
+.go-on .btn.primary i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.55;
+}
+.go-on p {
+  margin: 0;
+  font-size: 14px;
 }
 .between {
   display: flex;
@@ -1654,6 +1683,10 @@ a.lesson-row:hover {
 .legend .proven {
   background: var(--coral);
 }
+.strand-bar .learned,
+.legend .learned {
+  background: color-mix(in srgb, var(--coral) 55%, var(--coral-track));
+}
 .strand-bar .learning,
 .legend .learning {
   background: var(--coral-track);
@@ -1670,8 +1703,7 @@ a.lesson-row:hover {
   height: 8px;
   border-radius: 4px;
 }
-.legend i + i,
-.legend .learning {
+.legend i + i {
   margin-left: 8px;
 }
 .skill-list {
@@ -2588,20 +2620,9 @@ textarea.text-input {
   width: auto;
   height: clamp(132px, 30vh, 320px);
 }
-.dots {
-  display: flex;
+p.dots {
   gap: 8px;
   margin: 0;
-}
-.dots i {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--line-strong);
-  border-radius: 50%;
-}
-.dots i.on {
-  border-color: var(--coral);
-  background: var(--coral);
 }
 .sheet.static {
   overflow-x: auto;

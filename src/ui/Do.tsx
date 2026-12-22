@@ -1,11 +1,13 @@
 // Runs any activity (content/activities.ts) for real and keeps what it showed: playing is
-// recorded and read, drills are sets of questions. Playing can turn into practice and back.
-import { useMemo, useState, type ReactNode } from 'react';
+// recorded and read, drills are sets of questions. A good run goes on to what comes next, one
+// that wasn't to the bars that went wrong or to another go, all without the screen.
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Activity } from '../content/activities';
 import { PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS, sightSpec } from '../content/drills';
 import { unitAsking } from '../content/path';
 import { countFor, runOfDrill, type Run } from '../lib/journey';
 import { sightPiece } from '../lib/music/generate';
+import { barsText, wayOn } from '../lib/practice/coach';
 import { windowsFor } from '../lib/practice/session';
 import { recordRun } from '../lib/store';
 import { PieceCoach } from './Coach';
@@ -13,6 +15,7 @@ import { EarTest } from './drills/EarTest';
 import { KeyTest } from './drills/KeyTest';
 import { PlaybackTest } from './drills/PlaybackTest';
 import { TapTest } from './drills/TapTest';
+import { STAY, Ways, type Onward } from './GoOn';
 import { CloseIcon } from './Icons';
 import { Listening } from './Listening';
 import { Outcome } from './Outcome';
@@ -26,27 +29,57 @@ interface Props {
   onRun?: (run: Run) => void;
   /** What a run counts for; its proof or piece when left out. */
   outcome?: (run: Run) => ReactNode;
-  /** Buttons once there is a run. */
-  actions?: (run: Run) => ReactNode;
+  /** What comes after a good run, or after a few that weren't. */
+  next: Onward;
+  /** Waits for the player after each run, as they opened this for itself. */
+  stay?: boolean;
+  /** Other ways on, with a tap. */
+  more?: Onward[];
   /** A test: one go only, and no practice in between. */
   once?: boolean;
 }
 
-/** Seconds to look through a sight-reading piece, as the exams allow. */
-const LOOK = 30;
+/** Seconds to look through a sight-reading piece: as the exams allow, and a little for each bar in practice. */
+const LOOK = { test: 30, bar: 5 };
 
-export function Do({ activity, subtitle, onBack, onRun, outcome, actions, once }: Props) {
+export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, more, once }: Props) {
   const [practise, setPractise] = useState<{ bars?: [number, number] } | null>(null);
   const [run, setRun] = useState<Run | null>(null);
-  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 31));
+  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
+  // Goes since this opened: each set of questions and piece to read is a new one.
+  const [round, setRound] = useState(0);
+  const tally = useRef({ good: 0, failed: 0 });
+  /** Keys missed in the last set, which come first in the next. */
+  const missed = useRef<number[]>([]);
   const sight = activity.kind === 'sight' ? SIGHT_LEVELS[activity.level] : null;
-  const piece = useMemo(() => (sight ? sightPiece(sightSpec(sight, seed), seed) : null), [sight, seed]);
+  const piece = useMemo(() => (sight ? sightPiece(sightSpec(sight, seed + round), seed + round) : null), [sight, seed, round]);
   const done = (r: Run) => {
+    tally.current[r.good ? 'good' : 'failed']++;
     recordRun(activity.id, r);
     setRun(r);
     onRun?.(r);
   };
-  const shown = outcome ?? ((r: Run) => <Outcome activity={activity.id} run={r} />);
+  const shown = outcome ?? ((r: Run) => <Outcome activity={activity.id} run={r} repeat={tally.current.good > 1} />);
+
+  /** `seconds` is how long another go waits; left out, it waits for the player. */
+  const ways = (r: Run, again: Onward, seconds?: number, bars?: [number, number]) => {
+    const plays = activity.kind === 'play' && !once;
+    const way = wayOn({ good: r.good, failed: tally.current.failed, spot: plays && !!bars, once });
+    const wait = way === 'again' ? seconds : way === 'next' && (r.good || once) ? STAY.result : STAY.report;
+    return (
+      <>
+        {way === 'next' && !r.good && !once && <p>Leave this for now. It comes back, and goes more easily after something else.</p>}
+        <Ways
+          way={way}
+          after={stay ? undefined : wait}
+          next={next}
+          again={once ? undefined : again}
+          practise={plays ? { label: `Practise ${bars ? barsText(bars) : 'it'}`, go: () => setPractise({ bars }) } : undefined}
+          more={more}
+        />
+      </>
+    );
+  };
 
   if (practise && activity.kind === 'play') {
     return (
@@ -72,59 +105,62 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, actions, once }
         onRun={done}
         onPractise={once ? undefined : (bars) => setPractise({ bars })}
         outcome={shown}
-        actions={actions}
+        ways={(r, again, bars) => ways(r, { label: 'Play it again', go: again }, undefined, bars)}
         once={once}
+        test={once}
       />
     );
   }
-  if (piece) {
+  if (piece && sight) {
     return (
       <Perform
-        key={seed}
+        key={round}
         id={activity.id}
         def={piece}
         title={activity.title}
         subtitle={subtitle ?? 'Sight-reading: a piece you haven’t seen'}
         sort="sight"
-        preview={LOOK}
+        preview={once ? LOOK.test : LOOK.bar * sight.bars}
+        auto={round > 0}
         onBack={onBack}
         onRun={done}
         outcome={shown}
-        actions={(r) => (
-          <>
-            {!once && (
-              <button className="btn" onClick={() => setSeed((s) => s + 1)}>
-                New piece
-              </button>
-            )}
-            {actions?.(r)}
-          </>
-        )}
+        ways={(r) => ways(r, { label: 'New piece', go: () => setRound((n) => n + 1) }, STAY.report)}
         // A piece can be read at sight only once.
         once
+        test={once}
       />
     );
   }
 
-  const count = countFor(activity.kind);
+  const again = () => {
+    setRun(null);
+    setRound((n) => n + 1);
+  };
   const drill = {
-    count,
+    count: countFor(activity.kind),
     once,
     onDone: (_: number, share: number) => done(runOfDrill(activity.kind, share)),
     outcome: run && shown(run),
   };
   return (
-    <Screen title={activity.title} subtitle={subtitle} onBack={onBack} foot={run && actions?.(run)}>
+    <Screen title={activity.title} subtitle={subtitle} onBack={onBack} foot={run && ways(run, { label: 'Another set', go: again }, STAY.result)}>
       {activity.kind === 'ear' ? (
-        <EarTest drill={activity.drill} {...drill} />
+        <EarTest key={round} drill={activity.drill} {...drill} />
       ) : (
         <Listening>
-          {activity.kind === 'keys' && <KeyTest pool={activity} {...drill} />}
-          {activity.kind === 'notes' && <KeyTest pool={activity} {...drill} />}
+          {(activity.kind === 'keys' || activity.kind === 'notes') && <KeyTest key={round} pool={activity} missed={missed} {...drill} />}
           {activity.kind === 'tap' && (
-            <TapTest level={RHYTHM_LEVELS[activity.level]} echo={activity.echo} windows={windowsFor(unitAsking(activity.id)?.unit.stage ?? 2)} {...drill} />
+            <TapTest
+              key={round}
+              level={RHYTHM_LEVELS[activity.level]}
+              echo={activity.echo}
+              windows={windowsFor(unitAsking(activity.id)?.unit.stage ?? 2)}
+              auto={round > 0}
+              {...drill}
+            />
           )}
-          {activity.kind === 'playback' && <PlaybackTest spec={PLAYBACK_LEVELS[activity.level].spec} {...drill} />}
+          {activity.kind === 'playback' && <PlaybackTest key={round} spec={PLAYBACK_LEVELS[activity.level].spec} {...drill} />}
         </Listening>
       )}
     </Screen>
@@ -146,7 +182,7 @@ export function Screen({ title, subtitle, onBack, children, foot }: { title: Rea
         </div>
       </header>
       <main className="screen-body">{children}</main>
-      {foot && <footer className="screen-foot row">{foot}</footer>}
+      {foot && <footer className="screen-foot">{foot}</footer>}
     </div>
   );
 }

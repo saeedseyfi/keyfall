@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { activityById } from '../content/activities';
 import { BEYOND, PATH } from '../content/path';
-import { currentUnit, pieceStatus, satToday, unitStatus } from '../lib/journey';
-import { dayKey, streakOf, updateTeacher, useProgress, useSettings, type Progress } from '../lib/store';
+import { currentUnit, pieceStatus, toMend, unitStatus, withMore } from '../lib/journey';
+import { go } from '../lib/router';
+import { dayKey, savePlan, streakOf, updateTeacher, useProgress, useSettings, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
 import { FreezeIcon, PlayIcon } from '../ui/Icons';
 import { InstallCard } from '../ui/Install';
@@ -12,19 +13,21 @@ import { PlanList } from '../ui/PlanList';
 
 export function Today() {
   const progress = useProgress();
-  const goal = useSettings().dailyGoal;
+  const { dailyGoal: goal, film } = useSettings();
   const plan = usePlan();
   const left = plan.blocks.filter((b) => !b.done);
   const minutes = Math.floor((progress.days[dayKey()] ?? 0) / 60);
   const streak = streakOf(progress);
   const total = left.reduce((sum, b) => sum + b.minutes, 0);
   const begun = left.length < plan.blocks.length;
+  // Another set, for who wants to go on past the day's goal.
+  const more = left.length ? plan : withMore(plan, progress, { today: dayKey(), minutes: goal, film });
 
   return (
     <div className="page today">
       <header className="page-head">
         <p className="muted">{new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
-        <h1>{left.length ? 'Today’s practice' : 'Done for today'}</h1>
+        <h1>{left.length || !begun ? 'Today’s practice' : 'Today’s goal reached'}</h1>
       </header>
 
       {left.length ? (
@@ -39,11 +42,17 @@ export function Today() {
       ) : (
         <section className="plan">
           {plan.blocks.length > 0 && <PlanList blocks={plan.blocks} />}
-          <p>
-            {plan.blocks.length
-              ? 'Stop here, while it still feels good.'
-              : 'Nothing is due today. Play for pleasure, or rest.'}
-          </p>
+          {more !== plan && (
+            <button
+              className="btn primary big wide"
+              onClick={() => {
+                savePlan(more);
+                go('now');
+              }}
+            >
+              <PlayIcon /> Keep going
+            </button>
+          )}
           <ForPleasure progress={progress} />
         </section>
       )}
@@ -89,14 +98,14 @@ function Where({ progress }: { progress: Progress }) {
     );
   }
   const s = unitStatus(progress, u);
-  const next = satToday(progress, u, dayKey()) ? 'Its test opens again tomorrow' : 'Ready for its test';
+  const next = toMend(progress, u).length ? 'Its test showed what to practise' : 'Ready for its test';
   return (
     <a className="stat" href="#path">
       <span className="stat-label">
         Unit {PATH.indexOf(u) + 1} of {PATH.length}
       </span>
       <span className="stat-value small">{u.unit.title}</span>
-      <span className="muted">{s.state === 'ready' ? next : `${s.proven} of ${s.asked} proven`}</span>
+      <span className="muted">{s.state === 'ready' ? next : `${s.learned} of ${s.asked} learned`}</span>
     </a>
   );
 }

@@ -2,11 +2,11 @@ import { activityById } from '../content/activities';
 import type { Lesson } from '../content/course';
 import { BEYOND, PATH, type Proof, type UnitPath } from '../content/path';
 import { STAGES } from '../content/skills';
-import { MARKS, currentUnit, gradeOf, lessonStatus, pieceStatus, proofStatus, satToday, unitStatus, type ProofStatus } from '../lib/journey';
+import { GOOD_DAYS, GOOD_TIMES, MARKS, currentUnit, gradeOf, isLearned, lessonStatus, pieceStatus, proofStatus, toMend, unitStatus, type ProofStatus } from '../lib/journey';
 import { dayKey, useProgress, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
 import { CheckIcon, LockIcon } from '../ui/Icons';
-import { Days } from '../ui/Outcome';
+import { Times } from '../ui/Outcome';
 
 export function Path() {
   const progress = useProgress();
@@ -16,7 +16,8 @@ export function Path() {
       <header className="page-head">
         <h1>Your path</h1>
         <p className="muted">
-          Thirteen units, from the first key to Grade 1. A unit opens when you have proven the one before: each skill played right on three different days, then a test.
+          Thirteen units, from the first key to Grade 1. A unit opens once you have learned the one before, each skill right {GOOD_TIMES} times with something else in between,
+          and passed its test. What was right on {GOOD_DAYS} different days is proven.
         </p>
       </header>
       {PATH.map((u, i) => (
@@ -47,12 +48,13 @@ export function Path() {
 function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: Progress; now: boolean }) {
   const s = unitStatus(progress, u);
   const check = progress.checks[u.unit.id];
+  const mend = toMend(progress, u);
   const line =
     s.state === 'passed'
       ? `Passed ${shortDate(check.passed!)} · ${check.best} of ${MARKS.total}${gradeOf(check.best) === 'Pass' ? '' : `, ${gradeOf(check.best)?.toLowerCase()}`}`
       : s.state === 'locked'
         ? 'Opens when you pass the unit before'
-        : `${s.lessons} of ${u.unit.lessons.length} lessons · ${s.proven} of ${s.asked} proven`;
+        : `${s.lessons} of ${u.unit.lessons.length} lessons · ${s.learned} of ${s.asked} learned`;
   return (
     <details className={`unit-card ${s.state}`} open={now}>
       <summary>
@@ -68,7 +70,7 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
           <LessonRow key={l.id} lesson={l} progress={progress} />
         ))}
       </ul>
-      <h3>To prove</h3>
+      <h3>To learn</h3>
       <ul className="path-list">
         {u.proofs.map((p) => (
           <ProofRow key={p.id} proof={p} progress={progress} status={proofStatus(progress, p)} shut={s.state === 'locked'} u={u} />
@@ -88,8 +90,8 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
                     href={shut ? undefined : `#play-${id}`}
                     title={song.title}
                     note={shut ? `Opens with ${title(u, u.piecesAfter)}` : stateText(st)}
-                    mark={shut ? 'locked' : st.state === 'proven' ? 'done' : 'open'}
-                    aside={shut ? undefined : <Days days={st.signed ? 3 : st.days} />}
+                    mark={shut ? 'locked' : isLearned(st) ? 'done' : 'open'}
+                    aside={shut ? undefined : <Times status={st} />}
                   />
                 </li>
               );
@@ -99,22 +101,16 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
       )}
       {s.state !== 'locked' && s.state !== 'passed' && (
         <div className="unit-test">
-          {satToday(progress, u, dayKey()) ? (
-            <p>
-              You sat the test today: {check.marks} of {MARKS.total}. Practise what it showed, then sit it again on another day.
-            </p>
-          ) : (
-            <>
-              <p>
-                {s.state === 'ready'
-                  ? 'Everything here is proven. The test decides.'
-                  : 'Know all this already? Sit the test now. With a distinction the next unit opens at once.'}
-              </p>
-              <a className={`btn ${s.state === 'ready' ? 'primary' : ''}`} href={`#test-${u.unit.id}`}>
-                {s.state === 'ready' ? 'Take the test' : 'Test out'}
-              </a>
-            </>
-          )}
+          <p>
+            {mend.length
+              ? `Your last test: ${check.marks} of ${MARKS.total}. Get ${mend.map((id) => `“${activityById(id)?.title ?? id}”`).join(', ')} right, then sit it again.`
+              : s.state === 'ready'
+                ? 'Everything here is learned. The test decides.'
+                : 'Know all this already? Sit the test now. With a distinction the next unit opens at once.'}
+          </p>
+          <a className={`btn ${s.state === 'ready' ? 'primary' : ''}`} href={`#test-${u.unit.id}`}>
+            {mend.length ? 'Practise what it showed' : s.state === 'ready' ? 'Take the test' : 'Test out'}
+          </a>
         </div>
       )}
     </details>
@@ -125,8 +121,9 @@ const title = (u: UnitPath, lesson: string) => `“${u.unit.lessons.find((l) => 
 
 function stateText(s: ProofStatus): string {
   if (s.signed) return `Signed off by your teacher ${shortDate(s.signed)}`;
-  if (s.state === 'proven') return s.due! > dayKey() ? `Proven · comes back ${shortDate(s.due!)}` : 'Proven · due for review';
-  return s.days ? `Right on ${Math.min(3, s.days)} of 3 days` : 'Not played right yet';
+  if (isLearned(s)) return `${s.state === 'proven' ? 'Proven' : 'Learned'} · ${s.due! > dayKey() ? `comes back ${shortDate(s.due!)}` : 'due for review'}`;
+  if (s.times >= GOOD_TIMES) return `${s.left.length} still to get right`;
+  return s.times ? `Right ${s.times} of ${GOOD_TIMES} times` : 'Not played right yet';
 }
 
 function LessonRow({ lesson, progress }: { lesson: Lesson; progress: Progress }) {
@@ -157,8 +154,8 @@ function ProofRow({ proof, progress, status, shut, u }: { proof: Proof; progress
         href={waiting ? undefined : `#do-${next}`}
         title={proof.title}
         note={waiting ? `Opens with ${title(u, proof.after)}` : stateText(status)}
-        mark={waiting ? 'locked' : status.state === 'proven' ? 'done' : 'open'}
-        aside={waiting ? undefined : <Days days={status.signed ? 3 : status.days} />}
+        mark={waiting ? 'locked' : isLearned(status) ? 'done' : 'open'}
+        aside={waiting ? undefined : <Times status={status} />}
       />
       {!waiting && proof.items.length > 1 && (
         <ul className="path-items">

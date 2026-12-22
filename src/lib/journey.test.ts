@@ -3,12 +3,13 @@ import { LESSONS } from '../content/course';
 import { PATH, pathOf } from '../content/path';
 import { skillById } from '../content/skills';
 import {
-  GOOD_DAYS,
+  GOOD_TIMES,
   MARKS,
-  addRun,
   currentUnit,
   gradeOf,
+  isLearned,
   keepPlan,
+  learnedOn,
   lessonStatus,
   marksFor,
   nextLesson,
@@ -17,14 +18,21 @@ import {
   proofStatus,
   runOfDrill,
   runOfTake,
-  satToday,
   sitTest,
   skillState,
   testOf,
   toFilm,
+  toMend,
   unitStatus,
+  withMore,
+  withRun,
+  withVisit,
+  type Block,
+  type CheckItem,
+  type DayPlan,
   type JourneyState,
 } from './journey';
+import { rng } from './music/generate';
 import type { Look, View } from './video/views';
 
 const empty = (): JourneyState => ({ lessons: {}, runs: {}, signed: {}, checks: {}, looks: [] });
@@ -32,27 +40,48 @@ const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n, 12)).toISOString().
 const GOOD = { score: 0.95, good: true };
 const BAD = { score: 0.4, good: false };
 
-function run(s: JourneyState, id: string, r: { score: number; good: boolean }, on: string): JourneyState {
-  return { ...s, runs: { ...s.runs, [id]: addRun(s.runs[id], r, on) } };
-}
+const run = withRun<JourneyState>;
 const finish = (s: JourneyState, lesson: string): JourneyState => ({ ...s, lessons: { ...s.lessons, [lesson]: { stars: 2 } } });
+/** The same with something else played before it, so that it counts again. */
+const again = (s: JourneyState, id: string, on: string) => run(withVisit(s, 'something else', on), id, GOOD, on);
 
 const [keyboard, rhythm, reading] = PATH;
 const lesson = (id: string) => LESSONS.find((l) => l.id === id)!;
 
-describe('proving', () => {
+describe('learning', () => {
   const white = keyboard.proofs[0];
+  const start = () => finish(finish(empty(), 'find-c'), 'white-keys');
 
-  it('takes a good run on three different days', () => {
-    let s = finish(finish(empty(), 'find-c'), 'white-keys');
-    expect(proofStatus(s, white)).toMatchObject({ state: 'learning', days: 0 });
+  it('takes three good runs with something else played in between, all on one day if the player likes', () => {
+    let s = start();
+    expect(proofStatus(s, white)).toMatchObject({ state: 'learning', times: 0 });
+    // Over and over, the same run is only one.
     for (let i = 0; i < 5; i++) s = run(s, 'keys-white', GOOD, day(0));
-    expect(proofStatus(s, white)).toMatchObject({ state: 'learning', days: 1 });
-    s = run(s, 'keys-white', BAD, day(1));
-    s = run(s, 'keys-white', GOOD, day(2));
-    expect(proofStatus(s, white).days).toBe(2);
+    expect(proofStatus(s, white)).toMatchObject({ state: 'learning', times: 1 });
+    s = run(s, 'notes-high', GOOD, day(0));
+    s = run(s, 'keys-white', BAD, day(0));
+    expect(proofStatus(s, white).times).toBe(1);
+    s = run(s, 'keys-white', GOOD, day(0));
+    expect(proofStatus(s, white).times).toBe(2);
+    s = again(s, 'keys-white', day(0));
+    expect(proofStatus(s, white)).toMatchObject({ state: 'learned', times: 3, days: 1, due: day(1) });
+    expect(learnedOn(s, white.id, white.items)).toBe(day(0));
+  });
+
+  it('is proven once it was right on three different days', () => {
+    let s = start();
+    for (const d of [0, 2]) s = run(s, 'keys-white', GOOD, day(d));
+    expect(proofStatus(s, white)).toMatchObject({ state: 'learning', times: 2, days: 2 });
     s = run(s, 'keys-white', GOOD, day(5));
     expect(proofStatus(s, white)).toMatchObject({ state: 'proven', due: day(12) });
+  });
+
+  it('counts each good day of progress from before runs were counted as one', () => {
+    const old = { good: [day(0), day(1)], last: { on: day(1), score: 1, good: true }, tries: 9 };
+    let s: JourneyState = { ...start(), runs: { 'keys-white': old } };
+    expect(proofStatus(s, white)).toMatchObject({ state: 'learning', times: 2 });
+    s = run(s, 'keys-white', GOOD, day(1));
+    expect(proofStatus(s, white)).toMatchObject({ state: 'learned', times: 3, days: 2 });
   });
 
   it('comes back later each time it is still there', () => {
@@ -65,9 +94,13 @@ describe('proving', () => {
     const rests = rhythm.proofs.find((p) => p.id === 'rests')!;
     let s = finish(empty(), 'rests');
     for (const d of [0, 1, 2]) s = run(s, 'tap-2', GOOD, day(d));
-    expect(proofStatus(s, rests)).toMatchObject({ state: 'learning', days: 3, left: ['ex-rests'] });
+    expect(proofStatus(s, rests)).toMatchObject({ state: 'learning', times: 3, days: 3, left: ['ex-rests'] });
     s = run(s, 'ex-rests', GOOD, day(2));
     expect(proofStatus(s, rests).state).toBe('proven');
+    // Each exercise counts, so two of them played in turn soon learn what they stand for.
+    let one = finish(empty(), 'rests');
+    for (const id of ['tap-2', 'ex-rests', 'tap-2']) one = run(one, id, GOOD, day(0));
+    expect(proofStatus(one, rests).state).toBe('learned');
   });
 
   it('can be signed off by a teacher', () => {
@@ -104,24 +137,39 @@ describe('opening lessons and units', () => {
     expect(lessonStatus(s, lesson('beat')).state).toBe('open');
   });
 
-  it('keeps the next unit shut until everything is proven and the test is passed', () => {
+  it('keeps the next unit shut until everything is learned and the test is passed, however many days that takes', () => {
     let s = empty();
     for (const l of keyboard.unit.lessons) s = finish(s, l.id);
-    for (const d of [0, 1]) for (const p of keyboard.proofs) for (const i of p.items) s = run(s, i, GOOD, day(d));
-    expect(unitStatus(s, keyboard)).toMatchObject({ state: 'open', proven: 0, asked: 3 });
-    for (const p of keyboard.proofs) for (const i of p.items) s = run(s, i, GOOD, day(2));
-    expect(unitStatus(s, keyboard).state).toBe('ready');
+    const round = () => {
+      for (const p of keyboard.proofs) for (const i of p.items) s = again(s, i, day(0));
+    };
+    round();
+    round();
+    expect(unitStatus(s, keyboard)).toMatchObject({ state: 'open', asked: 3 });
+    expect(unitStatus(s, keyboard).learned).toBeLessThan(3);
+    round();
+    expect(unitStatus(s, keyboard)).toMatchObject({ state: 'ready', learned: 3 });
     expect(unitStatus(s, rhythm).state).toBe('locked');
-    s = { ...s, checks: { keyboard: sitTest(s, keyboard, MARKS.pass - 1, day(2)) } };
+    const items = testOf(s, keyboard, 1);
+    const sit = (share: (i: CheckItem) => number) => sitTest(s, keyboard, items, items.map((i) => marksFor(i, share(i))), day(0));
+    const offered = () => planDay(s, { today: day(0), minutes: 20, film: false }).map((b) => b.id);
+    expect(offered()).toContain('test-keyboard');
+
+    // Not passed, it asks for what went wrong, and opens again as soon as that has been right.
+    const [weak] = items;
+    s = { ...s, checks: { keyboard: sit((i) => (i === weak ? 0.1 : i.part === weak.part ? 0.6 : 0.9)) } };
+    expect(s.checks.keyboard.passed).toBeUndefined();
+    expect(toMend(s, keyboard)).toEqual(items.filter((i) => i.part === weak.part).map((i) => i.activity));
     expect(unitStatus(s, rhythm).state).toBe('locked');
     expect(lessonStatus(s, lesson('quarter-notes'))).toMatchObject({ state: 'locked', needs: { unit: { unit: { id: 'keyboard' } } } });
-    // One go a day, so that what it showed is practised in between.
-    const offered = (n: number) => planDay(s, { today: day(n), minutes: 20 }).some((b) => b.kind === 'test');
-    expect([offered(2), offered(3)]).toEqual([false, true]);
-    expect([satToday(s, keyboard, day(2)), satToday(s, keyboard, day(3))]).toEqual([true, false]);
-    s = { ...s, checks: { keyboard: sitTest(s, keyboard, MARKS.pass, day(3)) } };
-    expect(satToday(s, keyboard, day(3))).toBe(false);
-    expect(s.checks.keyboard).toEqual({ on: day(3), marks: 100, best: 100, passed: day(3) });
+    expect(offered()[0]).toBe('mend-keyboard');
+    expect(offered()).not.toContain('test-keyboard');
+    for (const id of toMend(s, keyboard)) s = run(run(s, id, BAD, day(0)), id, GOOD, day(0));
+    expect(toMend(s, keyboard)).toEqual([]);
+    expect(offered()).toContain('test-keyboard');
+
+    s = { ...s, checks: { keyboard: sit(() => 1) } };
+    expect(s.checks.keyboard).toEqual({ on: day(0), marks: 150, best: 150, passed: day(0) });
     expect(unitStatus(s, keyboard).state).toBe('passed');
     expect(currentUnit(s)).toBe(rhythm);
     expect(nextLesson(s)?.id).toBe('quarter-notes');
@@ -129,8 +177,21 @@ describe('opening lessons and units', () => {
 
   it('lets a player who knows a unit already test out of it, with a distinction', () => {
     const s = empty();
-    expect(sitTest(s, keyboard, MARKS.distinction - 1, day(0)).passed).toBeUndefined();
-    expect(sitTest(s, keyboard, MARKS.distinction, day(0)).passed).toBe(day(0));
+    const sat = (marks: number) => sitTest(s, keyboard, [{ activity: 'keys-white', part: 'reading', max: 150 }], [marks], day(0));
+    expect(sat(MARKS.distinction - 1)).toMatchObject({ marks: 129, left: ['keys-white'] });
+    expect(sat(MARKS.distinction - 1).passed).toBeUndefined();
+    expect(sat(MARKS.distinction)).toEqual({ on: day(0), marks: 130, best: 130, passed: day(0) });
+  });
+
+  it('always leaves something to mend when a test isn’t passed', () => {
+    let s = empty();
+    for (const u of PATH) for (let seed = 1; seed < 4; seed++) {
+      const items = testOf(s, u, seed);
+      for (const share of [0.6, 0.66, 0.86]) {
+        const check = sitTest(s, u, items, items.map((i) => Math.floor(i.max * share)), day(0));
+        expect(check.passed || check.left!.length, `${u.unit.id} ${share}`).toBeTruthy();
+      }
+    }
   });
 });
 
@@ -191,7 +252,7 @@ describe('tests', () => {
 
   it('asks for a piece the player has learned', () => {
     let s = empty();
-    for (const d of [0, 1, 2]) s = run(s, 'lightly-row', GOOD, day(d));
+    for (let i = 0; i < GOOD_TIMES; i++) s = again(s, 'lightly-row', day(0));
     for (let seed = 1; seed < 9; seed++) expect(testOf(s, reading, seed).filter((i) => i.part === 'piece').map((i) => i.activity)).toEqual(['lightly-row']);
   });
 
@@ -201,42 +262,47 @@ describe('tests', () => {
 });
 
 describe('today', () => {
+  const ids = (blocks: Block[]) => blocks.map((b) => b.id);
+  const allDone = (plan: DayPlan): DayPlan => ({ ...plan, blocks: plan.blocks.map((b) => ({ ...b, done: true })) });
+
   it('starts with the first lesson', () => {
-    expect(planDay(empty(), { today: day(0), minutes: 20 }).map((b) => b.id)).toEqual(['lesson-find-c']);
+    expect(ids(planDay(empty(), { today: day(0), minutes: 20 }))).toEqual(['lesson-find-c']);
   });
 
-  it('warms up, films, then brings one new lesson', () => {
+  it('films first, warms up, then brings one new lesson', () => {
     let s = finish(finish(empty(), 'find-c'), 'white-keys');
     s = run(s, 'keys-white', GOOD, day(0));
-    const blocks = planDay(s, { today: day(1), minutes: 20 });
-    expect(blocks.map((b) => b.id)).toEqual(['prove-white-keys', 'video', 'lesson-beat']);
-    // Right today already: nothing more to show until tomorrow.
-    expect(planDay(run(s, 'keys-white', GOOD, day(1)), { today: day(1), minutes: 20 }).map((b) => b.id)).toEqual(['video', 'lesson-beat']);
+    expect(ids(planDay(s, { today: day(1), minutes: 20 }))).toEqual(['video', 'prove-white-keys', 'lesson-beat']);
   });
 
-  it('leaves out what is done today', () => {
-    const s = finish(empty(), 'find-c');
-    expect(planDay(s, { today: day(0), minutes: 20, done: ['lesson-white-keys', 'video'] })).toEqual([]);
+  it('asks again for what was right today, once something else has come in between', () => {
+    let s = finish(finish(empty(), 'find-c'), 'white-keys');
+    s = run(s, 'keys-white', GOOD, day(0));
+    const at = { today: day(0), minutes: 20, film: false };
+    expect(ids(planDay(s, at))).toEqual(['lesson-beat', 'prove-white-keys']);
+    s = withVisit(finish(s, 'beat'), 'lesson-beat', day(0));
+    expect(ids(planDay(s, at))[0]).toBe('prove-white-keys');
   });
 
-  it('keeps the plan through the day, and goes on with what has opened when time is left', () => {
+  it('keeps the plan as it is worked through, and goes on with another set until the goal is reached', () => {
     let s = empty();
     const at = { today: day(0), minutes: 20 };
     let plan = keepPlan(null, s, at);
-    expect(plan.blocks.map((b) => b.id)).toEqual(['lesson-find-c']);
+    expect(ids(plan.blocks)).toEqual(['lesson-find-c']);
     s = finish(s, 'find-c');
-    expect(keepPlan(plan, s, at)).toBe(plan);
-    plan = keepPlan({ ...plan, blocks: plan.blocks.map((b) => ({ ...b, done: true })) }, s, at);
+    expect(keepPlan(plan, s, at, 8)).toBe(plan);
+    plan = keepPlan(allDone(plan), s, at, 8);
     expect(plan.blocks.map((b) => [b.id, !!b.done])).toEqual([
       ['lesson-find-c', true],
-      ['video', false],
-      ['lesson-white-keys', false],
+      ['video~2', false],
+      ['lesson-white-keys~2', false],
     ]);
-    // Enough for one day.
-    s = finish(s, 'white-keys');
-    plan = { ...plan, blocks: plan.blocks.map((b) => ({ ...b, done: true, minutes: 10 })) };
-    expect(keepPlan(plan, s, at)).toBe(plan);
-    expect(keepPlan(plan, s, { ...at, today: day(1) }).on).toBe(day(1));
+    // The goal is reached: no more, unless the player wants to go on.
+    s = { ...finish(s, 'white-keys'), looks: [look(0, 'body')] };
+    plan = allDone(plan);
+    expect(keepPlan(plan, s, at, 19)).toBe(plan);
+    expect(ids(withMore(plan, s, at).blocks).slice(3)).toEqual(['prove-white-keys~3']);
+    expect(keepPlan(plan, s, { ...at, today: day(1) }, 0).on).toBe(day(1));
   });
 
   const look = (n: number, view: View, fix: string[] = []): Look => ({ on: day(n), view, good: [], fix });
@@ -282,50 +348,68 @@ describe('today', () => {
     expect(state(posture)).toBe('teacher');
   });
 
-  /** A learner who follows each day's plan; `right` says whether a run comes out well. */
-  function follow(right: (d: number) => boolean, days: number) {
+  /** A learner who practises set after set, `perDay` of them a day; `right` says whether the runs of a set come out well. */
+  function follow(right: (set: number) => boolean, sets: number, perDay = 1) {
     let s = empty();
+    /** The sets practised before each unit opened, and the day it did. */
     const opened: Record<string, number> = {};
-    const lengths: number[] = [];
-    for (let d = 0; d < days && currentUnit(s); d++) {
-      opened[currentUnit(s)!.unit.id] ??= d;
-      const blocks = planDay(s, { today: day(d), minutes: 20 });
-      lengths.push(blocks.reduce((sum, b) => sum + b.minutes, 0));
+    const openedOn: Record<string, number> = {};
+    const minutes: number[] = [];
+    let plan: DayPlan | null = null;
+    let n = 0;
+    for (; n < sets && currentUnit(s); n++) {
+      const d = Math.floor(n / perDay);
+      const at = { today: day(d), minutes: 20 };
+      const u = currentUnit(s)!;
+      opened[u.unit.id] ??= n;
+      openedOn[u.unit.id] ??= d;
+      plan = plan && plan.on === at.today ? withMore(plan, s, at) : keepPlan(plan, s, at);
+      const blocks = plan.blocks.filter((b) => !b.done);
+      expect(blocks.length, `something to practise in set ${n + 1}, ${u.unit.id}`).toBeGreaterThan(0);
+      minutes.push(blocks.reduce((sum, b) => sum + b.minutes, 0));
+      const result = right(n) ? GOOD : BAD;
       for (const b of blocks) {
-        if (b.kind === 'lesson') s = finish(s, b.lesson);
-        else if (b.kind === 'prove') for (const i of b.items) s = run(s, i, right(d) ? GOOD : BAD, day(d));
-        else if (b.kind === 'piece') s = run(s, b.piece, right(d) ? GOOD : BAD, day(d));
+        if (b.kind === 'lesson') s = withVisit(finish(s, b.lesson), b.id, day(d));
+        else if (b.kind === 'prove') for (const i of b.items) s = run(s, i, result, day(d));
+        else if (b.kind === 'piece') s = run(s, b.piece, result, day(d));
         else if (b.kind === 'video') s = { ...s, looks: [...s.looks, look(d, b.view)] };
         else {
-          const u = pathOf(b.unit)!;
-          const marks = testOf(s, u, d).reduce((sum, i) => sum + marksFor(i, right(d) ? 0.9 : 0.5), 0);
-          s = { ...s, checks: { ...s.checks, [b.unit]: sitTest(s, u, marks, day(d)) } };
+          const sat = pathOf(b.unit)!;
+          const items = testOf(s, sat, n);
+          s = { ...s, checks: { ...s.checks, [b.unit]: sitTest(s, sat, items, items.map((i) => marksFor(i, right(n) ? 0.9 : 0.5)), day(d)) } };
         }
       }
+      plan = allDone(plan);
     }
-    return { s, opened, lengths };
+    return { s, opened, openedOn, minutes, sets: n };
   }
 
-  it('takes a good learner through the whole path in months, never days', () => {
-    const { s, opened, lengths } = follow(() => true, 400);
-    expect(currentUnit(s)).toBeUndefined();
-    const starts = PATH.map((u) => opened[u.unit.id]);
-    for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1], PATH[i].unit.id).toBeGreaterThanOrEqual(GOOD_DAYS);
-    expect(starts[starts.length - 1]).toBeGreaterThan(70);
-    expect(starts[starts.length - 1]).toBeLessThan(200);
-    expect(Math.max(...lengths)).toBeLessThan(32);
-    for (const u of PATH) for (const p of u.proofs) expect(proofStatus(s, p).state, p.id).toBe('proven');
+  it('takes a good learner through the whole path by practice alone, as much of it in few days as in many', () => {
+    const daily = follow(() => true, 400);
+    const quick = follow(() => true, 400, 4);
+    for (const { s, minutes } of [daily, quick]) {
+      expect(currentUnit(s)).toBeUndefined();
+      expect(Math.max(...minutes)).toBeLessThan(36);
+      for (const u of PATH) for (const p of u.proofs) expect(isLearned(proofStatus(s, p)), p.id).toBe(true);
+    }
+    // The practice decides, not the calendar.
+    expect(quick.sets).toBeLessThan(1.25 * daily.sets);
+    expect(quick.sets).toBeGreaterThan(daily.sets / 1.25);
+    const starts = PATH.map((u) => quick.opened[u.unit.id]);
+    for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1], PATH[i].unit.id).toBeGreaterThanOrEqual(GOOD_TIMES);
   });
 
-  it('takes a learner who gets it right one day in three further along, more slowly', () => {
+  it('takes a learner who gets it right one set in three further along, with more practice', () => {
+    const rand = rng(7);
+    const luck = Array.from({ length: 400 }, () => rand() < 1 / 3);
     const quick = follow(() => true, 400).opened;
-    const slow = follow((d) => d % 3 === 0, 400).opened;
+    const slow = follow((n) => luck[n], 400).opened;
     expect(slow.reading).toBeGreaterThan(1.5 * quick.reading);
     expect(slow.touch).toBeDefined();
   });
 
   it('never opens the next unit for a learner who gets nothing right', () => {
-    const { s, opened } = follow(() => false, 60);
+    const { s, opened } = follow(() => false, 60, 3);
     expect(Object.keys(opened)).toEqual(['keyboard']);
     expect(nextLesson(s)?.id).toBe('beat');
     expect(pieceStatus(s, 'lightly-row', reading).state).toBe('waiting');

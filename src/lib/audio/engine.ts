@@ -13,6 +13,13 @@ class AudioEngine {
   private reverbOn = true;
   /** When the app sounds each key, in performance.now() time, newest last. */
   private sounded = new Map<number, number[]>();
+  private listeners = new Set<() => void>();
+
+  /** Calls back when sound may start, or no longer may. */
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
 
   /** Creates the context on first use. Call from a user gesture so it may start. */
   ensure(): AudioContext {
@@ -22,6 +29,7 @@ class AudioEngine {
     }
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
+    ctx.addEventListener('statechange', () => this.listeners.forEach((fn) => fn()));
 
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
@@ -55,6 +63,7 @@ class AudioEngine {
     return this.ctx ? this.ctx.currentTime : 0;
   }
 
+  /** Whether sound may start: browsers ask for a tap, or the microphone in use, first. */
   get running(): boolean {
     return this.ctx?.state === 'running';
   }

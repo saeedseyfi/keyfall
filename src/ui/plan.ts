@@ -12,7 +12,8 @@ export function usePlan(): DayPlan {
   const progress = useProgress();
   const { dailyGoal: minutes, film } = useSettings();
   const today = dayKey();
-  const plan = useMemo(() => keepPlan(progress.plan, progress, { today, minutes, film }), [progress, minutes, film, today]);
+  const practised = (progress.days[today] ?? 0) / 60;
+  const plan = useMemo(() => keepPlan(progress.plan, progress, { today, minutes, film }, practised), [progress, minutes, film, today, practised]);
   useEffect(() => savePlan(plan), [plan]);
   return plan;
 }

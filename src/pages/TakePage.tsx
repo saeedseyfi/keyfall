@@ -53,7 +53,7 @@ export function TakePage({ id }: { id: string }) {
   }
   return (
     <Screen title={take.title} subtitle={on} onBack={leave}>
-      <TakeReport take={take} onPractise={take.sort === 'sight' ? undefined : (bars) => setPractise({ bars })} actions={remove} />
+      <TakeReport take={take} once={take.sort === 'sight'} onPractise={take.sort === 'sight' ? undefined : (bars) => setPractise({ bars })} actions={remove} />
     </Screen>
   );
 }

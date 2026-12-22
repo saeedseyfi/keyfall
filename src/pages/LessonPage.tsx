@@ -1,5 +1,7 @@
 // A lesson, one step at a time: things to read, keys to find on the piano, pieces to play
-// and drills. What it teaches is proven afterwards, by playing it for real.
+// and drills. The piano takes the player through it: a key goes on from what there is to read
+// and answers the questions, and what went wrong comes again. What a lesson teaches is
+// learned afterwards, by playing it for real.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { activityById } from '../content/activities';
 import { SCORED, lessonById, type Lesson, type Step, type Unit } from '../content/course';
@@ -9,24 +11,27 @@ import { skillById } from '../content/skills';
 import { onAnswer } from '../lib/input/answer';
 import { input, type NoteEvent } from '../lib/input/hub';
 import { mic } from '../lib/input/mic';
-import { countFor, lastLook, lessonStatus, runOfDrill } from '../lib/journey';
+import { GOOD_TIMES, countFor, lastLook, lessonStatus, proofStatus, runOfDrill } from '../lib/journey';
+import { wayOn } from '../lib/practice/coach';
 import { DEFAULT_CONFIG, windowsFor } from '../lib/practice/session';
-import { back } from '../lib/router';
+import { back, go } from '../lib/router';
 import { dayKey, recordLesson, recordRun, useProgress, useSettings } from '../lib/store';
 import { faultOf } from '../lib/video/checks';
 import type { View } from '../lib/video/views';
 import { Coach } from '../ui/Coach';
 import { Do, Screen } from '../ui/Do';
+import { Choices } from '../ui/drills/choice';
 import { EarTest } from '../ui/drills/EarTest';
 import { Improvise } from '../ui/drills/Improvise';
 import { PlaybackTest } from '../ui/drills/PlaybackTest';
 import { TapTest } from '../ui/drills/TapTest';
 import { rangeFor } from '../ui/geometry';
+import { GoOn, STAY, Ways, type Onward } from '../ui/GoOn';
 import { CameraIcon, CheckIcon, CloseIcon } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { Listening } from '../ui/Listening';
 import { MiniStaff, miniNotes } from '../ui/MiniStaff';
-import { Days } from '../ui/Outcome';
+import { Times } from '../ui/Outcome';
 import { VideoCheck } from '../ui/VideoCheck';
 import { useAwake } from '../ui/wake';
 import { NotThere } from './TestPage';
@@ -36,6 +41,10 @@ const FIND_RANGE: [number, number] = [48, 83];
 
 /** The score of a take that gets a step of a lesson done, short of a good run. */
 const TRIED = 0.4;
+/** Keys pictured are there to be tried out, so only one left alone for this long goes on, in ms. */
+const TRYING_MS = 2000;
+/** Slips after which the keys to find are shown. */
+const SHOW_AFTER = 4;
 
 const leave = () => back('path');
 
@@ -57,7 +66,16 @@ export function LessonPage({ id }: { id: string }) {
             : '';
     return <NotThere what={`This lesson isn’t open yet. ${first}`} onBack={leave} />;
   }
-  return <LessonRunner key={id} lesson={found.lesson} unit={found.unit} onBack={leave} onDone={leave} />;
+  return (
+    <LessonRunner
+      key={id}
+      lesson={found.lesson}
+      unit={found.unit}
+      onBack={leave}
+      then={{ label: 'On to today’s practice', go: () => go('now') }}
+      more={[{ label: 'Back to the path', go: leave }]}
+    />
+  );
 }
 
 /** The activity a drill in a lesson is, so that a good set there counts like any other. */
@@ -76,11 +94,24 @@ function activityOf(step: Step): string | null {
   }
 }
 
-export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson; unit: Unit; onBack: () => void; onDone: () => void }) {
+interface RunnerProps {
+  lesson: Lesson;
+  unit: Unit;
+  onBack: () => void;
+  /** What comes after the lesson. */
+  then: Onward;
+  more?: Onward[];
+}
+
+export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) {
   useAwake();
-  const earlier = useProgress().lessons[lesson.id]?.stars ?? 0;
+  const progress = useProgress();
+  const earlier = progress.lessons[lesson.id]?.stars ?? 0;
   const [at, setAt] = useState(0);
   const [stepDone, setStepDone] = useState(false);
+  /** How the last set of a drill went, and the sets that went wrong. */
+  const [drilled, setDrilled] = useState<{ good: boolean; failed: number } | null>(null);
+  const [round, setRound] = useState(0);
   const [finished, setFinished] = useState<number | null>(null);
   const [filming, setFilming] = useState<View | null>(null);
   const stars = useRef(new Map<number, number>());
@@ -88,15 +119,17 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
   const step = steps[at];
   const last = at + 1 >= steps.length;
 
+  const show = (i: number) => {
+    setAt(i);
+    setStepDone(false);
+    setDrilled(null);
+    setRound(0);
+  };
   const next = () => {
-    if (!last) {
-      setAt(at + 1);
-      setStepDone(false);
-      return;
-    }
+    if (!last) return show(at + 1);
     const earned = steps.map((s, i) => (SCORED.has(s.kind) ? (stars.current.get(i) ?? 0) : null)).filter((v): v is number => v !== null);
     const total = earned.length ? Math.min(...earned) : 3;
-    recordLesson(lesson.id, total);
+    recordLesson(lesson.id, total, dayKey());
     setFinished(total);
   };
 
@@ -105,8 +138,7 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
     const complete = finished > 0 || earlier > 0;
     const undone = steps.findIndex((s, i) => SCORED.has(s.kind) && !stars.current.get(i));
     const again = () => {
-      setAt(Math.max(0, undone));
-      setStepDone(false);
+      show(Math.max(0, undone));
       setFinished(null);
     };
     const opened = PATH.flatMap((u) => u.proofs).filter((p) => p.after === lesson.id);
@@ -115,24 +147,26 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
         title={lesson.title}
         subtitle={unit.title}
         onBack={onBack}
-        foot={
-          <button className="btn primary big wide" onClick={complete ? onDone : again}>
-            {complete ? 'Carry on' : 'Go back to what’s left'}
-          </button>
-        }
+        foot={<Ways way={complete ? 'next' : 'again'} after={STAY.result} next={then} again={complete ? undefined : { label: 'Back to what’s left', go: again }} more={more} />}
       >
         <div className="between">
           <h2>{complete ? 'Lesson done' : 'Not done yet'}</h2>
           {!complete && <p>“{steps[Math.max(0, undone)].title}” still needs a run that is mostly right.</p>}
           {complete && (opened.length > 0 || lesson.teaches.length > 0) && (
             <>
-              <p>{opened.length ? 'Now make it yours. Get these right on three different days:' : 'You covered:'}</p>
+              <p>{opened.length ? `Now make it yours: right ${GOOD_TIMES} times, with something else in between.` : 'You covered:'}</p>
               <ul className="done-list">
-                {(opened.length ? opened.map((p) => p.title) : lesson.teaches.map((s) => skillById(s)!.title)).map((t) => (
-                  <li key={t}>
-                    {opened.length ? <Days days={0} /> : <CheckIcon />} <span>{t}</span>
+                {opened.map((p) => (
+                  <li key={p.id}>
+                    <Times status={proofStatus(progress, p)} /> <span>{p.title}</span>
                   </li>
                 ))}
+                {!opened.length &&
+                  lesson.teaches.map((id) => (
+                    <li key={id}>
+                      <CheckIcon /> <span>{skillById(id)!.title}</span>
+                    </li>
+                  ))}
               </ul>
             </>
           )}
@@ -146,33 +180,25 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
     setStepDone(true);
   };
   const activity = activityOf(step);
+  /** Each set of a drill is a new one. */
+  const set = `${at}-${round}`;
   const drill = {
     count: step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback' ? (step.count ?? countFor(step.kind)) : undefined,
-    onDone: (s: number, share: number) => {
+    onDone: (s: number, share = 1) => {
       earn(s);
-      if (activity && (step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback')) recordRun(activity, runOfDrill(step.kind, share));
+      const run = step.kind === 'ear' || step.kind === 'tap' || step.kind === 'playback' ? runOfDrill(step.kind, share) : null;
+      if (activity && run) recordRun(activity, run);
+      const good = run?.good ?? s > 0;
+      setDrilled((d) => ({ good, failed: (d?.failed ?? 0) + (good ? 0 : 1) }));
     },
   };
   const where = `${lesson.title} · ${at + 1} of ${steps.length}`;
-  const onward = last ? 'Finish the lesson' : 'Next';
+  const onward: Onward = { label: last ? 'Finish the lesson' : 'Next', go: next };
 
   // Sight-reading, and pieces the lesson has played for real, are recorded and read.
   const real = step.kind === 'sight' ? activity : step.kind === 'play' && step.real ? step.song.id : null;
   if (real) {
-    return (
-      <Do
-        key={at}
-        activity={activityById(real)!}
-        subtitle={where}
-        onBack={onBack}
-        onRun={(run) => earn(run.good ? 3 : run.score >= TRIED ? 1 : 0)}
-        actions={() => (
-          <button className="btn primary" onClick={next}>
-            {onward}
-          </button>
-        )}
-      />
-    );
+    return <Do key={at} activity={activityById(real)!} subtitle={where} onBack={onBack} onRun={(run) => earn(run.good ? 3 : run.score >= TRIED ? 1 : 0)} next={onward} />;
   }
 
   if (filming) return <VideoCheck view={filming} onBack={() => setFilming(null)} onDone={() => setFilming(null)} />;
@@ -194,11 +220,18 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
         onBack={onBack}
         onResult={(r) => earn(r.complete ? r.stars : 0)}
         onReady={next}
-        readyLabel={onward}
+        readyLabel={onward.label}
+        rest={onward}
       />
     );
   }
 
+  const reads = step.kind === 'read';
+  const drills = SCORED.has(step.kind);
+  const again = () => {
+    setRound((n) => n + 1);
+    setStepDone(false);
+  };
   return (
     <div className="lesson">
       <header className="lesson-top">
@@ -221,40 +254,55 @@ export function LessonRunner({ lesson, unit, onBack, onDone }: { lesson: Lesson;
         {step.kind === 'quiz' && <QuizStep key={at} step={step} onDone={() => setStepDone(true)} />}
         {step.kind === 'ear' && (
           <StepText step={step}>
-            <EarTest key={at} drill={step.drill} {...drill} />
+            <EarTest key={set} drill={step.drill} {...drill} />
           </StepText>
         )}
         {step.kind === 'tap' && (
           <StepText step={step}>
             <Listening>
-              <TapTest key={at} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} windows={windowsFor(unit.stage)} {...drill} />
+              <TapTest key={set} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} windows={windowsFor(unit.stage)} auto={round > 0} {...drill} />
             </Listening>
           </StepText>
         )}
         {step.kind === 'playback' && (
           <StepText step={step}>
             <Listening>
-              <PlaybackTest key={at} spec={PLAYBACK_LEVELS[step.level].spec} {...drill} />
+              <PlaybackTest key={set} spec={PLAYBACK_LEVELS[step.level].spec} {...drill} />
             </Listening>
           </StepText>
         )}
         {step.kind === 'improvise' && (
           <StepText step={step}>
             <Listening>
-              <Improvise key={at} keyName={step.key} bars={step.bars ?? 4} answer={step.answer} onDone={earn} />
+              <Improvise key={set} keyName={step.key} bars={step.bars ?? 4} answer={step.answer} auto={round > 0} onDone={drill.onDone} />
             </Listening>
           </StepText>
         )}
       </main>
       <footer className="lesson-foot">
-        {SCORED.has(step.kind) && !stepDone && (
+        {(reads || (stepDone && !drills)) && (
+          <GoOn
+            key={at}
+            onGo={next}
+            after={reads ? undefined : step.kind === 'quiz' ? STAY.result : STAY.short}
+            quiet={reads && step.keys ? TRYING_MS : undefined}
+            beside={
+              at > 0 && (
+                <button className="btn ghost" onClick={() => show(at - 1)}>
+                  Back
+                </button>
+              )
+            }
+          >
+            {onward.label}
+          </GoOn>
+        )}
+        {drills && stepDone && drilled && <Ways way={wayOn(drilled)} after={STAY.result} next={onward} again={{ label: 'Another go', go: again }} />}
+        {!reads && !stepDone && (
           <button className="btn ghost" onClick={next}>
             Skip for now
           </button>
         )}
-        <button className="btn primary wide" disabled={step.kind !== 'read' && !stepDone} onClick={next}>
-          {last ? 'Finish the lesson' : 'Continue'}
-        </button>
       </footer>
     </div>
   );
@@ -316,7 +364,7 @@ function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onD
 function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone: () => void }) {
   const [found, setFound] = useState<number[]>([]);
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
-  const [reveal, setReveal] = useState(false);
+  const [asked, setAsked] = useState(false);
   const [misses, setMisses] = useState(0);
   const [done, setDone] = useState(false);
   const onDoneRef = useRef(onDone);
@@ -384,6 +432,7 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
   }, [step]);
 
   const expected = new Map<number, 'R' | 'L'>(found.map((k) => [k, 'R']));
+  const reveal = asked || misses >= SHOW_AFTER;
   if (reveal && !done) {
     const hint = step.ordered ? [step.targets[found.length]] : step.targets;
     for (const k of hint) if (!expected.has(k)) expected.set(k, 'L');
@@ -407,13 +456,8 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
       </p>
       <Keyboard lo={FIND_RANGE[0]} hi={FIND_RANGE[1]} expected={expected} flash={flash} labels="none" className="lesson-keys" />
       {!done && !reveal && (
-        <button className="btn ghost" onClick={() => setReveal(true)}>
+        <button className="btn ghost" onClick={() => setAsked(true)}>
           Show me where
-        </button>
-      )}
-      {!done && reveal && (
-        <button className="btn ghost" onClick={() => onDoneRef.current()}>
-          I’ve found them
         </button>
       )}
     </>
@@ -423,6 +467,8 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
 function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onDone: () => void }) {
   const [right, setRight] = useState(false);
   const [wrong, setWrong] = useState<number[]>([]);
+  // The key that went on to the question doesn't answer it.
+  const [opened] = useState(() => performance.now() + 700);
   return (
     <div className="step">
       <h1>{step.title}</h1>
@@ -432,25 +478,18 @@ function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onD
           <MiniStaff clef={step.staff.clef} notes={miniNotes(step.staff.notes)} keyFifths={step.staff.keyFifths} height={130} label="The notes in the question" />
         </div>
       )}
-      <div className="options">
-        {step.options.map((o, k) => (
-          <button
-            key={k}
-            className={`btn option ${wrong.includes(k) ? 'wrong' : ''} ${right && k === step.answer ? 'right' : ''}`}
-            disabled={right || wrong.includes(k)}
-            onClick={() => {
-              if (k === step.answer) {
-                setRight(true);
-                onDone();
-              } else {
-                setWrong([...wrong, k]);
-              }
-            }}
-          >
-            {o}
-          </button>
-        ))}
-      </div>
+      <Choices
+        options={step.options}
+        right={right ? step.answer : null}
+        wrong={wrong}
+        open={!right}
+        since={() => opened}
+        onChoose={(k) => {
+          if (k !== step.answer) return setWrong([...wrong, k]);
+          setRight(true);
+          onDone();
+        }}
+      />
       <p className={`feedback ${right ? 'good' : ''}`} aria-live="polite">
         {right ? step.explain : wrong.length ? 'Not quite. Try another answer.' : '\u00a0'}
       </p>
