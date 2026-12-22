@@ -6,13 +6,13 @@ import type { SongDef } from '../lib/music/score';
 import { renderItems } from './SheetView';
 import { systemsFor, useSize } from './systems';
 
-/** Height it may take, in pixels: enough for two lines that can be read from a music stand. */
-const ROOM = 250;
+/** Height it may take, in pixels: enough for two lines that can be read from a music stand, where the screen has it. */
+const room = () => Math.min(250, window.innerHeight * (window.innerWidth > window.innerHeight ? 0.5 : 0.28));
 
 export function StaticSheet({ def, marks, label }: { def: SongDef; marks?: (boolean | null)[]; label: string }) {
   const score = useMemo(() => scoreOf(def), [def]);
   const [wrap, { width }] = useSize<HTMLDivElement>();
-  const systems = useMemo(() => systemsFor(score, width, ROOM, false), [score, width]);
+  const systems = useMemo(() => systemsFor(score, width, room(), false), [score, width]);
   const music = useMemo(() => systems.map((s) => renderItems(s.items, s.layout.sp, () => false, (id) => score.notes[id].hand)), [systems, score]);
   useEffect(() => {
     wrap.current?.querySelectorAll('[data-n]').forEach((el) => {

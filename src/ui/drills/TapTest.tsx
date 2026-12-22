@@ -26,6 +26,8 @@ interface Props extends DrillProps {
   windows?: Windows;
   /** Begins by itself, as in a set that follows another. */
   auto?: boolean;
+  /** What to do, in place of the usual words. */
+  ask?: string;
 }
 
 /** The key to play on. The microphone counts it, and any other key it is sure of. */
@@ -52,7 +54,7 @@ function verdict(r: TapResult, echo: boolean): string {
   return parts.join(' ');
 }
 
-export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = false, onDone, outcome, once }: Props) {
+export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = false, ask, onDone, outcome, once }: Props) {
   const set = useDrillSet(count, onDone);
   const bars = useMemo(() => rhythm(level.spec, rng(set.seed + set.at)), [level, set.seed, set.at]);
   const onsets = useMemo(() => onsetsOf(bars), [bars]);
@@ -168,7 +170,8 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = fals
   return (
     <div className="drill beside">
       <Question at={set.at} count={count}>
-        {echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.'}
+        {ask ??
+          (echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.')}
       </Question>
       <div className={`drill-state ${music ? '' : 'main'}`} aria-live="polite">
         {phase === 'listen' || phase === 'tap' ? (

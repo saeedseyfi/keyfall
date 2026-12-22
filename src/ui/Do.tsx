@@ -177,8 +177,18 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, mor
   );
 }
 
+interface ScreenProps {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  onBack: () => void;
+  children: ReactNode;
+  foot?: ReactNode;
+  /** The share of a longer task that is done, from 0 to 1. */
+  done?: number;
+}
+
 /** A full-screen page for one task at a time. */
-export function Screen({ title, subtitle, onBack, children, foot }: { title: ReactNode; subtitle?: ReactNode; onBack: () => void; children: ReactNode; foot?: ReactNode }) {
+export function Screen({ title, subtitle, onBack, children, foot, done }: ScreenProps) {
   useAwake();
   return (
     <div className="screen">
@@ -190,6 +200,7 @@ export function Screen({ title, subtitle, onBack, children, foot }: { title: Rea
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}
         </div>
+        {done !== undefined && <i className="screen-done" style={{ width: `${100 * done}%` }} />}
       </header>
       <main className="screen-body">{children}</main>
       {foot && <footer className="screen-foot">{foot}</footer>}

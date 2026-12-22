@@ -27,13 +27,12 @@ import { PlaybackTest } from '../ui/drills/PlaybackTest';
 import { TapTest } from '../ui/drills/TapTest';
 import { rangeFor } from '../ui/geometry';
 import { GoOn, STAY, Ways, type Onward } from '../ui/GoOn';
-import { CameraIcon, CheckIcon, CloseIcon } from '../ui/Icons';
+import { CameraIcon, CheckIcon } from '../ui/Icons';
 import { Keyboard } from '../ui/Keyboard';
 import { Listening } from '../ui/Listening';
 import { MiniStaff, miniNotes } from '../ui/MiniStaff';
 import { Times } from '../ui/Outcome';
 import { VideoCheck } from '../ui/VideoCheck';
-import { useAwake } from '../ui/wake';
 import { NotThere } from './TestPage';
 
 /** Keys shown for find steps: C3 to B5, so each target appears once per octave. */
@@ -104,7 +103,6 @@ interface RunnerProps {
 }
 
 export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) {
-  useAwake();
   const progress = useProgress();
   const earlier = progress.lessons[lesson.id]?.stars ?? 0;
   const [at, setAt] = useState(0);
@@ -233,86 +231,71 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
     setStepDone(false);
   };
   return (
-    <div className="lesson">
-      <header className="lesson-top">
-        <button className="icon-btn" onClick={onBack} aria-label="Close lesson">
-          <CloseIcon />
-        </button>
-        <div className="lesson-progress" role="progressbar" aria-label="Lesson progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={at}>
-          <i style={{ width: `${(at / steps.length) * 100}%` }} />
-        </div>
-        <span className="muted step-count">
-          {at + 1} of {steps.length}
-        </span>
-      </header>
-      <main className="lesson-body">
-        <p className="lesson-crumb muted">
-          {unit.title} · {lesson.title}
-        </p>
-        {step.kind === 'read' && <ReadStep step={step} onFilm={setFilming} />}
-        {step.kind === 'find' && <FindStep key={at} step={step} onDone={() => setStepDone(true)} />}
-        {step.kind === 'quiz' && <QuizStep key={at} step={step} onDone={() => setStepDone(true)} />}
-        {step.kind === 'ear' && (
-          <StepText step={step}>
-            <EarTest key={set} drill={step.drill} {...drill} />
-          </StepText>
-        )}
-        {step.kind === 'tap' && (
-          <StepText step={step}>
+    <Screen
+      title={lesson.title}
+      subtitle={`${unit.title} · ${at + 1} of ${steps.length}`}
+      onBack={onBack}
+      done={at / steps.length}
+      foot={
+        <>
+          {(reads || (stepDone && !drills)) && (
+            <GoOn
+              key={at}
+              onGo={next}
+              after={reads ? undefined : step.kind === 'quiz' ? STAY.result : STAY.short}
+              quiet={reads && step.keys ? TRYING_MS : undefined}
+              beside={
+                at > 0 && (
+                  <button className="btn ghost" onClick={() => show(at - 1)}>
+                    Back
+                  </button>
+                )
+              }
+            >
+              {onward.label}
+            </GoOn>
+          )}
+          {drills && stepDone && drilled && <Ways way={wayOn(drilled)} after={STAY.result} next={onward} again={{ label: 'Another go', go: again }} />}
+          {!reads && !stepDone && (
+            <button className="btn ghost" onClick={next}>
+              Skip for now
+            </button>
+          )}
+        </>
+      }
+    >
+      {step.kind === 'read' && <ReadStep step={step} onFilm={setFilming} />}
+      {step.kind === 'find' && <FindStep key={at} step={step} onDone={() => setStepDone(true)} />}
+      {step.kind === 'quiz' && <QuizStep key={at} step={step} onDone={() => setStepDone(true)} />}
+      {drills && (
+        <Asked title={step.title}>
+          {step.kind === 'ear' && <EarTest key={set} drill={step.drill} {...drill} />}
+          {step.kind === 'tap' && (
             <Listening>
-              <TapTest key={set} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} windows={windowsFor(unit.stage)} auto={round > 0} {...drill} />
+              <TapTest key={set} level={RHYTHM_LEVELS[step.level]} echo={step.echo ?? false} windows={windowsFor(unit.stage)} auto={round > 0} ask={step.body} {...drill} />
             </Listening>
-          </StepText>
-        )}
-        {step.kind === 'playback' && (
-          <StepText step={step}>
+          )}
+          {step.kind === 'playback' && (
             <Listening>
               <PlaybackTest key={set} spec={PLAYBACK_LEVELS[step.level].spec} {...drill} />
             </Listening>
-          </StepText>
-        )}
-        {step.kind === 'improvise' && (
-          <StepText step={step}>
+          )}
+          {step.kind === 'improvise' && (
             <Listening>
               <Improvise key={set} keyName={step.key} bars={step.bars ?? 4} answer={step.answer} auto={round > 0} onDone={drill.onDone} />
             </Listening>
-          </StepText>
-        )}
-      </main>
-      <footer className="lesson-foot">
-        {(reads || (stepDone && !drills)) && (
-          <GoOn
-            key={at}
-            onGo={next}
-            after={reads ? undefined : step.kind === 'quiz' ? STAY.result : STAY.short}
-            quiet={reads && step.keys ? TRYING_MS : undefined}
-            beside={
-              at > 0 && (
-                <button className="btn ghost" onClick={() => show(at - 1)}>
-                  Back
-                </button>
-              )
-            }
-          >
-            {onward.label}
-          </GoOn>
-        )}
-        {drills && stepDone && drilled && <Ways way={wayOn(drilled)} after={STAY.result} next={onward} again={{ label: 'Another go', go: again }} />}
-        {!reads && !stepDone && (
-          <button className="btn ghost" onClick={next}>
-            Skip for now
-          </button>
-        )}
-      </footer>
-    </div>
+          )}
+        </Asked>
+      )}
+    </Screen>
   );
 }
 
-function StepText({ step, children }: { step: { title: string; body: string }; children: ReactNode }) {
+/** A step with something to answer on the piano. Its title gives way where there is little height. */
+function Asked({ title, beside, children }: { title: string; /** A picture stands beside the words. */ beside?: boolean; children: ReactNode }) {
   return (
-    <div className="step">
-      <h1>{step.title}</h1>
-      <p>{step.body}</p>
+    <div className={`step asks ${beside ? 'pictured' : ''}`}>
+      <h2>{title}</h2>
       {children}
     </div>
   );
@@ -325,8 +308,8 @@ function ReadStep({ step, onFilm }: { step: Extract<Step, { kind: 'read' }>; onF
   const [lo, hi] = keys.length ? rangeFor(Math.min(...keys), Math.max(...keys)) : [48, 72];
   const expected = new Map(keys.map((k) => [k, 'R' as const]));
   return (
-    <div className="step">
-      <h1>{step.title}</h1>
+    <div className={`step ${step.staff || keys.length ? 'pictured' : ''}`}>
+      <h2>{step.title}</h2>
       {step.body.map((t, i) => (
         <p key={i}>{t}</p>
       ))}
@@ -350,13 +333,12 @@ function ReadStep({ step, onFilm }: { step: Extract<Step, { kind: 'read' }>; onF
 
 function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone: () => void }) {
   return (
-    <div className="step">
-      <h1>{step.title}</h1>
+    <Asked title={step.title}>
       <p>{step.body}</p>
       <Listening>
         <Find step={step} onDone={onDone} />
       </Listening>
-    </div>
+    </Asked>
   );
 }
 
@@ -441,25 +423,25 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
 
   return (
     <>
-      <p className={`feedback ${done ? 'good' : ''}`} aria-live="polite">
-        {done ? (
-          <>
-            <CheckIcon /> Well done.
-          </>
-        ) : step.ordered && found.length === 0 && misses > 0 ? (
-          'Start again from the first key.'
-        ) : left !== null && found.length > 0 ? (
-          `${left} to go.`
-        ) : (
-          '\u00a0'
+      <div className="drill-state">
+        <p className={`feedback ${done ? 'good' : ''}`} aria-live="polite">
+          {done ? (
+            <>
+              <CheckIcon /> Well done.
+            </>
+          ) : step.ordered && found.length === 0 && misses > 0 ? (
+            'Start again from the first key.'
+          ) : left !== null && found.length > 0 ? (
+            `${left} to go.`
+          ) : null}
+        </p>
+        {!done && !reveal && (
+          <button className="btn ghost" onClick={() => setAsked(true)}>
+            Show me where
+          </button>
         )}
-      </p>
+      </div>
       <Keyboard lo={FIND_RANGE[0]} hi={FIND_RANGE[1]} expected={expected} flash={flash} labels="none" className="lesson-keys" />
-      {!done && !reveal && (
-        <button className="btn ghost" onClick={() => setAsked(true)}>
-          Show me where
-        </button>
-      )}
     </>
   );
 }
@@ -470,8 +452,7 @@ function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onD
   // The key that went on to the question doesn't answer it.
   const [opened] = useState(() => performance.now() + 700);
   return (
-    <div className="step">
-      <h1>{step.title}</h1>
+    <Asked title={step.title} beside={!!step.staff}>
       <p>{step.question}</p>
       {step.staff && (
         <div className="figure">
@@ -489,10 +470,8 @@ function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onD
           setRight(true);
           onDone();
         }}
+        said={right ? step.explain : wrong.length ? 'Not quite. Try another answer.' : undefined}
       />
-      <p className={`feedback ${right ? 'good' : ''}`} aria-live="polite">
-        {right ? step.explain : wrong.length ? 'Not quite. Try another answer.' : '\u00a0'}
-      </p>
-    </div>
+    </Asked>
   );
 }

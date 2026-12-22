@@ -40,15 +40,15 @@ export type Step =
       /** Played for real: recorded, read and reported on. */
       real?: boolean;
     }
-  | { kind: 'ear'; title: string; body: string; drill: EarDrill; count?: number }
+  | { kind: 'ear'; title: string; drill: EarDrill; count?: number }
   /** A rhythm level from RHYTHM_LEVELS, read and tapped with the clicks, or heard and tapped back. */
-  | { kind: 'tap'; title: string; body: string; level: number; echo?: boolean; count?: number }
+  | { kind: 'tap'; title: string; level: number; echo?: boolean; count?: number; /** What to do, in place of the drill's own words. */ body?: string }
   /** A tune length from PLAYBACK_LEVELS. */
-  | { kind: 'playback'; title: string; body: string; level: number; count?: number }
+  | { kind: 'playback'; title: string; level: number; count?: number }
   /** A level from SIGHT_LEVELS: a new piece each time. */
-  | { kind: 'sight'; title: string; body: string; level: number }
+  | { kind: 'sight'; title: string; level: number }
   /** Making music up over chords I and V: a tune of `bars` bars in a five-finger position, or an answer to a question. */
-  | { kind: 'improvise'; title: string; body: string; key: KeyName; bars?: number; answer?: boolean };
+  | { kind: 'improvise'; title: string; key: KeyName; bars?: number; answer?: boolean };
 
 /** Steps that earn stars; a lesson's stars are the fewest earned on any of them. */
 export const SCORED: ReadonlySet<Step['kind']> = new Set(['play', 'ear', 'tap', 'playback', 'sight', 'improvise']);
@@ -123,11 +123,11 @@ const wait = (title: string, body: string, song: SongDef, o: PlayOptions = {}) =
 const inTime = (title: string, body: string, song: SongDef, o: PlayOptions = {}) => play('play', title, body, song, o);
 /** Once through from the sheet, recorded. */
 const forReal = (title: string, body: string, song: SongDef) => play('play', title, body, song, { guide: 'sheet', real: true });
-const ear = (title: string, body: string, drill: EarDrill): Step => ({ kind: 'ear', title, body, drill });
-const tap = (title: string, body: string, level: number, echo = false): Step => ({ kind: 'tap', title, body, level, echo });
-const playback = (title: string, body: string, level: number): Step => ({ kind: 'playback', title, body, level });
-const sight = (title: string, body: string, level: number): Step => ({ kind: 'sight', title, body, level });
-const improvise = (title: string, body: string, key: KeyName, more: { bars?: number; answer?: boolean } = {}): Step => ({ kind: 'improvise', title, body, key, ...more });
+const ear = (title: string, drill: EarDrill): Step => ({ kind: 'ear', title, drill });
+const tap = (title: string, level: number, more: { echo?: boolean; body?: string } = {}): Step => ({ kind: 'tap', title, level, ...more });
+const playback = (title: string, level: number): Step => ({ kind: 'playback', title, level });
+const sight = (title: string, level: number): Step => ({ kind: 'sight', title, level });
+const improvise = (title: string, key: KeyName, more: { bars?: number; answer?: boolean } = {}): Step => ({ kind: 'improvise', title, key, ...more });
 const lesson = (id: string, title: string, summary: string, teaches: string[], steps: Step[], reviews?: string[]): Lesson =>
   reviews ? { id, title, summary, teaches, reviews, steps } : { id, title, summary, teaches, steps };
 
@@ -216,9 +216,9 @@ export const UNITS: Unit[] = [
         'Music moves over a steady beat, like a ticking clock. It’s what you tap your foot to.',
         'The metronome clicks the beat. Tap along on one key: the C nearest the middle of your piano.',
       ]),
-      tap('Tap the beat', 'Tap once with each click, and keep going if you slip.', 0),
+      tap('Tap the beat', 0, { body: 'After a bar of clicks, play middle C once with each click. If you slip, keep going.' }),
       read('High and low', ['Keys to the right sound higher; keys to the left sound lower.', 'Hearing which way a tune moves is the start of playing by ear.']),
-      ear('Higher or lower?', 'Listen to two notes and say whether the second is higher or lower.', 'high-low'),
+      ear('Higher or lower?', 'high-low'),
     ]),
     lesson('fingers', 'Middle C and finger numbers', 'Find middle C and give each finger its number.', ['read.middle-c', 'tech.finger-numbers', 'tech.hand-shape'], [
       read('Middle C', ['The C nearest the middle of the piano is middle C. On a full-size piano it’s the fourth C from the left, usually below the maker’s name.', 'Most first pieces start there.'], {
@@ -274,7 +274,7 @@ export const UNITS: Unit[] = [
         'A rest is a beat of silence. It counts like a note: a quarter rest lasts one beat, a half rest two and a whole rest a whole bar.',
         'Keep counting through a rest and come back in on time.',
       ]),
-      tap('Tap with rests', 'Tap the notes and stay silent through the rests.', 2),
+      tap('Tap with rests', 2, { body: 'After a bar of clicks, play the rhythm on middle C, and stay silent through the rests.' }),
       wait('Rest and go', 'Lift your hand on the rests.', RESTS),
       inTime('Rest and go in time', 'Keep counting through the rests.', RESTS, { tempo: 0.8 }),
       read('A little most days', [
@@ -360,14 +360,14 @@ export const UNITS: Unit[] = [
         { staff: { clef: 'treble', notes: ['C4', 'D4', 'C4', 'E4', 'C4', 'F4', 'C4', 'G4'] } },
       ),
       quiz('What interval?', 'How far apart are these notes?', ['A 3rd', 'A 4th', 'A 5th'], 2, 'C to G spans five letters, C D E F G: a 5th.', { clef: 'treble', notes: [['C4', 'G4']] }),
-      ear('Step or skip?', 'Does the tune move by a step or a skip?', 'step-skip'),
+      ear('Step or skip?', 'step-skip'),
       wait('Two at once', 'Some notes are played together: press both keys at the same moment.', FIFTHS, LIGHTS),
       inTime('Two at once in time', 'From the sheet.', FIFTHS, { ...SHEET, tempo: 0.8 }),
     ]),
     lesson('eighths', 'Eighth notes', 'Two notes to a beat.', ['rhythm.eighths', 'sight.rhythm'], [
       read('Two to a beat', ['An eighth note lasts half a beat, so two fill one beat. Joined by a beam, they come in pairs or fours.', 'Count them 1 and 2 and 3 and 4 and.']),
-      tap('Tap eighths', 'Tap the rhythm with the clicks.', 3),
-      tap('Rhythms at sight', 'A new rhythm each time. Read it during the count-in and keep going.', 4),
+      tap('Tap eighths', 3),
+      tap('Rhythms at sight', 4),
       wait('Hot Cross Buns', 'The eighths are twice as quick as the quarters.', song('hot-cross-buns'), LIGHTS),
       inTime('Hot Cross Buns in time', 'Count 1 and 2 and.', song('hot-cross-buns'), { ...SHEET, tempo: 0.9 }),
     ]),
@@ -400,7 +400,7 @@ export const UNITS: Unit[] = [
       wait('Legato', 'Join every note to the next.', ex('legato', 'Legato', { rh: '(C4q@1 D4@2 E4@3 F4@4 | G4w@5) | (G4q@5 F4@4 E4@3 D4@2 | C4w@1)' }), LIGHTS),
       read('Staccato', 'Staccato means short and detached, and is written as a dot over or under the note. Let the key spring straight back up, as if it were hot.'),
       wait('Staccato', 'Short and bouncy.', ex('staccato', 'Staccato', { rh: "C4q@1' E4@3' G4@5' E4@3' | C4h@1 rh | D4q@2' F4@4' G4@5' F4@4' | E4h@3 C4@1" }), LIGHTS),
-      ear('Smooth or detached?', 'Is the tune played smoothly or detached?', 'articulation'),
+      ear('Smooth or detached?', 'articulation'),
       inTime('Both touches', 'Smooth where there’s a slur, short where there are dots. Make the difference easy to hear.', TOUCHES, { ...SHEET, tempo: 0.8 }),
     ]),
     lesson('loud-soft', 'Forte and piano', 'Loud and soft from the speed of the key.', ['tech.touch', 'expr.f-p'], [
@@ -408,7 +408,7 @@ export const UNITS: Unit[] = [
         'On a piano, loud and soft come from how fast the key goes down, not from pressing harder once it’s down.',
         'f, forte, means loud; p, piano, means soft.',
       ]),
-      ear('Loud or quiet?', 'How loud is the tune, and does it change?', 'dynamics'),
+      ear('Loud or quiet?', 'dynamics'),
       wait('Echoes', 'Loud, then soft like an echo.', ECHO, LIGHTS),
       inTime('Echoes in time', 'Make the echoes clearly softer.', ECHO, { ...SHEET, tempo: 0.9 }),
     ]),
@@ -417,7 +417,7 @@ export const UNITS: Unit[] = [
         'Playing back a tune you’ve just heard trains your ear and hands together. Sing it first, quietly or in your head: if you can sing it, you can find it.',
         'Each tune starts on the first or third note of the key, which you hear as a chord first.',
       ]),
-      playback('Play it back', 'Listen, then play the tune back.', 0),
+      playback('Play it back', 0),
       read('Singing back', 'At lessons your teacher may play a short phrase for you to sing back. Practise by singing these tunes before you play them.'),
     ]),
     lesson('make-up', 'Make up a tune', 'Five keys, a steady beat and your own ideas.', ['create.improvise', 'create.answer'], [
@@ -425,9 +425,9 @@ export const UNITS: Unit[] = [
         'With just five keys you can make up a tune: move by steps and skips, repeat a note, and give it a rhythm you like.',
         'Keep the beat going, play something in every bar and finish on the home note, C.',
       ]),
-      improvise('Your tune', 'Make up a tune over four bars of chords.', 'C'),
+      improvise('Your tune', 'C'),
       read('Question and answer', ['Tunes often come in pairs of phrases: a question that leaves you waiting, and an answer that comes home.', 'Keyfall plays a question; answer it with a phrase of your own that ends on C.']),
-      improvise('Answer', 'Answer the question and end on C.', 'C', { answer: true }),
+      improvise('Answer', 'C', { answer: true }),
     ]),
   ]),
   unit('black-keys', 'Sharps, flats and positions', 2, [
@@ -454,7 +454,7 @@ export const UNITS: Unit[] = [
         'Start on G and the same steps give G A B C D. Start on D and you need F♯: D E F♯ G A.',
       ]),
       read('Minor pentascales', ['A minor pentascale lowers the third note a half step: whole, half, whole and whole steps. From A: A B C D E.', 'Major sounds bright and minor darker; listen to the third.']),
-      ear('Major or minor?', 'Is the chord major or minor?', 'major-minor'),
+      ear('Major or minor?', 'major-minor'),
       wait('C pentascale', 'Up and down, then the closing chord.', tech({ kind: 'pentascale', key: 'C', hands: 'R', value: 'q', bpm: 100 }), LIGHTS),
       inTime('G pentascale', 'The same pattern from G.', tech({ kind: 'pentascale', key: 'G', hands: 'R', value: 'q', bpm: 100 }, true), { ...SHEET, tempo: 0.8 }),
       inTime('D pentascale', 'From D, with F♯.', tech({ kind: 'pentascale', key: 'D', hands: 'R', value: 'q', bpm: 100 }, true), { ...SHEET, tempo: 0.8 }),
@@ -495,13 +495,13 @@ export const UNITS: Unit[] = [
     ]),
     lesson('clap-back', 'Tapping back and sight-reading', 'Rhythms by ear, and keeping going at sight.', ['ear.clapback', 'sight.keep-going', 'sight.steps'], [
       read('Hear it, tap it back', 'Keyfall plays a two-bar rhythm twice. Tap it back on middle C, in time with the clicks.'),
-      tap('Tap it back', 'Listen, then tap the rhythm back.', 3, true),
+      tap('Tap it back', 3, { echo: true }),
       read('Sight-reading', [
         'Sight-reading is playing music you’ve never seen. The rule is to keep going: keep the beat, and if a note goes wrong, leave it and play the next one.',
         'First look it through: the time signature, the first note and its finger, and where the tune goes up or down.',
       ]),
-      sight('Two bars at sight', 'A new tune by step each time.', 0),
-      sight('Four bars at sight', 'Keep going whatever happens.', 1),
+      sight('Two bars at sight', 0),
+      sight('Four bars at sight', 1),
     ]),
   ]),
   unit('together', 'Hands together', 3, [
@@ -520,7 +520,7 @@ export const UNITS: Unit[] = [
       wait('Shared tune', 'The tune goes right hand, left hand, right hand.', ex('shared', 'Shared tune', { rh: 'C4q@1 D4@2 E4@3 F4@4 | G4h@5 E4@3 | rw | rh C4h@1', lh: 'rw | rw | G3q@1 F3@2 E3@3 D3@4 | C3h@5 rh' }), LIGHTS),
       read('G position', 'In G position the right thumb plays the G above middle C and the left little finger the G on the bottom line of the bass staff. Both hands play G A B C D.'),
       inTime('G position', 'The left hand holds while the right plays.', G_POSITION, { ...SHEET, tempo: 0.8 }),
-      sight('Hands take turns at sight', 'The tune passes between the hands.', 2),
+      sight('Hands take turns at sight', 2),
     ]),
     lesson('phrases', 'Slurs and phrases', 'Phrases, terms and the Initial grade test.', ['expr.slurs', 'theory.terms', 'sight.initial'], [
       read('Phrases', 'A slur over a group of notes is a phrase, like a sentence in speech. Join the notes under it, then lift the hand at its end so the next phrase starts fresh.'),
@@ -532,7 +532,7 @@ export const UNITS: Unit[] = [
       quiz('Terms', 'What does andante mean?', ['Quick and lively', 'At a walking pace', 'Very slowly'], 1, 'Andante comes from the Italian for walking.'),
       quiz('Signs', 'What does a dot over a note ask for?', ['Staccato: short and detached', 'An accent', 'Legato'], 0, 'A dot above or below a note means staccato.'),
       inTime('Phrases in time', 'From the sheet.', PHRASES, { ...SHEET, tempo: 0.9 }),
-      sight('Initial grade sight-reading', 'Four bars in one hand, as in the ABRSM Initial test.', 1),
+      sight('Initial grade sight-reading', 1),
     ]),
   ]),
   unit('scales', 'Scales and keys', 3, [
@@ -591,7 +591,7 @@ export const UNITS: Unit[] = [
       read('Ties', 'A tie is a curve joining two notes of the same pitch. Play the first and hold it through the second without playing it again.'),
       wait('Ties', 'Hold the tied notes across the bar line.', ex('ties', 'Ties', { rh: 'C4h@1 E4@3~ | E4h@3 G4@5 | F4q@4 E4@3 D4h@2~ | D4h@2 C4@1' }), LIGHTS),
       read('Upbeats', 'Some pieces start before the first full bar, on an upbeat. Count the missing beats first: in 3/4 with one upbeat, count 1 2 and play on 3.'),
-      ear('Two or three?', 'Is the music in two time or three time?', 'metre'),
+      ear('Two or three?', 'metre'),
       inTime('Upbeat waltz', 'Count 1 2, and come in on 3.', UPBEAT, { ...SHEET, tempo: 0.9 }),
     ]),
   ]),
@@ -601,7 +601,7 @@ export const UNITS: Unit[] = [
       wait('Four levels', 'Each bar a little louder.', LEVELS, LIGHTS),
       read('Accents', 'An accent > asks for one note louder than those around it. Give it a quicker key stroke, then go straight back to the level before.'),
       wait('Accents', 'Only the marked notes stand out.', ex('accents', 'Accents', { rh: '!mf C4q@1> D4@2 E4@3 F4@4 | G4q@5> F4@4 E4@3 D4@2 | C4q@1> E4@3 G4@5> E4@3 | C4w@1' }), LIGHTS),
-      ear('Getting louder or quieter?', 'Does the tune stay loud or quiet, or change gradually?', 'dynamics'),
+      ear('Getting louder or quieter?', 'dynamics'),
       inTime('Four levels in time', 'Four clear levels.', LEVELS, SHEET),
     ]),
     lesson('hairpins', 'Crescendo, diminuendo and balance', 'Growing, fading, and a tune over chords.', ['expr.hairpins', 'tech.balance'], [
@@ -622,11 +622,11 @@ export const UNITS: Unit[] = [
       read('An aim for each practice', 'Start each practice with one clear aim, such as “bars 5 to 8 hands together at 80%”, and check at the end whether you got there.'),
     ]),
     lesson('ear-minor', 'Hearing more', 'Minor tunes by ear, changes, and a tune you know.', ['ear.playback-minor', 'ear.pitch-change', 'create.by-ear', 'sight.preview'], [
-      playback('Play it back', 'The tunes may be in A minor now: the chord tells you the key.', 1),
-      ear('What changed?', 'The phrase plays twice. What changed the second time?', 'change'),
+      playback('Play it back', 1),
+      ear('What changed?', 'change'),
       find('Mary by ear', 'You know Mary Had a Little Lamb. Starting on E, play its first phrase by ear.', [64, 62, 60, 62, 64, 64, 64], { ordered: true }),
       read('Look before you play', 'Before sight-reading, spend half a minute looking: the key and time signatures, the first note and finger, the rhythms and any hard spot. Keyfall gives you that time before each piece.'),
-      sight('Sight-reading', 'Use the look-through.', 2),
+      sight('Sight-reading', 2),
     ]),
   ]),
   unit('grade-reading', 'Rhythm and reading for Grade 1', 4, [
@@ -635,8 +635,8 @@ export const UNITS: Unit[] = [
         'A dotted quarter note lasts a beat and a half, so an eighth note fills the rest of the second beat: long, short. Count 1 2 and.',
         'It’s the same as a quarter note tied to an eighth.',
       ]),
-      tap('Tap dotted rhythms', 'Read and tap.', 6),
-      tap('Tap them back', 'Listen, then tap the rhythm back.', 6, true),
+      tap('Tap dotted rhythms', 6),
+      tap('Tap them back', 6, { echo: true }),
       wait('Ode to Joy', 'Long, short at the end of the line.', song('ode-to-joy-theme'), LIGHTS),
       inTime('Ode to Joy in time', 'From the sheet.', song('ode-to-joy-theme'), SHEET),
     ]),
@@ -687,8 +687,8 @@ export const UNITS: Unit[] = [
   unit('grade', 'Grade 1 musicianship', 4, [
     lesson('thirds', 'Thirds and longer tunes by ear', 'The ear tests of Grade 1 and Level 1.', ['ear.thirds', 'ear.playback-5', 'ear.sing-phrases'], [
       read('Major and minor thirds', 'A major third spans four half steps, as from C to E, and a minor third three, as from C to E♭. The major third sounds bright and the minor darker.'),
-      ear('Major or minor third?', 'Name the third.', 'thirds'),
-      playback('Five-note tunes', 'Longer tunes from the first five notes of the key.', 2),
+      ear('Major or minor third?', 'thirds'),
+      playback('Five-note tunes', 2),
       read('Sing it back', 'The exams ask you to sing back short phrases. Sing each tune here before you play it back, then check it on the keys.'),
     ]),
     lesson('phrasing', 'Shaping a phrase', 'Shape and character in a real piece.', ['expr.phrase', 'expr.character'], [
@@ -699,11 +699,11 @@ export const UNITS: Unit[] = [
     ]),
     lesson('sight-grade', 'Sight-reading for the exams', 'The Grade 1 and Level 1 tests.', ['sight.grade-1', 'sight.level-1'], [
       read('In the exam', 'The examiner gives you half a minute to look before you play. Find the key and the time, set your hands on the first notes, and keep going whatever happens.'),
-      sight('Grade 1 sight-reading', 'Four bars between the hands.', 3),
-      sight('Once more', 'A new piece.', 3),
+      sight('Grade 1 sight-reading', 3),
+      sight('Once more', 3),
     ]),
     lesson('compose', 'A piece of your own', 'Eight bars of question and answer.', ['create.compose'], [
-      improvise('Warm up', 'Answer a question in G major and end on G.', 'G', { answer: true }),
+      improvise('Warm up', 'G', { answer: true }),
       read('Your own piece', [
         'Make up an eight-bar piece: a four-bar question that ends on chord V and a four-bar answer that comes home to chord I, with I and V in the left hand.',
         'Play it the same way twice, then play it for your teacher.',

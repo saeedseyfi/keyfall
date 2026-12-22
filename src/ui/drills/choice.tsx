@@ -1,7 +1,10 @@
 // Answers to choose from, with a tap or with a key on the piano.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { keysFor, onChoice } from '../../lib/input/choice';
 import { useAutoListen, useHears } from '../Listening';
+
+/** Answers no longer than this stand side by side, left to right like their keys, and four or more longer ones two by two. */
+const SHORT = 9;
 
 interface Props {
   options: string[];
@@ -14,9 +17,11 @@ interface Props {
   /** When the question is over, on the clock events use: keys pressed before don't answer. */
   since: () => number;
   onChoose: (answer: number) => void;
+  /** What there is to say about the answer given, in place of how to give one. */
+  said?: ReactNode;
 }
 
-export function Choices({ options, right, wrong, open, since, onChoose }: Props) {
+export function Choices({ options, right, wrong, open, since, onChoose, said }: Props) {
   useAutoListen();
   const hears = useHears();
   const { keys, names } = useMemo(() => keysFor(options), [options]);
@@ -32,7 +37,7 @@ export function Choices({ options, right, wrong, open, since, onChoose }: Props)
   }, [open, hears, keys]);
   return (
     <>
-      <div className="options">
+      <div className={`options ${options.every((o) => o.length <= SHORT) ? 'across' : options.length > 3 ? 'pairs' : ''}`}>
         {options.map((o, k) => (
           <button
             key={k}
@@ -45,7 +50,9 @@ export function Choices({ options, right, wrong, open, since, onChoose }: Props)
           </button>
         ))}
       </div>
-      {hears && <p className="muted option-note">{names ? 'Tap an answer, or play the key beside it, in any octave.' : 'Tap an answer, or play it on your piano, in any octave.'}</p>}
+      <p className={said ? `feedback ${right === null ? '' : 'good'}` : 'muted'} aria-live="polite">
+        {said ?? (hears ? `Tap an answer, or play ${names ? 'the key beside it' : 'it on your piano'}, in any octave.` : '\u00a0')}
+      </p>
     </>
   );
 }

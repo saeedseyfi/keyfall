@@ -1,4 +1,4 @@
-// What a take showed: what a good run needs and how this one did, the one thing to work on,
+// What a take showed: the one thing to work on, what a good run needs and how this one did,
 // the slips on the music, and the recording to listen back to.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { scoreOf } from '../lib/music/parse';
@@ -43,17 +43,6 @@ export function TakeReport({ take, outcome, once = false, onPractise, actions }:
         <h2>{take.run.good ? 'A good run' : 'Not there yet'}</h2>
         {outcome}
       </header>
-      <ul className="needs">
-        {needs.map((n) => (
-          <li key={n.text} className={n.met ? 'met' : 'unmet'}>
-            {n.met ? <CheckIcon /> : <CloseIcon />}
-            <span>
-              <b>{n.text}</b> <span className="muted">({n.need})</span>
-              <span className="sr-only">{n.met ? ', met' : ', not met'}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
       {advice && (
         <section className="advice">
           <h3>{once ? 'To work on' : slips || uneven || !take.run.good ? 'Work on this first' : 'Next'}</h3>
@@ -65,6 +54,17 @@ export function TakeReport({ take, outcome, once = false, onPractise, actions }:
           )}
         </section>
       )}
+      <ul className="needs">
+        {needs.map((n) => (
+          <li key={n.text} className={n.met ? 'met' : 'unmet'}>
+            {n.met ? <CheckIcon /> : <CloseIcon />}
+            <span>
+              <b>{n.text}</b> <span className="muted">({n.need})</span>
+              <span className="sr-only">{n.met ? ', met' : ', not met'}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
       <div className="report-sheet">
         <TakeSheet
           score={score}

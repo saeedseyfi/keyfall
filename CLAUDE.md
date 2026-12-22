@@ -42,6 +42,8 @@ npm run bench:takes                               # benchmark of reading finishe
 - `Remote` (src/lib/input/remote.ts) tells a key pressed on its own from playing. From the microphone it takes only `clear` keys, far above what the noise of a room makes. src/lib/input/choice.ts gives each answer of a quiz or an ear question a key.
 - Runs in time, rhythms and recordings start with a key, or by themselves where one follows another, and stand by when nobody is heard.
 - Browsers hold sound back until a tap: `useSoundOn` (src/ui/sound.ts) says whether a screen may play by itself, and the tap that opens practice lets it (`useSoundFromTaps`).
+- Safari gives the screen lock only within a moment of a tap, so `useAwake` (src/ui/wake.ts) keeps one from the first screen of practice to the last. mic.ts listens again after a call or the lock screen took the microphone.
+- What a screen asks for, its answers and what it says of them fit on a phone either way up without scrolling: on its side a lesson's picture stands beside the words (`.pictured`), and the title of a step that asks something is hidden (`Asked`).
 
 ### From text to score
 - A song is a `SongDef` (src/lib/music/score.ts) in Keyfall's text notation, one string per hand and voice. `scoreOf` in src/lib/music/parse.ts turns it into a `Score` and caches it; `buildScore` also returns the parse errors and warnings. Notes are sorted by start, then pitch, a note's `id` is its index, and all times are in quarter-note beats.

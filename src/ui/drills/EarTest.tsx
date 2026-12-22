@@ -79,9 +79,20 @@ export function EarTest({ drill, count = 5, onDone, outcome }: { drill: EarDrill
       <Question at={set.at} count={count}>
         {EAR_QUESTIONS[drill]}
       </Question>
-      <button className="btn" onClick={play} disabled={answer !== null}>
-        <PlayIcon /> {plays ? 'Hear it again' : 'Play'}
-      </button>
+      <div className="drill-state">
+        <span className={`feedback ${right ? 'good' : ''}`} aria-live="polite">
+          {answer === null ? '' : right ? 'Right.' : `It was ${item.options[item.answer].toLowerCase()}. Listen again.`}
+        </span>
+        {answer === null || right ? (
+          <button className="btn" onClick={play} disabled={right}>
+            <PlayIcon /> {plays ? 'Hear it again' : 'Play'}
+          </button>
+        ) : (
+          <button className="btn" onClick={next}>
+            Next
+          </button>
+        )}
+      </div>
       <Choices
         options={item.options}
         right={answer === null ? null : item.answer}
@@ -90,14 +101,6 @@ export function EarTest({ drill, count = 5, onDone, outcome }: { drill: EarDrill
         since={() => end.current + RING_MS}
         onChoose={choose}
       />
-      <p className={`feedback ${right ? 'good' : ''}`} aria-live="polite">
-        {answer === null ? '\u00a0' : right ? 'Right.' : `It was ${item.options[item.answer].toLowerCase()}. Listen again.`}
-      </p>
-      {answer !== null && !right && (
-        <button className="btn" onClick={next}>
-          Next
-        </button>
-      )}
     </div>
   );
 }
