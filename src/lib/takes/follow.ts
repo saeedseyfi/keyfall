@@ -41,7 +41,13 @@ export interface Path {
 }
 
 const SKIP_CHORD = 0.75;
-const GO_BACK = 1.1;
+/** Players stop before they go back: going back without a pause, this many times the step that was due, costs more. */
+const GO_BACK = { cost: 0.75, pause: 1.3, atOnce: 0.4 };
+/** What a step costs that takes up to about twice as long or half as long as expected, as when a rhythm is misread, and at most, for a stop or a leap ahead. */
+const SLOW = { misread: 0.5, most: 0.9 };
+const FAST = { misread: 0.8, most: 1.6 };
+/** How far out a misread rhythm goes, in doublings. */
+const DOUBLE = 1.1;
 /** How many chords and attacks can be left out between two matches. */
 const CHORDS_BACK = 5;
 const ATTACKS_BACK = 10;
@@ -62,7 +68,8 @@ export function unlike(chord: Chord, a: Struck): number {
 
 function paceCost(ratio: number): number {
   const off = Math.log2(Math.max(0.05, ratio));
-  return Math.min(off > 0 ? 0.9 : 1.6, 1.5 * off * off);
+  const { misread, most } = off > 0 ? SLOW : FAST;
+  return Math.min(1.5 * off * off, misread + 0.8 * Math.max(0, Math.abs(off) - DOUBLE), most);
 }
 
 function route(chords: Chord[], attacks: readonly Struck[], cost: Float32Array, spb: number): Path {
@@ -92,10 +99,14 @@ function route(chords: Chord[], attacks: readonly Struck[], cost: Float32Array, 
             prev = ii * N + jj;
           }
         }
-        const back = later[i * N + jj] + between + GO_BACK;
-        if (back < best && dt > 0.15) {
+        const last = laterAt[i * N + jj];
+        if (last < 0 || dt <= 0.15) continue;
+        const left = Math.floor(last / N);
+        const due = left + 1 < M ? (chords[left + 1].beat - chords[left].beat) * spb : spb;
+        const back = later[i * N + jj] + between + GO_BACK.cost + (dt < GO_BACK.pause * due ? GO_BACK.atOnce : 0);
+        if (back < best) {
           best = back;
-          prev = laterAt[i * N + jj];
+          prev = last;
         }
       }
       total[i * N + j] = best + cost[i * N + j];

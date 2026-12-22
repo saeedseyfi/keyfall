@@ -21,7 +21,7 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
   const settings = useSettings();
   const score = useMemo(() => scoreOf(take.def), [take.def]);
   const needs = needsOf(score, take.reading, take.bpm, take.sort);
-  const advice = adviceFor(score, take.reading, take.bpm, !onPractise);
+  const advice = adviceFor(score, take.reading, take.bpm, take.sort, !onPractise);
 
   // The recording, with a cursor on the music.
   const url = useMemo(() => (take.audio ? URL.createObjectURL(take.audio) : null), [take.audio]);
@@ -29,6 +29,8 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const slips = take.reading.notes.filter((n) => n.verdict === 'missed' || n.verdict === 'wrong').length;
+  const uneven = take.reading.rhythm?.off.length ?? 0;
+  const marked = [slips && `${slips} ${slips === 1 ? 'slip' : 'slips'}`, uneven && `${uneven} ${uneven === 1 ? 'note' : 'notes'} early or late`].filter(Boolean).join(' and ');
 
   return (
     <div className="report">
@@ -49,7 +51,7 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
       </ul>
       {advice && (
         <section className="advice">
-          <h3>{!onPractise ? 'To work on' : slips || !take.run.good ? 'Work on this first' : 'Next'}</h3>
+          <h3>{!onPractise ? 'To work on' : slips || uneven || !take.run.good ? 'Work on this first' : 'Next'}</h3>
           <p>{advice.text}</p>
           {onPractise && (advice.bars || !take.run.good) && (
             <button className="btn small" onClick={() => onPractise(advice.bars)}>
@@ -64,9 +66,10 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
           showFingers={settings.fingers}
           reading={take.reading}
           beat={playing ? () => beatAt(take.reading, score, player.current?.currentTime ?? 0) : undefined}
-          label={slips ? `The music with ${slips} ${slips === 1 ? 'slip' : 'slips'} marked` : 'The music, with no slips'}
+          label={marked ? `The music, with ${marked} marked` : 'The music, with no slips'}
         />
         {slips > 0 && <p className="muted">Circled notes didn’t sound right. A name beside one is the key you played instead.</p>}
+        {uneven > 0 && <p className="muted">An arrow points left over a note that came early, and right over one that came late.</p>}
         {url && (
           <div className="listen">
             <button

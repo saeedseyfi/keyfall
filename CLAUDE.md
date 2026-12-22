@@ -31,6 +31,7 @@ npm run bench:takes                               # benchmark of reading finishe
 ### The path and the day
 - src/lib/journey.ts holds the rules of the path and is pure: dates come in as YYYY-MM-DD. It says what a good run is (`runOfTake`, `runOfDrill`), when something is proven (good runs on `GOOD_DAYS` different days, each item right at least once, or a teacher's sign-off) and when it comes back for review, when lessons and units open (`lessonStatus`, `unitStatus`), how a unit's test is drawn, marked and sat again on another day (`testOf`, `sitTest`, `satToday`), and what to practise today (`planDay`, and `keepPlan`, which keeps the day's plan put). Nothing already open is locked again.
 - src/content/path.ts says what each unit asks to be proven: its proofs, each with the skills it stands for, the activities that show them and the lesson it opens with, and its pieces. src/content/activities.ts gives everything a player can be asked to do one id (`activityById`), which progress is kept by.
+- A skill whose `judge` is the teacher is proven only by the teacher's mark or their sign-off of its proof, whatever its runs show (`skillState`).
 - Practice with help counts as minutes only. Proof comes from runs recorded with `recordRun`: src/ui/Do.tsx runs any activity for real, playing through src/ui/Perform.tsx and drills through src/ui/drills/, and lessons record their drills and the pieces marked `real`.
 - Today shows the plan, src/pages/NowPage.tsx works through its blocks, Path shows the units, and Progress holds the skills, films and recordings and, at `#teacher`, the teacher's part.
 
@@ -50,7 +51,7 @@ npm run bench:takes                               # benchmark of reading finishe
 
 ### Playing for real
 - src/ui/Perform.tsx shows the music as a page, clicks one bar, then records in silence. src/lib/takes/place.ts follows the keys heard to turn the page and to tell when the player has finished.
-- `Ear` (src/lib/takes/hear.ts) finds the attacks in the finished recording and what each added to the sound; for MIDI, `keysSource` (keys.ts) takes the presses. follow.ts aligns the attacks with the score's chords by dynamic programming, allowing for stops, steps back, wrong and missing notes, and judge.ts turns that into a verdict for each note, the tempo, the breaks and the touch. report.ts says what a good run still needs and the one thing to work on.
+- `Ear` (src/lib/takes/hear.ts) finds the attacks in the finished recording and what each added to the sound; for MIDI, `keysSource` (keys.ts) takes the presses. follow.ts aligns the attacks with the score's chords by dynamic programming, allowing for stops, steps back, wrong and missing notes, and judge.ts turns that into a verdict for each note, the tempo, the breaks and the touch. rhythm.ts judges how long each step from one chord to the next took, beside the player's own beat around it, and names a length misread all through (`misread`), which no good run may have except at sight. report.ts says what a good run still needs and the one thing to work on.
 - src/lib/takes/library.ts keeps takes and films in IndexedDB: what each showed for good, and the sound or video of the latest ones only.
 
 ### Inputs

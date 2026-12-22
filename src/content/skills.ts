@@ -7,9 +7,9 @@ export type Strand = 'technique' | 'reading' | 'rhythm' | 'expression' | 'ear' |
 export type Stage = 1 | 2 | 3 | 4;
 
 /**
- * Who can tell that a player has the skill: the app from the notes and their timing
- * with any input, the app from a MIDI keyboard's velocity, key release and pedal, or
- * a teacher.
+ * Who can tell that a player has the skill: the app from the notes and their timing, the app
+ * from how hard the keys go down and when they come up (exact from MIDI, by ear from a
+ * recording), or a teacher.
  */
 export type Judge = 'app' | 'midi' | 'teacher';
 
@@ -169,7 +169,7 @@ export const SKILLS: Skill[] = [
   sk('tech.contrary-1oct', 3, 'Contrary motion', 'Plays C major in contrary motion from a shared C, hands together, a fifth and then an octave, at quarter note = 60.', 'app', ['tech.scales-1oct', 'tech.hands-together'], ['abrsm-initial', 'rcm-prep-b', 'abrsm-1']),
   sk('tech.broken-triads', 3, 'Broken triads and arpeggios', 'Plays broken tonic triads with inversions in C and G major and A minor, and C major and D minor arpeggios over a fifth, each hand alone.', 'app', ['tech.c-triad', 'theory.inversions'], ['rcm-prep-b', 'abrsm-initial']),
   sk('tech.hands-together', 3, 'Hands together', 'Plays a piece where the hands move at the same time in different rhythms, keeping the beat.', 'app', ['practice.hands-separately', 'rhythm.eighths', 'tech.hold-under']),
-  sk('tech.balance', 3, 'Melody over accompaniment', 'Plays the melody louder than the accompaniment in the other hand.', 'midi', ['tech.touch', 'tech.hands-together'], ['kim-2021']),
+  sk('tech.balance', 3, 'Melody over accompaniment', 'Plays the melody louder than the accompaniment in the other hand.', 'teacher', ['tech.touch', 'tech.hands-together'], ['kim-2021']),
   sk('read.positions-b', 3, 'G position', 'Reads and plays with the right hand from the G above middle C and the left hand from the G below it.', 'app', ['read.positions-a', 'read.intervals'], ['rcm-prep-b']),
   sk('read.hands-split', 3, 'A tune shared between the hands', 'Reads a melody that passes from one hand to the other on the grand staff.', 'app', ['read.positions-a'], ['rcm-prep-b', 'rcm-1']),
   sk('read.hands-together', 3, 'Reading both staves', 'Reads both staves at once in a hands-together piece.', 'app', ['read.grand-staff', 'tech.hands-together']),
@@ -205,7 +205,7 @@ export const SKILLS: Skill[] = [
   sk('tech.chromatic', 4, 'The chromatic scale', 'Plays a one-octave chromatic scale from C, each hand alone, at quarter note = 69.', 'app', ['tech.thumb-under', 'theory.half-whole'], ['rcm-1']),
   sk('tech.arpeggios', 4, 'One-octave arpeggios', 'Plays G major and A minor arpeggios one octave, each hand alone, at quarter note = 58.', 'app', ['tech.broken-triads', 'tech.thumb-under'], ['abrsm-1']),
   sk('tech.triads-l1', 4, 'Tonic triads in six keys', 'Plays broken and solid tonic triads with inversions in C, G and F major and A, E and D minor, each hand alone.', 'app', ['tech.broken-triads', 'theory.relative-minor'], ['rcm-1']),
-  sk('tech.pedal', 4, 'The sustain pedal', 'Changes the pedal just after each new harmony, so the sound joins without blurring.', 'midi', ['tech.legato']),
+  sk('tech.pedal', 4, 'The sustain pedal', 'Changes the pedal just after each new harmony, so the sound joins without blurring.', 'teacher', ['tech.legato']),
   sk('read.any-position', 4, 'Any five-finger position', 'Reads in any five-finger position and moves between positions within a piece.', 'app', ['read.positions-b', 'read.key-signatures'], ['abrsm-1']),
   sk('read.wide-range', 4, 'Ledger lines', 'Reads up to two ledger lines above and below each staff.', 'app', ['read.ledger-c']),
   sk('rhythm.dotted-quarter', 4, 'Dotted quarter and eighth', 'Plays a dotted quarter note and an eighth note in time.', 'app', ['rhythm.eighths', 'rhythm.ties'], ['rcm-1']),

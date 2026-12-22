@@ -102,23 +102,33 @@ The test set's songs hold 945 right notes and 112 wrong ones over 12 minutes, it
 
 ## Takes
 
-`npm run bench:takes` measures the other listener, `src/lib/takes`, which reads a finished recording against the score. It plays the 79 songs and exercises from the Iowa notes, as a phone would record them (half the rate, 16 bits), in the four conditions, and takes about half a minute:
+`npm run bench:takes` measures the other listener, `src/lib/takes`, which reads a finished recording against the score. It plays the 79 songs and exercises from the Iowa notes, as a phone would record them (half the rate, 16 bits), in the four conditions, and takes about a minute and a half on four cores:
 
 - **Faultless**: every note right, close to the written tempo.
-- **Learner**: 4% of the notes left out and 6% on a neighbouring key, at 80% of the tempo and wandering, with one stop of one to three seconds and one going back of up to seven chords.
+- **Learner**: 4% of the notes left out and 6% on a neighbouring key, at 80% of the tempo and wandering, each chord landing unevenly by 30 ms (one standard deviation), with one stop of one to three seconds and one going back of up to seven chords.
 - **Flat**: the pieces with dynamics or articulation marks, played at one level, with slurs broken and staccato held.
+- **Uneven**: every key right, at 90% of the tempo and wandering less, each chord landing unevenly by 30 ms. In the quiet and the noisy room.
+- **Misread**: the same, with one rhythm wrong from beginning to end, in each piece that has it twice or more: eighths played as quarters, dotted rhythms played even, half notes held for one beat, longer notes a beat short, or rests skipped.
 
 | | clean, quiet room, noisy room, far |
 | --- | --- |
 | Faultless: right notes read as right | 97.1%, 97.6%, 97.2%, 97.6% |
 | Faultless: read as missed or wrong | 0.8%, 0.5%, 1.0%, 0.5% |
 | Faultless: accuracy of the worst-read piece | 95.2%, 96.2%, 90.0%, 96.2% |
-| Learner: right notes read as missed or wrong | 0.8%, 0.7%, 1.0%, 0.7% |
-| Learner: notes left out, read as right | 5.2%, 4.1%, 7.2%, 4.1% |
-| Learner: wrong keys, read as right | 13.5%, 9.9%, 7.8%, 10.6% |
-| Learner: wrong keys named | 56.7%, 61.0%, 58.9%, 61.0% |
-| Learner: stops found, of 79 | 69, 69, 68, 69 |
+| Learner: right notes read as missed or wrong | 0.5%, 0.5%, 0.8%, 0.5% |
+| Learner: notes left out, read as right | 5.2%, 5.2%, 3.1%, 5.2% |
+| Learner: wrong keys, read as right | 6.4%, 7.1%, 5.7%, 5.7% |
+| Learner: wrong keys named | 44.7%, 46.1%, 46.8%, 46.8% |
+| Learner: goings back found, of 71 | 50, 51, 53, 52 |
+| Learner: stops found, of 79 | 69, 67, 68, 68 |
 | Marks played as written, read so: dynamics, accents, staccato, legato (all conditions) | 94.3%, 100%, 97.9%, 100% |
 | Marks ignored, read as played: dynamics, accents, staccato, legato (all conditions) | 33.3%, 50.0%, 0.0%, 2.8% |
+| Steps from one chord to the next read as in time: faultless, learner, uneven | 100%, 99.0%, 99.3% |
+| Good runs of a piece: faultless, uneven | 316 of 316, 154 of 158 |
+| Eighths as quarters: still a good run, the length named | 0 of 50, 21 |
+| Dotted rhythms even: still a good run, the length named | 1 of 14, 13 |
+| Half notes for one beat: still a good run, the length named | 0 of 60, 59 |
+| Long notes a beat short: still a good run, the length named | 2 of 10, 6 |
+| Rests skipped: still a good run, the length named | 2 of 8, 6 |
 
-The rest of the right notes are unsure: the recording can't tell them from another note struck with them, such as an octave, and they count neither way. The dynamic mark read wrong is a crescendo in Aura Lee: the Iowa recording of B4 is 12 dB louder than that of A4 at the same marking, which hides it. Loudness was checked on the MAESTRO performances: over passages of ten attacks, a change of 8 or more in key velocity shows as a change in level the right way in 97% or more, at about 3 dB for every 10.
+The rest of the right notes are unsure: the recording can't tell them from another note struck with them, such as an octave, and they count neither way. The dynamic mark read wrong is a crescendo in Aura Lee: the Iowa recording of B4 is 12 dB louder than that of A4 at the same marking, which hides it. Eighths played as quarters go unnamed where a scale has nothing else: that is the right rhythm at half the tempo, and too slow to be a good run. Rests skipped still pass in the triads, where every chord has one after it, and so do long notes cut short in When the Saints, which has one of each length. Loudness was checked on the MAESTRO performances: over passages of ten attacks, a change of 8 or more in key velocity shows as a change in level the right way in 97% or more, at about 3 dB for every 10.

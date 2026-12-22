@@ -5,6 +5,7 @@ import { activityById, partOf, type Activity, type Part } from '../content/activ
 import type { Lesson } from '../content/course';
 import { PATH, type Proof, type UnitPath } from '../content/path';
 import type { TouchResult } from './practice/touch';
+import type { Rhythm } from './takes/rhythm';
 import type { Look, View } from './video/views';
 
 /** Something is proven by good runs on this many different days. */
@@ -74,15 +75,26 @@ export interface Played {
   /** Stops and goings back. */
   breaks: number;
   touch: TouchResult;
+  /** The notes that came in time, and whether a length was misread throughout; left out where it can't be told. */
+  rhythm?: Pick<Rhythm, 'right' | 'total' | 'misread'>;
 }
 
-/** Least share of right notes, and least tempo over the written one, for a good run. */
-export const GOOD = { accuracy: 0.9, tempo: 0.85, touch: 0.6 };
+/** Least share of right notes and of notes in time, and least tempo over the written one, for a good run. */
+export const GOOD = { accuracy: 0.9, rhythm: 0.9, tempo: 0.85, touch: 0.6 };
 /** Reading at sight asks for keeping going more than for every note. */
-export const GOOD_SIGHT = { accuracy: 0.8, tempo: 0.6 };
+export const GOOD_SIGHT = { accuracy: 0.8, rhythm: 0.75, tempo: 0.6 };
 
 /** Stops and goings back a good run may have: one in music, none in an exercise. */
 export const breaksAllowed = (sort: 'piece' | 'exercise' | 'technique' | 'sight') => (sort === 'piece' || sort === 'sight' ? 1 : 0);
+
+/** Notes that may come early or late in a good run: always one. */
+export const unevenAllowed = (total: number, sort: 'piece' | 'exercise' | 'technique' | 'sight') =>
+  Math.max(1, Math.floor((1 - (sort === 'sight' ? GOOD_SIGHT : GOOD).rhythm) * total + 1e-9));
+
+/** Whether a take kept its rhythm well enough for a good run. At sight a length may be misread, if few notes have it. */
+export function heldRhythm(r: Played['rhythm'], sort: 'piece' | 'exercise' | 'technique' | 'sight'): boolean {
+  return !r || (r.total - r.right <= unevenAllowed(r.total, sort) && (sort === 'sight' || !r.misread));
+}
 
 export function touchShare(touch: TouchResult): number | null {
   const tallies = Object.values(touch).filter((t) => t !== undefined);
@@ -90,15 +102,21 @@ export function touchShare(touch: TouchResult): number | null {
   return total ? tallies.reduce((s, t) => s + t.right, 0) / total : null;
 }
 
-/** A take as a run: its score runs from 1, faultless, to 0 at half the notes wrong, less for breaks, a slow tempo and marks ignored. */
+/** A take as a run: its score runs from 1, faultless, to 0 at half the notes wrong or out of time, less for breaks, a slow tempo and marks ignored. */
 export function runOfTake(p: Played, sort: 'piece' | 'exercise' | 'technique' | 'sight'): Run {
   const least = sort === 'sight' ? GOOD_SIGHT : GOOD;
   const touch = touchShare(p.touch);
   const slow = Math.max(0, least.tempo - p.tempo);
-  const score = 1 - 2 * (1 - p.accuracy) - Math.min(0.3, 0.07 * p.breaks) - Math.min(0.3, slow) - (touch === null ? 0 : 0.15 * (1 - touch));
+  const uneven = p.rhythm ? 1 - p.rhythm.right / p.rhythm.total : 0;
+  const score = 1 - 2 * (1 - p.accuracy) - 2 * uneven - Math.min(0.3, 0.07 * p.breaks) - Math.min(0.3, slow) - (touch === null ? 0 : 0.15 * (1 - touch));
   return {
     score: Math.max(0, Math.min(1, score)),
-    good: p.accuracy >= least.accuracy && p.tempo >= least.tempo && p.breaks <= breaksAllowed(sort) && (sort === 'sight' || touch === null || touch >= GOOD.touch),
+    good:
+      p.accuracy >= least.accuracy &&
+      heldRhythm(p.rhythm, sort) &&
+      p.tempo >= least.tempo &&
+      p.breaks <= breaksAllowed(sort) &&
+      (sort === 'sight' || touch === null || touch >= GOOD.touch),
   };
 }
 
@@ -260,18 +278,19 @@ export type SkillState = 'ahead' | 'learning' | 'proven' | 'teacher' | 'filmed';
 
 /**
  * Where a skill stands. One the path proves counts once a proof of it is proven, one only a
- * teacher can judge once a teacher marks it secure, and any other with its lesson. 'filmed'
- * is a teacher's skill that has come out right on video and waits for the teacher.
+ * teacher can judge once a teacher marks it secure or signs off a proof of it, and any other
+ * with its lesson. 'filmed' is a teacher's skill that has come out right on video and waits
+ * for the teacher.
  */
 export function skillState(s: JourneyState, skill: { id: string; judge: string }, secure: (id: string) => boolean): SkillState {
   if (secure(skill.id)) return 'proven';
   const taught = PATH.some((u) => u.unit.lessons.some((l) => l.teaches.includes(skill.id) && isDone(s, l.id)));
   const proofs = PATH.flatMap((u) => u.proofs.filter((p) => p.skills.includes(skill.id)));
-  if (proofs.some((p) => proofStatus(s, p).state === 'proven')) return 'proven';
+  const forTeacher = skill.judge === 'teacher';
+  if (proofs.some((p) => (forTeacher ? s.signed[p.id] : proofStatus(s, p).state === 'proven'))) return 'proven';
   if (!taught) return 'ahead';
-  if (proofs.length) return 'learning';
-  if (skill.judge !== 'teacher') return 'proven';
-  return FILMED[skill.id]?.every((v) => rightOnFilm(s.looks, v) >= GOOD_DAYS) ? 'filmed' : 'teacher';
+  if (forTeacher) return FILMED[skill.id]?.every((v) => rightOnFilm(s.looks, v) >= GOOD_DAYS) ? 'filmed' : 'teacher';
+  return proofs.length ? 'learning' : 'proven';
 }
 
 // Tests -----------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../content/course';
 import { PATH, pathOf } from '../content/path';
+import { skillById } from '../content/skills';
 import {
   GOOD_DAYS,
   MARKS,
@@ -73,6 +74,19 @@ describe('proving', () => {
     const s = { ...finish(empty(), 'white-keys'), signed: { 'white-keys': day(3) } };
     expect(proofStatus(s, white)).toMatchObject({ state: 'proven', signed: day(3) });
   });
+
+  it('leaves what the app can’t hear to the teacher, whatever the runs show', () => {
+    const state = (id: string) => skillState(s, skillById(id)!, () => false);
+    let s = empty();
+    expect(state('tech.balance')).toBe('ahead');
+    s = finish(finish(s, 'hairpins'), 'pedal');
+    for (const d of [0, 1, 2]) s = run(run(s, 'ex-balance', GOOD, day(d)), 'canon-in-c', GOOD, day(d));
+    expect(state('tech.balance')).toBe('teacher');
+    expect(state('tech.pedal')).toBe('teacher');
+    expect(skillState(s, skillById('tech.pedal')!, () => true)).toBe('proven');
+    s = { ...s, signed: { balance: day(3) } };
+    expect(state('tech.balance')).toBe('proven');
+  });
 });
 
 describe('opening lessons and units', () => {
@@ -130,6 +144,11 @@ describe('judging runs', () => {
     expect(runOfTake({ ...take, breaks: 1 }, 'exercise').good).toBe(false);
     expect(runOfTake({ ...take, breaks: 1 }, 'piece').good).toBe(true);
     expect(runOfTake({ ...take, breaks: 2 }, 'piece').good).toBe(false);
+    expect(runOfTake({ ...take, rhythm: { right: 36, total: 40 } }, 'exercise').good).toBe(true);
+    expect(runOfTake({ ...take, rhythm: { right: 35, total: 40 } }, 'exercise').good).toBe(false);
+    expect(runOfTake({ ...take, rhythm: { right: 4, total: 5 } }, 'exercise').good).toBe(true);
+    const misread = { beats: 2, written: 'note' as const, long: false, at: 0 };
+    expect(runOfTake({ ...take, rhythm: { right: 38, total: 40, misread } }, 'exercise').good).toBe(false);
   });
 
   it('asks for the marks of a piece that has them', () => {

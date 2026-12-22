@@ -73,6 +73,22 @@ describe('reading a take', () => {
     }
   });
 
+  it('hears a rhythm played wrong, though every key is right', () => {
+    const tune = scoreOf(def('C4q D4 E4h | F4q E4 D4h | E4q F4 G4h | C4w'));
+    const keys = [60, 62, 64, 65, 64, 62, 64, 65, 67, 60];
+    const play = (beats: number[]) => {
+      let at = 0;
+      const notes = keys.map((midi, i) => ({ midi, at: (at += i ? beats[i - 1] : 0), dur: 0.95 * (beats[i] ?? 4) }));
+      return read(record(notes), tune, 100);
+    };
+    expect(play([1, 1, 2, 1, 1, 2, 1, 1, 2])).toMatchObject({ accuracy: 1, stops: [], rhythm: { right: 9, total: 9, off: [] } });
+    const halves = play([1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(halves).toMatchObject({ accuracy: 1, stops: [], rhythm: { misread: { beats: 2, written: 'note', long: false, at: 2 } } });
+    // The tempo is the one the other notes keep.
+    expect(halves.bpm).toBeGreaterThan(90);
+    expect(halves.bpm).toBeLessThan(110);
+  });
+
   it('finds a stop and where it was', () => {
     const r = read(record(plain().map((n, i) => ({ ...n, at: n.at + (i >= 8 ? 3 : 0) }))), scoreOf(TUNE), 100);
     expect(r.accuracy).toBe(1);
