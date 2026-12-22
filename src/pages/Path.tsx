@@ -125,7 +125,7 @@ const title = (u: UnitPath, lesson: string) => `“${u.unit.lessons.find((l) => 
 
 function stateText(s: ProofStatus): string {
   if (s.signed) return `Signed off by your teacher ${shortDate(s.signed)}`;
-  if (s.state === 'proven') return `Proven · comes back ${shortDate(s.due!)}`;
+  if (s.state === 'proven') return s.due! > dayKey() ? `Proven · comes back ${shortDate(s.due!)}` : 'Proven · due for review';
   return s.days ? `Right on ${Math.min(3, s.days)} of 3 days` : 'Not played right yet';
 }
 

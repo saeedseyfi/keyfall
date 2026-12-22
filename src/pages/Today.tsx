@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { activityById } from '../content/activities';
 import { BEYOND, PATH } from '../content/path';
-import { currentUnit, pieceStatus, unitStatus } from '../lib/journey';
+import { currentUnit, pieceStatus, satToday, unitStatus } from '../lib/journey';
 import { dayKey, streakOf, updateTeacher, useProgress, useSettings, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
 import { FreezeIcon, PlayIcon } from '../ui/Icons';
@@ -89,15 +89,14 @@ function Where({ progress }: { progress: Progress }) {
     );
   }
   const s = unitStatus(progress, u);
+  const next = satToday(progress, u, dayKey()) ? 'Its test opens again tomorrow' : 'Ready for its test';
   return (
     <a className="stat" href="#path">
       <span className="stat-label">
         Unit {PATH.indexOf(u) + 1} of {PATH.length}
       </span>
       <span className="stat-value small">{u.unit.title}</span>
-      <span className="muted">
-        {s.state === 'ready' ? 'Ready for its test' : `${s.proven} of ${s.asked} proven`}
-      </span>
+      <span className="muted">{s.state === 'ready' ? next : `${s.proven} of ${s.asked} proven`}</span>
     </a>
   );
 }
