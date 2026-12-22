@@ -130,6 +130,11 @@ describe('judging runs', () => {
     expect(runOfTake({ ...take, breaks: 1 }, 'exercise').good).toBe(false);
     expect(runOfTake({ ...take, breaks: 1 }, 'piece').good).toBe(true);
     expect(runOfTake({ ...take, breaks: 2 }, 'piece').good).toBe(false);
+    expect(runOfTake({ ...take, rhythm: { right: 36, total: 40 } }, 'exercise').good).toBe(true);
+    expect(runOfTake({ ...take, rhythm: { right: 35, total: 40 } }, 'exercise').good).toBe(false);
+    expect(runOfTake({ ...take, rhythm: { right: 4, total: 5 } }, 'exercise').good).toBe(true);
+    const misread = { beats: 2, written: 'note' as const, long: false, at: 0 };
+    expect(runOfTake({ ...take, rhythm: { right: 38, total: 40, misread } }, 'exercise').good).toBe(false);
   });
 
   it('asks for the marks of a piece that has them', () => {

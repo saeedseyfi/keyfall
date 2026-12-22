@@ -50,7 +50,7 @@ npm run bench:takes                               # benchmark of reading finishe
 
 ### Playing for real
 - src/ui/Perform.tsx shows the music as a page, clicks one bar, then records in silence. src/lib/takes/place.ts follows the keys heard to turn the page and to tell when the player has finished.
-- `Ear` (src/lib/takes/hear.ts) finds the attacks in the finished recording and what each added to the sound; for MIDI, `keysSource` (keys.ts) takes the presses. follow.ts aligns the attacks with the score's chords by dynamic programming, allowing for stops, steps back, wrong and missing notes, and judge.ts turns that into a verdict for each note, the tempo, the breaks and the touch. report.ts says what a good run still needs and the one thing to work on.
+- `Ear` (src/lib/takes/hear.ts) finds the attacks in the finished recording and what each added to the sound; for MIDI, `keysSource` (keys.ts) takes the presses. follow.ts aligns the attacks with the score's chords by dynamic programming, allowing for stops, steps back, wrong and missing notes, and judge.ts turns that into a verdict for each note, the tempo, the breaks and the touch. rhythm.ts judges how long each step from one chord to the next took, beside the player's own beat around it, and names a length misread all through (`misread`), which no good run may have except at sight. report.ts says what a good run still needs and the one thing to work on.
 - src/lib/takes/library.ts keeps takes and films in IndexedDB: what each showed for good, and the sound or video of the latest ones only.
 
 ### Inputs

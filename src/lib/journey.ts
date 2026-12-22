@@ -5,6 +5,7 @@ import { activityById, partOf, type Activity, type Part } from '../content/activ
 import type { Lesson } from '../content/course';
 import { PATH, type Proof, type UnitPath } from '../content/path';
 import type { TouchResult } from './practice/touch';
+import type { Rhythm } from './takes/rhythm';
 import type { Look, View } from './video/views';
 
 /** Something is proven by good runs on this many different days. */
@@ -74,15 +75,26 @@ export interface Played {
   /** Stops and goings back. */
   breaks: number;
   touch: TouchResult;
+  /** The notes that came in time, and whether a length was misread throughout; left out where it can't be told. */
+  rhythm?: Pick<Rhythm, 'right' | 'total' | 'misread'>;
 }
 
-/** Least share of right notes, and least tempo over the written one, for a good run. */
-export const GOOD = { accuracy: 0.9, tempo: 0.85, touch: 0.6 };
+/** Least share of right notes and of notes in time, and least tempo over the written one, for a good run. */
+export const GOOD = { accuracy: 0.9, rhythm: 0.9, tempo: 0.85, touch: 0.6 };
 /** Reading at sight asks for keeping going more than for every note. */
-export const GOOD_SIGHT = { accuracy: 0.8, tempo: 0.6 };
+export const GOOD_SIGHT = { accuracy: 0.8, rhythm: 0.75, tempo: 0.6 };
 
 /** Stops and goings back a good run may have: one in music, none in an exercise. */
 export const breaksAllowed = (sort: 'piece' | 'exercise' | 'technique' | 'sight') => (sort === 'piece' || sort === 'sight' ? 1 : 0);
+
+/** Notes that may come early or late in a good run: always one. */
+export const unevenAllowed = (total: number, sort: 'piece' | 'exercise' | 'technique' | 'sight') =>
+  Math.max(1, Math.floor((1 - (sort === 'sight' ? GOOD_SIGHT : GOOD).rhythm) * total + 1e-9));
+
+/** Whether a take kept its rhythm well enough for a good run. At sight a length may be misread, if few notes have it. */
+export function heldRhythm(r: Played['rhythm'], sort: 'piece' | 'exercise' | 'technique' | 'sight'): boolean {
+  return !r || (r.total - r.right <= unevenAllowed(r.total, sort) && (sort === 'sight' || !r.misread));
+}
 
 export function touchShare(touch: TouchResult): number | null {
   const tallies = Object.values(touch).filter((t) => t !== undefined);
@@ -90,15 +102,21 @@ export function touchShare(touch: TouchResult): number | null {
   return total ? tallies.reduce((s, t) => s + t.right, 0) / total : null;
 }
 
-/** A take as a run: its score runs from 1, faultless, to 0 at half the notes wrong, less for breaks, a slow tempo and marks ignored. */
+/** A take as a run: its score runs from 1, faultless, to 0 at half the notes wrong or out of time, less for breaks, a slow tempo and marks ignored. */
 export function runOfTake(p: Played, sort: 'piece' | 'exercise' | 'technique' | 'sight'): Run {
   const least = sort === 'sight' ? GOOD_SIGHT : GOOD;
   const touch = touchShare(p.touch);
   const slow = Math.max(0, least.tempo - p.tempo);
-  const score = 1 - 2 * (1 - p.accuracy) - Math.min(0.3, 0.07 * p.breaks) - Math.min(0.3, slow) - (touch === null ? 0 : 0.15 * (1 - touch));
+  const uneven = p.rhythm ? 1 - p.rhythm.right / p.rhythm.total : 0;
+  const score = 1 - 2 * (1 - p.accuracy) - 2 * uneven - Math.min(0.3, 0.07 * p.breaks) - Math.min(0.3, slow) - (touch === null ? 0 : 0.15 * (1 - touch));
   return {
     score: Math.max(0, Math.min(1, score)),
-    good: p.accuracy >= least.accuracy && p.tempo >= least.tempo && p.breaks <= breaksAllowed(sort) && (sort === 'sight' || touch === null || touch >= GOOD.touch),
+    good:
+      p.accuracy >= least.accuracy &&
+      heldRhythm(p.rhythm, sort) &&
+      p.tempo >= least.tempo &&
+      p.breaks <= breaksAllowed(sort) &&
+      (sort === 'sight' || touch === null || touch >= GOOD.touch),
   };
 }
 

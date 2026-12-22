@@ -1,9 +1,9 @@
 // The music as a page to play from, without a cursor or colours, and the same page after a
-// take: what was missed or played wrong, where the player stopped or went back, and a cursor
-// that follows the recording.
+// take: what was missed or played wrong, what came early or late, where the player stopped or
+// went back, and a cursor that follows the recording.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keyName } from '../lib/music/theory';
-import type { Score } from '../lib/music/score';
+import type { Score, ScoreNote } from '../lib/music/score';
 import type { Reading } from '../lib/takes/judge';
 import { BAR_GAP, type StaffLayout } from '../lib/notation/layout';
 import { renderItems } from './SheetView';
@@ -22,8 +22,9 @@ interface Props {
   label: string;
 }
 
-/** Room above and below each system for names and marks, in staff spaces. */
+/** Room above and below each system for names and marks, in staff spaces, and more for arrows over the names. */
 const LANE = 1.6;
+const ARROWS = 1.6;
 /** The sheet's own padding, above and below, in pixels. */
 const PADDING = 16;
 
@@ -31,7 +32,8 @@ export function TakeSheet({ score, showFingers, letters = false, reading, beat, 
   const [wrap, { width }] = useSize<HTMLDivElement>();
   const [page, setPage] = useState(0);
   const cursor = useRef<HTMLDivElement>(null);
-  const lane = letters || reading ? LANE : 0;
+  const crowded = !!reading?.rhythm?.off.length && reading.notes.some((n) => n.verdict === 'wrong');
+  const lane = letters || reading ? LANE + (crowded ? ARROWS : 0) : 0;
   // The music fits the page it stands on, or in a report about a screen.
   useEffect(() => {
     const on = place && wrap.current?.parentElement;
@@ -99,7 +101,7 @@ export function TakeSheet({ score, showFingers, letters = false, reading, beat, 
           <svg key={sys.from} className="sheet-music" width={width} height={height + 2 * pad} viewBox={`0 ${-pad} ${width} ${height + 2 * pad}`}>
             {music}
             {letters && <Names sys={sys} score={score} />}
-            {reading && <Marks sys={sys} score={score} reading={reading} verdicts={verdicts} />}
+            {reading && <Marks sys={sys} score={score} reading={reading} verdicts={verdicts} top={-pad} />}
           </svg>
         );
       })}
@@ -135,28 +137,41 @@ function Names({ sys, score }: { sys: System; score: Score }) {
   );
 }
 
-function Marks({ sys, score, reading, verdicts }: { sys: System; score: Score; reading: Reading; verdicts: Map<number, Reading['notes'][number]> }) {
+function Marks({ sys, score, reading, verdicts, top }: { sys: System; score: Score; reading: Reading; verdicts: Map<number, Reading['notes'][number]>; top: number }) {
   const { sp, staves, height } = sys.layout;
   const heads = new Map(sys.items.flatMap((it) => (it.t === 'glyph' && it.note !== undefined && it.name.startsWith('notehead') ? [[it.note, it] as const] : [])));
   // The lanes: above everything, bar numbers too, and below everything.
   const above = -0.3 * sp;
   const below = height + 1.1 * sp;
+  const place = (n: ScoreNote) => {
+    const head = heads.get(n.id);
+    return head && { x: head.x + 0.6 * sp, y: head.y };
+  };
   return (
     <>
+      {reading.rhythm?.off
+        .filter((o) => inside(sys, o.to))
+        .map((o) => {
+          const x = score.notes.filter((n) => Math.abs(n.start - o.to) < 1e-6).map(place).find((p) => p)?.x;
+          if (x === undefined) return null;
+          // Points left over a note that came early, and right over a late one.
+          const way = (o.took < o.to - o.from ? -1 : 1) * sp;
+          const [tip, y] = [x + 0.9 * way, top + 0.8 * sp];
+          return <path key={o.from} className="timing" d={`M${x - 0.9 * way} ${y}H${tip}M${tip - 0.6 * way} ${y - 0.6 * sp}L${tip} ${y}L${tip - 0.6 * way} ${y + 0.6 * sp}`} />;
+        })}
       {staves.map((staff) => {
         const y = staves.length > 1 && staff.hand === 'L' ? below : above;
         return score.notes
           .filter((n) => n.hand === staff.hand && inside(sys, n.start))
           .map((n) => {
             const v = verdicts.get(n.id);
-            const head = heads.get(n.id);
-            if (!head || !v || v.verdict === 'right' || v.verdict === 'unsure') return null;
-            const x = head.x + 0.6 * sp;
+            const at = place(n);
+            if (!at || !v || v.verdict === 'right' || v.verdict === 'unsure') return null;
             return (
               <g key={n.id} className="slip">
-                <circle cx={x} cy={head.y} r={1.05 * sp} />
+                <circle cx={at.x} cy={at.y} r={1.05 * sp} />
                 {v.verdict === 'wrong' && (
-                  <text x={x} y={y}>
+                  <text x={at.x} y={y}>
                     {keyName(v.played!, 'letters', score.keyFifths)}
                   </text>
                 )}

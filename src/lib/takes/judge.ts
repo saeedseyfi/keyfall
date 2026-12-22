@@ -1,10 +1,12 @@
-// Reads a take against the score: which notes were right, missed or played wrong, how the
-// tempo held, where the player stopped or went back, and how loud each chord came out.
+// Reads a take against the score: which notes were right, missed or played wrong, whether they
+// came in time, how the tempo held, where the player stopped or went back, and how loud each
+// chord came out.
 import { related } from '../input/comb';
 import type { Score } from '../music/score';
 import { judgeTouch, type Touch, type TouchResult } from '../practice/touch';
 import { chordsOf, follow, pace, unlike, type Chord, type Match, type Struck } from './follow';
 import type { Found } from './hear';
+import { beatOf, judgeRhythm, type Rhythm, type Step } from './rhythm';
 
 /** What a take is read from: a recording (`Ear`) or the keys of a MIDI keyboard. */
 export interface Source {
@@ -55,6 +57,8 @@ export interface Reading {
   restarts: { from: number; to: number }[];
   /** How the marked dynamics and articulation came out. */
   touch: TouchResult;
+  /** Whether the notes came in time with one another; left out when there are too few, and of takes from before this was judged. */
+  rhythm?: Rhythm;
 }
 
 /** Least share of the attack's strongest key for an expected key to be there. */
@@ -214,6 +218,20 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
       if (over > 0.8 * typical + 0.35) stops.push({ beat: to, seconds: over });
     }
   }
+  // The rhythm, by the chords whose attack was heard: the time of one looked for afterwards is a guess.
+  const steps: Step[] = [];
+  const struck = placed.filter((p) => p.attacks.length > 0);
+  for (let k = 1; k < struck.length; k++) {
+    const [a, b] = [struck[k - 1], struck[k]];
+    const { beat: from, notes: begun } = chords[a.chord];
+    const to = chords[b.chord].beat;
+    if (to <= from || stops.some((s) => s.beat > from && s.beat <= to)) continue;
+    const ends = begun.map((n) => n.start + n.dur - to);
+    const written = b.chord !== a.chord + 1 ? null : ends.some((e) => Math.abs(e) < 1e-6) ? 'note' : ends.every((e) => e < 0) ? 'rest' : null;
+    steps.push({ from, to, seconds: b.at - a.at, written });
+  }
+  const beat = beatOf(steps, 60 / bpm);
+
   // Touch: from the keys themselves, or by ear from how loud each chord was and when it died away.
   const touch = new Map<number, Touch>();
   // Each key of a chord adds its share: two struck alike sound 3 dB louder than one.
@@ -253,9 +271,10 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
     extra,
     chords: placed.map((p) => ({ beat: chords[p.chord].beat, at: p.at, db: p.db })),
     accuracy: judged > 0 ? right / judged : count('unsure') ? 1 : 0,
-    bpm: placed.length > 1 ? 60 / typical : null,
+    bpm: placed.length > 1 ? 60 / (beat ?? typical) : null,
     stops,
     restarts,
     touch: judgeTouch(score, touch, typical * 1000, !source.struck),
+    ...(beat ? { rhythm: judgeRhythm(steps, beat, score.length - score.measureBeats) } : {}),
   };
 }

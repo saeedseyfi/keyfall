@@ -1,15 +1,17 @@
 // What a reading of a take means for the player: where it went wrong, bar by bar, the one
 // thing to work on first, and where the music was at each moment of the recording.
-import { GOOD, GOOD_SIGHT, breaksAllowed, runOfTake, touchShare, type Run } from '../journey';
+import { GOOD, GOOD_SIGHT, breaksAllowed, heldRhythm, runOfTake, touchShare, unevenAllowed, type Run } from '../journey';
 import { measureAt } from '../music/parse';
 import type { Score } from '../music/score';
 import { keyName } from '../music/theory';
 import { clickUnit } from '../practice/session';
 import type { Reading } from './judge';
+import type { Misread, Rhythm } from './rhythm';
 
 export type Sort = 'piece' | 'exercise' | 'technique' | 'sight';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** How one bar went. */
 export interface BarReport {
@@ -40,7 +42,7 @@ export function barsOf(score: Score, r: Reading): BarReport[] {
 export const tempoShare = (r: Reading, bpm: number) => (r.bpm ? r.bpm / bpm : 1);
 
 export function runOf(r: Reading, bpm: number, sort: Sort): Run {
-  return runOfTake({ accuracy: r.accuracy, tempo: tempoShare(r, bpm), breaks: r.stops.length + r.restarts.length, touch: r.touch }, sort);
+  return runOfTake({ accuracy: r.accuracy, tempo: tempoShare(r, bpm), breaks: r.stops.length + r.restarts.length, touch: r.touch, rhythm: r.rhythm }, sort);
 }
 
 /** One thing a good run needs, and how this one did. */
@@ -52,6 +54,27 @@ export interface Need {
 
 /** A tempo in quarter notes a minute as the beats a player counts: dotted quarters in 6/8. */
 export const counted = (score: Score, bpm: number) => Math.round(bpm / clickUnit(score.time));
+
+/** A length as a player reads it, in beats of a quarter note. */
+const LENGTHS: Record<string, string> = {
+  0.25: 'sixteenth notes',
+  0.5: 'eighth notes',
+  0.75: 'dotted eighth notes',
+  1: 'quarter notes',
+  1.5: 'dotted quarter notes',
+  2: 'half notes',
+  3: 'dotted half notes',
+  4: 'whole notes',
+};
+
+const lengthName = (m: Misread) => (m.written === 'rest' ? 'rests' : (LENGTHS[m.beats] ?? 'tied notes'));
+
+function rhythmNeed(r: Rhythm, sort: Sort): Need {
+  const met = heldRhythm(r, sort);
+  if (r.misread && !met) return { text: capital(`${lengthName(r.misread)} too ${r.misread.long ? 'long' : 'short'}`), need: 'as long as written', met };
+  const allowed = unevenAllowed(r.total, sort);
+  return { text: r.off.length ? `${plural(r.off.length, 'note')} early or late` : 'No notes early or late', need: allowed === 1 ? 'one at most' : `${allowed} at most`, met };
+}
 
 export function needsOf(score: Score, r: Reading, bpm: number, sort: Sort): Need[] {
   const least = sort === 'sight' ? GOOD_SIGHT : GOOD;
@@ -66,6 +89,7 @@ export function needsOf(score: Score, r: Reading, bpm: number, sort: Sort): Need
       met: breaks <= allowed,
     },
   ];
+  if (r.rhythm) out.splice(1, 0, rhythmNeed(r.rhythm, sort));
   if (r.bpm) out.push({ text: `${counted(score, r.bpm)} beats a minute`, need: `at least ${counted(score, bpm * least.tempo)}`, met: r.bpm >= bpm * least.tempo });
   if (share !== null && sort !== 'sight') out.push({ text: touchLines(r).join(', '), need: `at least ${Math.round(GOOD.touch * 100)}%`, met: share >= GOOD.touch });
   return out;
@@ -93,13 +117,46 @@ const MARK_TIPS = {
   legato: 'Hold each key until the next one is down.',
 } as const;
 
+/** How long a length lasts, as it is counted: 1 to 6 in 6/8, else in beats. */
+function counts(score: Score, beats: number): string {
+  const [n, unit] = score.time[1] === 8 ? [2 * beats, 'count'] : [beats, 'beat'];
+  const parts: Record<string, string> = { 0.25: `a quarter of a ${unit}`, 0.5: `half a ${unit}`, 0.75: `three quarters of a ${unit}`, 1.5: `a ${unit} and a half` };
+  return parts[n] ?? plural(n, unit);
+}
+
+/** What to do about the rhythm: a length misread all through, or else the bar with the most notes out of time. */
+function rhythmAdvice(score: Score, r: Rhythm, once: boolean): Advice | null {
+  const barOf = (beat: number) => score.measures[measureAt(score, beat + 1e-6)].number;
+  const m = r.misread;
+  if (m) {
+    const how = m.written === 'rest' ? 'Count on through each rest' : `Each lasts ${counts(score, m.beats)}`;
+    return {
+      text: `You went on too ${m.long ? 'late' : 'soon'} after the ${lengthName(m)}. ${how}${once ? '' : ': clap the rhythm as you count aloud, then play it'}.`,
+      bars: [Math.max(1, barOf(m.at)), Math.max(1, barOf(m.at + m.beats))],
+    };
+  }
+  const byBar = new Map<number, Rhythm['off']>();
+  for (const o of r.off) if (barOf(o.to) > 0) byBar.set(barOf(o.to), [...(byBar.get(barOf(o.to)) ?? []), o]);
+  const [worst] = [...byBar].sort((a, b) => b[1].length - a[1].length);
+  if (!worst) return null;
+  const [bar, off] = worst;
+  const at = score.notes.filter((n) => Math.abs(n.start - off[0].to) < 1e-6);
+  const which = at.length === 1 ? `the ${keyName(at[0].midi, 'letters', score.keyFifths)}` : 'a chord';
+  const what = off.length > 1 ? `${off.length} notes came early or late` : `${which} came ${off[0].took < off[0].to - off[0].from ? 'early' : 'late'}`;
+  return {
+    text: `Bar ${bar}: ${what}.${once ? '' : ' Clap it as you count aloud, then play it slowly until it’s right three times running.'}`,
+    bars: [Math.max(1, barOf(off[0].from)), bar],
+  };
+}
+
 /**
  * The one thing to work on first. What good pianists do comes first here: find the spot that
- * went wrong exactly, and mend that before playing the whole piece again. Music played `once`,
- * in a test or at sight, isn't practised afterwards, so there it only says what to work on, or
- * nothing.
+ * went wrong exactly, and mend that before playing the whole piece again. A length misread
+ * goes before slips, as it would be practised in, and so does an uneven rhythm where the rest
+ * was good enough. Music played `once`, in a test or at sight, isn't practised afterwards, so
+ * there it only says what to work on, or nothing.
  */
-export function adviceFor(score: Score, r: Reading, bpm: number, once = false): Advice | null {
+export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, once = false): Advice | null {
   const heard = r.notes.filter((n) => n.verdict !== 'missed').length;
   if (heard < 0.25 * r.notes.length) {
     return { text: `Keyfall heard only a few of the notes. Check that it can hear the piano${once ? '' : ', then play the piece again'}.` };
@@ -110,6 +167,10 @@ export function adviceFor(score: Score, r: Reading, bpm: number, once = false): 
   const bars = barsOf(score, r).filter((b) => b.number > 0);
   const slips = r.notes.filter((n) => n.verdict === 'missed' || n.verdict === 'wrong');
   if (r.accuracy < 0.6) return once ? null : { text: 'Too much of it is still new to play through. Go back to one hand at a time, slowly.' };
+  const breaks = r.stops.length + r.restarts.length;
+  const least = sort === 'sight' ? GOOD_SIGHT : GOOD;
+  const rhythm = r.rhythm ? rhythmAdvice(score, r.rhythm, once) : null;
+  if (rhythm && (r.rhythm!.misread || (!heldRhythm(r.rhythm, sort) && r.accuracy >= least.accuracy && breaks <= breaksAllowed(sort)))) return rhythm;
 
   if (slips.length) {
     // The same key missed again and again, wherever it is.
@@ -147,7 +208,6 @@ export function adviceFor(score: Score, r: Reading, bpm: number, once = false): 
       return { text: `Bar ${worst.number}: ${what}.${once ? '' : ` ${mend}`}`, bars: [from, to] };
     }
   }
-  const breaks = r.stops.length + r.restarts.length;
   if (breaks) {
     const worst = [...bars].sort((a, b) => b.breaks - a.breaks)[0];
     const from = Math.max(1, worst.number - 1);
@@ -168,7 +228,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, once = false): 
   if (missing && missing.t!.right / missing.t!.total < 0.7) {
     return { text: `Only ${missing.t!.right} of ${missing.t!.total} ${MARKS[missing.k]} could be heard. ${MARK_TIPS[missing.k]}` };
   }
-  return once ? null : { text: 'Nothing to mend. Leave it now and play it again on another day.' };
+  return rhythm ?? (once ? null : { text: 'Nothing to mend. Leave it now and play it again on another day.' });
 }
 
 /** How the marks came out, one line each, for those the piece has. */

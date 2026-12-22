@@ -1360,6 +1360,13 @@ a.lesson-row:hover {
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
 }
+.sheet .timing {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 .report {
   display: flex;
