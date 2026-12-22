@@ -2,8 +2,8 @@ import { activityById } from '../content/activities';
 import type { Lesson } from '../content/course';
 import { BEYOND, PATH, type Proof, type UnitPath } from '../content/path';
 import { STAGES } from '../content/skills';
-import { MARKS, currentUnit, gradeOf, lessonStatus, pieceStatus, proofStatus, unitStatus, type ProofStatus } from '../lib/journey';
-import { useProgress, type Progress } from '../lib/store';
+import { MARKS, currentUnit, gradeOf, lessonStatus, pieceStatus, proofStatus, satToday, unitStatus, type ProofStatus } from '../lib/journey';
+import { dayKey, useProgress, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
 import { CheckIcon, LockIcon } from '../ui/Icons';
 import { Days } from '../ui/Outcome';
@@ -99,14 +99,22 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
       )}
       {s.state !== 'locked' && s.state !== 'passed' && (
         <div className="unit-test">
-          <p>
-            {s.state === 'ready'
-              ? 'Everything here is proven. The test decides.'
-              : 'Know all this already? Sit the test now. With a distinction the next unit opens at once.'}
-          </p>
-          <a className={`btn ${s.state === 'ready' ? 'primary' : ''}`} href={`#test-${u.unit.id}`}>
-            {s.state === 'ready' ? 'Take the test' : 'Test out'}
-          </a>
+          {satToday(progress, u, dayKey()) ? (
+            <p>
+              You sat the test today: {check.marks} of {MARKS.total}. Practise what it showed, then sit it again on another day.
+            </p>
+          ) : (
+            <>
+              <p>
+                {s.state === 'ready'
+                  ? 'Everything here is proven. The test decides.'
+                  : 'Know all this already? Sit the test now. With a distinction the next unit opens at once.'}
+              </p>
+              <a className={`btn ${s.state === 'ready' ? 'primary' : ''}`} href={`#test-${u.unit.id}`}>
+                {s.state === 'ready' ? 'Take the test' : 'Test out'}
+              </a>
+            </>
+          )}
         </div>
       )}
     </details>

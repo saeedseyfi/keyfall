@@ -320,8 +320,9 @@ export function signOff(id: string, signed: boolean, on = dayKey()) {
   });
 }
 
+/** Keeps a unit's test as it was sat, and ticks it off today's plan if it was due. */
 export function saveCheck(unit: string, check: Check) {
-  store.updateProgress((p) => ({ ...p, checks: { ...p.checks, [unit]: check } }));
+  store.updateProgress((p) => ({ ...p, checks: { ...p.checks, [unit]: check }, plan: ticked(p.plan, `test-${unit}`) }));
 }
 
 export function savePlan(plan: DayPlan) {
@@ -341,9 +342,11 @@ export function saveLook(look: Look) {
   }));
 }
 
+const ticked = (plan: DayPlan | null, id: string) => plan && { ...plan, blocks: plan.blocks.map((b) => (b.id === id ? { ...b, done: true } : b)) };
+
 /** Ticks a block of today's plan off. */
 export function finishBlock(id: string) {
-  store.updateProgress((p) => (p.plan ? { ...p, plan: { ...p.plan, blocks: p.plan.blocks.map((b) => (b.id === id ? { ...b, done: true } : b)) } } : p));
+  store.updateProgress((p) => ({ ...p, plan: ticked(p.plan, id) }));
 }
 
 export function updateTeacher(fn: (t: Teacher) => Teacher) {

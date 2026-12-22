@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { activityById } from '../content/activities';
 import { PATH, pathOf, type UnitPath } from '../content/path';
-import { MARKS, endsStage, gradeOf, marksFor, sitTest, testOf, unitStatus, type Check, type CheckItem } from '../lib/journey';
+import { MARKS, endsStage, gradeOf, marksFor, satToday, sitTest, testOf, unitStatus, type Check, type CheckItem } from '../lib/journey';
 import { back } from '../lib/router';
 import { dayKey, saveCheck, store, useProgress } from '../lib/store';
 import { Do, Screen } from '../ui/Do';
@@ -13,9 +13,12 @@ const PART = { piece: 'Pieces', technique: 'Technique', reading: 'Reading', ear:
 export function TestPage({ id }: { id: string }) {
   const u = pathOf(id);
   const progress = useProgress();
+  // As it was on opening the page: once the test is over, its marks are to be seen.
+  const [sat] = useState(() => !!u && satToday(store.progress, u, dayKey()));
   const leave = () => back('path');
   if (!u) return <NotThere what="This test doesn’t exist." onBack={leave} />;
   if (unitStatus(progress, u).state === 'locked') return <NotThere what={`This test opens with the unit “${u.unit.title}”.`} onBack={leave} />;
+  if (sat) return <NotThere what="You have sat this test today. Practise what it showed, then sit it again on another day." onBack={leave} />;
   return <TestRunner u={u} onBack={leave} onDone={leave} />;
 }
 

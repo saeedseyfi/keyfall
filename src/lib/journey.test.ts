@@ -16,6 +16,7 @@ import {
   proofStatus,
   runOfDrill,
   runOfTake,
+  satToday,
   sitTest,
   skillState,
   testOf,
@@ -100,7 +101,12 @@ describe('opening lessons and units', () => {
     s = { ...s, checks: { keyboard: sitTest(s, keyboard, MARKS.pass - 1, day(2)) } };
     expect(unitStatus(s, rhythm).state).toBe('locked');
     expect(lessonStatus(s, lesson('quarter-notes'))).toMatchObject({ state: 'locked', needs: { unit: { unit: { id: 'keyboard' } } } });
+    // One go a day, so that what it showed is practised in between.
+    const offered = (n: number) => planDay(s, { today: day(n), minutes: 20 }).some((b) => b.kind === 'test');
+    expect([offered(2), offered(3)]).toEqual([false, true]);
+    expect([satToday(s, keyboard, day(2)), satToday(s, keyboard, day(3))]).toEqual([true, false]);
     s = { ...s, checks: { keyboard: sitTest(s, keyboard, MARKS.pass, day(3)) } };
+    expect(satToday(s, keyboard, day(3))).toBe(false);
     expect(s.checks.keyboard).toEqual({ on: day(3), marks: 100, best: 100, passed: day(3) });
     expect(unitStatus(s, keyboard).state).toBe('passed');
     expect(currentUnit(s)).toBe(rhythm);

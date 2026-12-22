@@ -11,6 +11,7 @@ import {
   lessonsDone,
   markSkill,
   recordRun,
+  saveCheck,
   savePlan,
   signOff,
   store,
@@ -136,6 +137,9 @@ describe('evidence', () => {
     expect(store.progress.signed).toEqual({});
     savePlan({ on: '2026-12-16', blocks: [{ id: 'video', kind: 'video', view: 'body', minutes: 2 }] });
     finishBlock('video');
+    expect(store.progress.plan?.blocks[0].done).toBe(true);
+    savePlan({ on: '2026-12-16', blocks: [{ id: 'test-keyboard', kind: 'test', unit: 'keyboard', minutes: 8 }] });
+    saveCheck('keyboard', { on: '2026-12-16', marks: 88, best: 88 });
     expect(store.progress.plan?.blocks[0].done).toBe(true);
   });
 });

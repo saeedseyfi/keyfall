@@ -345,6 +345,12 @@ export function sitTest(s: JourneyState, u: UnitPath, marks: number, on: string)
   return { on, marks, best: Math.max(old?.best ?? 0, marks), ...(passed ? { passed } : {}) };
 }
 
+/** Whether a unit's test was sat today and not passed: what it showed needs practice before the next go, on another day. */
+export function satToday(s: JourneyState, u: UnitPath, today: string): boolean {
+  const check = s.checks[u.unit.id];
+  return check?.on === today && !check.passed;
+}
+
 export function gradeOf(marks: number): 'Distinction' | 'Merit' | 'Pass' | null {
   return marks >= MARKS.distinction ? 'Distinction' : marks >= MARKS.merit ? 'Merit' : marks >= MARKS.pass ? 'Pass' : null;
 }
@@ -423,7 +429,7 @@ export function planDay(s: JourneyState, { today, minutes, film = true, done = [
     if (warm) add(proveBlock(s, warm.p.id, warm.p.title, warm.p.items, today, 3));
     else if (reviews.length) add(proveBlock(s, reviews[0].id, reviews[0].title, reviews[0].items, today, 2, true));
     video();
-    if (unitStatus(s, u).state === 'ready') add({ id: `test-${u.unit.id}`, kind: 'test', unit: u.unit.id, minutes: endsStage(u) ? 12 : 8 });
+    if (unitStatus(s, u).state === 'ready' && !satToday(s, u, today)) add({ id: `test-${u.unit.id}`, kind: 'test', unit: u.unit.id, minutes: endsStage(u) ? 12 : 8 });
     if (lesson && lessonStatus(s, lesson).state === 'open') add({ id: `lesson-${lesson.id}`, kind: 'lesson', lesson: lesson.id, minutes: 8 });
     if (piece && pieces < u.learn) add({ id: `piece-${piece.id}`, kind: 'piece', piece: piece.id, minutes: 8 });
     for (const { p } of parts) add(proveBlock(s, p.id, p.title, p.items, today, 2));
