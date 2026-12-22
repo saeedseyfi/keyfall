@@ -9,6 +9,7 @@ import { barBeats, onsetsOf, rhythm, rhythmSong, rhythmSounds, rng } from '../..
 import { STRETCH, judgeTaps, type TapResult } from '../../lib/practice/rhythm';
 import { WINDOWS, type Windows } from '../../lib/practice/session';
 import { store } from '../../lib/store';
+import { Keyboard } from '../Keyboard';
 import { StaticSheet } from '../StaticSheet';
 import { DrillSummary, useDrillSet, type DrillProps } from './set';
 
@@ -23,6 +24,8 @@ interface Props extends DrillProps {
 
 /** The key to play on. The microphone counts it, and any other key it is sure of. */
 const KEY = 60;
+const MARKED = new Map([[KEY, 'R' as const]]);
+const HEARD = new Map([[KEY, 'good' as const]]);
 
 function verdict(r: TapResult, echo: boolean): string {
   const n = r.offsets.length;
@@ -46,10 +49,14 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
 
   const [phase, setPhase] = useState<Phase>('ready');
   const [result, setResult] = useState<TapResult | null>(null);
+  /** The beat of the count-in, or 0 outside it. */
+  const [beat, setBeat] = useState(0);
+  const [heard, setHeard] = useState(false);
   const taps = useRef<number[]>([]);
-  const pad = useRef<HTMLDivElement>(null);
   const run = useRef({ start: 0, msPerBeat: 0, anchored: false });
   const timer = useRef(0);
+  const beats = useRef<number[]>([]);
+  const flash = useRef(0);
   const live = useRef({ phase, judge: () => {}, tap: (_t: number) => {} });
 
   const judge = () => {
@@ -64,7 +71,9 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
   const tap = (time: number) => {
     if (live.current.phase !== 'tap') return;
     taps.current.push(time - store.settings.latencyMs);
-    pad.current?.animate([{ background: 'var(--coral)' }, {}], { duration: 250 });
+    setHeard(true);
+    window.clearTimeout(flash.current);
+    flash.current = window.setTimeout(() => setHeard(false), 200);
     // Played back from memory, the rhythm ends when the notes stop.
     if (!run.current.anchored) {
       window.clearTimeout(timer.current);
@@ -82,22 +91,28 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
     return () => {
       off();
       mic.setExpected([]);
-      window.clearTimeout(timer.current);
+      for (const t of [timer.current, flash.current, ...beats.current]) window.clearTimeout(t);
     };
   }, []);
 
+  /** Shows the bar of clicks as it counts up to `at`. */
+  const countUp = (at: number, msPerBeat: number) => {
+    beats.current = Array.from({ length: bar + 1 }, (_, i) => window.setTimeout(() => setBeat(i < bar ? i + 1 : 0), at - (bar - i) * msPerBeat - performance.now()));
+  };
   const start = () => {
     taps.current = [];
     setResult(null);
-    window.clearTimeout(timer.current);
+    for (const t of [timer.current, ...beats.current]) window.clearTimeout(t);
     if (echo) {
       const p = playSounds(rhythmSounds(bars), level.bpm, { countIn: bar, bar });
       run.current = { start: 0, msPerBeat: p.msPerBeat, anchored: false };
+      countUp(p.start, p.msPerBeat);
       setPhase('listen');
       timer.current = window.setTimeout(() => setPhase('tap'), p.end - performance.now() + 150);
     } else {
       const p = playSounds([], level.bpm, { countIn: bar, pulse: length, bar });
       run.current = { start: p.start, msPerBeat: p.msPerBeat, anchored: true };
+      countUp(p.start, p.msPerBeat);
       setPhase('tap');
       timer.current = window.setTimeout(() => live.current.judge(), p.end - performance.now() + windows.ok + 100);
     }
@@ -127,9 +142,8 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, onDone, out
     <div className="drill">
       <p className="drill-q">{echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.'}</p>
       {(!echo || phase === 'judged') && <StaticSheet def={def} marks={result?.offsets.map((o) => o !== null)} label="The rhythm" />}
-      <div ref={pad} className={`tap-pad ${phase}`}>
-        {phase === 'listen' ? 'Listen…' : phase === 'tap' ? 'Play on middle C' : '\u00a0'}
-      </div>
+      <p className="drill-cue">{beat || (phase === 'listen' ? 'Listen' : phase === 'tap' ? (echo ? 'Now play it' : 'Play') : '\u00a0')}</p>
+      <Keyboard lo={48} hi={71} expected={MARKED} flash={heard ? HEARD : undefined} labels="none" className="lesson-keys" />
       <p className={`feedback ${result && result.missed === 0 ? 'good' : ''}`} aria-live="polite">
         {result ? verdict(result, echo) : '\u00a0'}
       </p>

@@ -2,7 +2,7 @@
   "name": "keyfall",
   "private": true,
   "version": "0.1.0",
-  "description": "Learn piano in the browser: falling notes, scrolling sheet music, wait mode, lessons and a note-reading trainer.",
+  "description": "A piano course for the browser: daily practice, a path to Grade 1 and checks by ear and on video.",
   "license": "MIT",
   "type": "module",
   "scripts": {

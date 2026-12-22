@@ -23,8 +23,8 @@ import { Days } from '../ui/Outcome';
 import { Segmented } from '../ui/Segmented';
 import { PracticeWeek } from '../ui/WeekChart';
 
-export function Progress() {
-  const [part, setPart] = useState<'mine' | 'teacher'>('mine');
+export function Progress({ teacher }: { teacher?: boolean }) {
+  const [part, setPart] = useState<'mine' | 'teacher'>(teacher ? 'teacher' : 'mine');
   return (
     <div className="page progress-page">
       <header className="page-head">

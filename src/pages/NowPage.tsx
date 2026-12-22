@@ -173,7 +173,7 @@ function DayDone() {
       }
     >
       <div className="between">
-        <h2>{minutes ? `${minutes} minutes at the piano` : 'All done'}</h2>
+        <h2>{minutes ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} at the piano` : 'All done'}</h2>
         <ul className="done-list">
           {proven.map((p) => (
             <li key={p.id} className="proven">
@@ -182,7 +182,7 @@ function DayDone() {
           ))}
           {right.length > 0 && line(`Played right: ${right.map(([id]) => activityById(id)!.title).join(', ')}`)}
         </ul>
-        <p className="muted">Stop here, while it still feels good. What you practised today settles while you sleep.</p>
+        <p className="muted">Stop here, while it still feels good.</p>
       </div>
     </Screen>
   );

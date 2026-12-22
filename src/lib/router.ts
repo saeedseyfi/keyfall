@@ -5,7 +5,8 @@ import { useMemo, useSyncExternalStore } from 'react';
 export type Route =
   | { page: 'today' }
   | { page: 'path' }
-  | { page: 'progress' }
+  /** What practice has shown, or the part of it for a teacher. */
+  | { page: 'progress'; teacher?: boolean }
   | { page: 'options' }
   /** The day's practice, at a block of the plan or at the first one left. */
   | { page: 'now'; id: string }
@@ -25,7 +26,6 @@ const WITH_ID = ['now', 'lesson', 'play', 'do', 'test', 'take', 'film'] as const
 const MOVED: Record<string, Route> = {
   songs: { page: 'path' },
   courses: { page: 'path' },
-  teacher: { page: 'progress' },
 };
 
 export function parseHash(hash: string): Route {
@@ -38,6 +38,8 @@ export function parseHash(hash: string): Route {
       return { page: h };
     case 'now':
       return { page: 'now', id: '' };
+    case 'teacher':
+      return { page: 'progress', teacher: true };
     default:
       return MOVED[h] ?? { page: 'today' };
   }

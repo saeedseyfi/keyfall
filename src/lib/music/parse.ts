@@ -292,15 +292,18 @@ export function buildScore(def: SongDef): BuildResult {
   };
 }
 
-const cache = new Map<string, Score>();
+const cache = new Map<string, { def: SongDef; score: Score }>();
+
+/** Whether two songs are written the same: generated ones can share an id. */
+const same = (a: SongDef, b: SongDef) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** Builds and caches a score. Throws if the notation has errors. */
 export function scoreOf(def: SongDef): Score {
   const hit = cache.get(def.id);
-  if (hit) return hit;
+  if (hit && same(hit.def, def)) return hit.score;
   const { score, errors } = buildScore(def);
   if (errors.length) throw new Error(`${def.title}: ${errors.join('; ')}`);
-  cache.set(def.id, score);
+  cache.set(def.id, { def, score });
   return score;
 }
 

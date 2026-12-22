@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScore, measureAt, parseVoice } from './parse';
+import { buildScore, measureAt, parseVoice, scoreOf } from './parse';
 import { describeChord, keyAlterations, midiLabel, noteToMidi, spellMidi } from './theory';
 
 describe('theory', () => {
@@ -166,5 +166,15 @@ describe('expression marks', () => {
   it('reports slurs left open and unknown marks', () => {
     expect(buildScore(def('(C4q D4 E4 F4')).errors.length).toBe(1);
     expect(buildScore(def('!loud C4w')).errors.length).toBe(1);
+  });
+});
+
+describe('cached scores', () => {
+  const song = (rh: string) => ({ id: 'cached', title: 'T', composer: '', level: 1 as const, bpm: 80, time: [4, 4] as [number, number], rh });
+
+  it('are kept for the same music, and not for other music under the same id', () => {
+    const first = scoreOf(song('C4q D4 E4 F4'));
+    expect(scoreOf(song('C4q D4 E4 F4'))).toBe(first);
+    expect(scoreOf(song('C4h D4 | E4w')).notes.length).toBe(3);
   });
 });

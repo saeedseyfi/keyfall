@@ -1,7 +1,7 @@
 {
   "name": "Keyfall",
   "short_name": "Keyfall",
-  "description": "Learn piano: falling notes, scrolling sheet music, wait mode, lessons and a note-reading trainer.",
+  "description": "Learn the piano to Grade 1. Keyfall plans each day’s practice, listens to you play and checks your hands and posture on video.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "./",
@@ -17,10 +17,9 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Songs", "url": "./#songs", "icons": [{ "src": "icons/shortcut-songs.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Course", "url": "./#courses", "icons": [{ "src": "icons/shortcut-course.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Note trainer", "url": "./#trainer", "icons": [{ "src": "icons/shortcut-trainer.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Free play", "url": "./#free-play", "icons": [{ "src": "icons/shortcut-free.png", "sizes": "96x96", "type": "image/png" }] }
+    { "name": "Start today’s practice", "short_name": "Practise", "url": "./#now", "icons": [{ "src": "icons/shortcut-today.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Path", "url": "./#path", "icons": [{ "src": "icons/shortcut-path.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Progress", "url": "./#progress", "icons": [{ "src": "icons/shortcut-progress.png", "sizes": "96x96", "type": "image/png" }] }
   ],
   "screenshots": [
     {

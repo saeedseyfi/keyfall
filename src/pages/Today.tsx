@@ -41,7 +41,7 @@ export function Today() {
           {plan.blocks.length > 0 && <PlanList blocks={plan.blocks} />}
           <p>
             {plan.blocks.length
-              ? 'Stop here, while it still feels good. What you practised today settles while you sleep.'
+              ? 'Stop here, while it still feels good.'
               : 'Nothing is due today. Play for pleasure, or rest.'}
           </p>
           <ForPleasure progress={progress} />
@@ -131,7 +131,7 @@ function TeacherTasks({ progress }: { progress: Progress }) {
     <section className="card teacher-card">
       <div className="section-head">
         <h2>From your teacher</h2>
-        <a href="#progress">Change</a>
+        <a href="#teacher">Change</a>
       </div>
       {next && <p className="muted">Next lesson {next >= dayKey() ? shortDate(next) : `was ${shortDate(next)}`}</p>}
       {tasks.length > 0 && (

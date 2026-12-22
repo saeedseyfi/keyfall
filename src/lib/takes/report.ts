@@ -95,19 +95,21 @@ const MARK_TIPS = {
 
 /**
  * The one thing to work on first. What good pianists do comes first here: find the spot that
- * went wrong exactly, and mend that before playing the whole piece again.
+ * went wrong exactly, and mend that before playing the whole piece again. Music played `once`,
+ * in a test or at sight, isn't practised afterwards, so there it only says what to work on, or
+ * nothing.
  */
-export function adviceFor(score: Score, r: Reading, bpm: number): Advice {
+export function adviceFor(score: Score, r: Reading, bpm: number, once = false): Advice | null {
   const heard = r.notes.filter((n) => n.verdict !== 'missed').length;
   if (heard < 0.25 * r.notes.length) {
-    return { text: 'Keyfall heard only a few of the notes. Check that it can hear the piano, then play the piece again.' };
+    return { text: `Keyfall heard only a few of the notes. Check that it can hear the piano${once ? '' : ', then play the piece again'}.` };
   }
   const name = (midi: number) => keyName(midi, 'letters', score.keyFifths);
   // Says which hand only where both play.
   const hand = (id: number) => (score.hands.length > 1 ? `${score.notes[id].hand === 'R' ? 'right' : 'left'} hand` : null);
   const bars = barsOf(score, r).filter((b) => b.number > 0);
   const slips = r.notes.filter((n) => n.verdict === 'missed' || n.verdict === 'wrong');
-  if (r.accuracy < 0.6) return { text: 'Too much of it is still new to play through. Go back to one hand at a time, slowly.' };
+  if (r.accuracy < 0.6) return once ? null : { text: 'Too much of it is still new to play through. Go back to one hand at a time, slowly.' };
 
   if (slips.length) {
     // The same key missed again and again, wherever it is.
@@ -123,7 +125,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number): Advice {
       const n = score.notes[often[0].id];
       const in_ = where(often).slice(0, 4);
       return {
-        text: `The ${n.hand === 'R' ? 'right' : 'left'} hand’s ${name(n.midi)} went wrong ${often.length} times, in bars ${list(in_)}. Find that key without looking before you start.`,
+        text: `The ${n.hand === 'R' ? 'right' : 'left'} hand’s ${name(n.midi)} went wrong ${often.length} times, in bars ${list(in_)}.${once ? '' : ' Find that key without looking before you start.'}`,
         bars: [in_[0], in_[0]],
       };
     }
@@ -141,23 +143,24 @@ export function adviceFor(score: Score, r: Reading, bpm: number): Advice {
           ? `the ${hand(here[0].id) ? `${hand(here[0].id)}’s ` : ''}${name(score.notes[here[0].id].midi)} didn’t sound`
           : `${here.length} notes didn’t come out`;
       const others = bars.filter((b) => b.slips && b !== worst).length;
-      return {
-        text: `Bar ${worst.number}: ${what}. Practise from bar ${from} into it slowly until it’s right three times running${others ? ', then play the whole piece again' : ''}.`,
-        bars: [from, to],
-      };
+      const mend = `Practise from bar ${from} into it slowly until it’s right three times running${others ? ', then play the whole piece again' : ''}.`;
+      return { text: `Bar ${worst.number}: ${what}.${once ? '' : ` ${mend}`}`, bars: [from, to] };
     }
   }
   const breaks = r.stops.length + r.restarts.length;
   if (breaks) {
     const worst = [...bars].sort((a, b) => b.breaks - a.breaks)[0];
     const from = Math.max(1, worst.number - 1);
-    return {
-      text: `The notes are right, but the music ${breaks === 1 ? 'broke off' : `broke off ${plural(breaks, 'time')}`} at bar ${worst.number}. Start in the bar before it and play across the join until it runs.`,
-      bars: [from, worst.number],
-    };
+    const where = breaks === 1 ? ` at bar ${worst.number}` : ` ${plural(breaks, 'time')}`;
+    const join = `${breaks === 1 ? 'Start' : `Begin with bar ${worst.number}: start`} in the bar before it and play across the join until it runs.`;
+    return { text: `The notes are right, but the music broke off${where}. ${once ? 'Keep the beat going past a slip.' : join}`, bars: [from, worst.number] };
   }
   const tempo = tempoShare(r, bpm);
-  if (tempo < 0.9) return { text: `The notes are right at ${counted(score, r.bpm!)} beats a minute. Bring it up to ${counted(score, bpm)} a few beats at a time.` };
+  if (tempo < 0.9) {
+    const now = counted(score, r.bpm!);
+    const asked = counted(score, bpm);
+    return { text: once ? `The notes are right, but at ${now} beats a minute rather than ${asked}.` : `The notes are right at ${now} beats a minute. Bring it up to ${asked} a few beats at a time.` };
+  }
   const missing = (Object.keys(MARKS) as (keyof typeof MARKS)[])
     .map((k) => ({ k, t: r.touch[k] }))
     .filter(({ t }) => t && t.right < t.total)
@@ -165,7 +168,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number): Advice {
   if (missing && missing.t!.right / missing.t!.total < 0.7) {
     return { text: `Only ${missing.t!.right} of ${missing.t!.total} ${MARKS[missing.k]} could be heard. ${MARK_TIPS[missing.k]}` };
   }
-  return { text: 'Nothing to mend. Leave it now and play it again on another day.' };
+  return once ? null : { text: 'Nothing to mend. Leave it now and play it again on another day.' };
 }
 
 /** How the marks came out, one line each, for those the piece has. */

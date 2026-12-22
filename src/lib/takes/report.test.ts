@@ -23,7 +23,7 @@ describe('a take from a MIDI keyboard', () => {
     expect(r.accuracy).toBe(1);
     expect(r.bpm).toBeCloseTo(100, 0);
     expect(runOf(r, 100, 'exercise')).toEqual({ score: 1, good: true });
-    expect(adviceFor(TUNE, r, 100).text).toMatch(/^Nothing to mend/);
+    expect(adviceFor(TUNE, r, 100)!.text).toMatch(/^Nothing to mend/);
   });
 
   it('counts a note in the wrong octave against the player', () => {
@@ -60,7 +60,7 @@ describe('what to work on', () => {
     const notes = plain();
     notes[5] = [64, 5];
     const r = read(keysSource(keys(notes)), TUNE, 100);
-    const a = adviceFor(TUNE, r, 100);
+    const a = adviceFor(TUNE, r, 100)!;
     expect(a.text).toContain('Bar 2: you played E where the music has F.');
     expect(a.bars).toEqual([1, 2]);
     expect(barsOf(TUNE, r).map((b) => b.slips)).toEqual([0, 1, 0, 0]);
@@ -69,25 +69,39 @@ describe('what to work on', () => {
   it('sees one key that keeps going wrong', () => {
     const notes = plain().filter(([m]) => m !== 64);
     const r = read(keysSource(keys(notes)), TUNE, 100);
-    expect(adviceFor(TUNE, r, 100).text).toMatch(/right hand’s E went wrong 4 times, in bars 1, 2 and 3/);
+    expect(adviceFor(TUNE, r, 100)!.text).toMatch(/right hand’s E went wrong 4 times, in bars 1, 2 and 3/);
   });
 
   it('points at the place the music broke off', () => {
     const r = read(keysSource(keys(plain().map(([m, at]) => [m, at + (at >= 8 ? 4 : 0)]))), TUNE, 100);
-    const a = adviceFor(TUNE, r, 100);
+    const a = adviceFor(TUNE, r, 100)!;
     expect(a.text).toContain('broke off at bar 3');
     expect(a.bars).toEqual([2, 3]);
     expect(runOf(r, 100, 'exercise').good).toBe(false);
   });
 
+  it('counts the places the music broke off', () => {
+    const r = read(keysSource(keys(plain().map(([m, at]) => [m, at + (at >= 12 ? 8 : at >= 8 ? 4 : 0)]))), TUNE, 100);
+    expect(adviceFor(TUNE, r, 100)!.text).toMatch(/broke off 2 times\. Begin with bar 3/);
+    expect(adviceFor(TUNE, r, 100, true)!.text).toMatch(/broke off 2 times\. Keep the beat going/);
+  });
+
   it('asks for the tempo once the notes are right', () => {
     const r = read(keysSource(keys(plain().map(([m, at]) => [m, at * 1.5]))), TUNE, 100);
-    expect(adviceFor(TUNE, r, 100).text).toContain('right at 67 beats a minute');
+    expect(adviceFor(TUNE, r, 100)!.text).toContain('right at 67 beats a minute');
+  });
+
+  it('only says what went wrong in music that is played once', () => {
+    const notes = plain();
+    notes[5] = [64, 5];
+    const slip = read(keysSource(keys(notes)), TUNE, 100);
+    expect(adviceFor(TUNE, slip, 100, true)!.text).toBe('Bar 2: you played E where the music has F.');
+    expect(adviceFor(TUNE, read(keysSource(keys(plain())), TUNE, 100), 100, true)).toBeNull();
   });
 
   it('doesn’t judge a take it could hardly hear', () => {
     const r = read(keysSource(keys([[60, 0]])), TUNE, 100);
-    expect(adviceFor(TUNE, r, 100).text).toContain('heard only a few');
+    expect(adviceFor(TUNE, r, 100)!.text).toContain('heard only a few');
   });
 });
 

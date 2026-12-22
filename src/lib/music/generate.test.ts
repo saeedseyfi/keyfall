@@ -69,7 +69,7 @@ describe('rhythms', () => {
   it('writes a rhythm on one pitch and lists its onsets', () => {
     const bars = [['q', 'ee', 'h'], ['rq', 'q', 'h']] as const;
     const song = rhythmSong(bars.map((b) => [...b]), [4, 4], 80);
-    expect(song.rh).toBe('B4q B4e B4e B4h | rq B4q B4h');
+    expect(song.rh).toBe('C4q C4e C4e C4h | rq C4q C4h');
     expect(buildScore(song).errors).toEqual([]);
     expect(onsetsOf(bars.map((b) => [...b]))).toEqual([0, 1, 1.5, 2, 5, 6]);
   });

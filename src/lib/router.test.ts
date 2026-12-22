@@ -15,7 +15,7 @@ describe('routes', () => {
   it('send links to pages that are gone where their work is done now', () => {
     expect(parseHash('#songs')).toEqual({ page: 'path' });
     expect(parseHash('#courses')).toEqual({ page: 'path' });
-    expect(parseHash('#teacher')).toEqual({ page: 'progress' });
+    expect(parseHash('#teacher')).toEqual({ page: 'progress', teacher: true });
     for (const old of ['#home', '#trainer', '#free-play', '#nonsense']) expect(parseHash(old)).toEqual({ page: 'today' });
   });
 

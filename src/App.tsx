@@ -66,7 +66,7 @@ function pageFor(route: Route): ReactNode {
     case 'path':
       return <Path />;
     case 'progress':
-      return <Progress />;
+      return <Progress key={String(route.teacher)} teacher={route.teacher} />;
     case 'options':
       return <Options />;
     case 'now':

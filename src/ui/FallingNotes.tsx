@@ -25,8 +25,6 @@ interface Props {
   lo: number;
   hi: number;
   labels: LabelStyle;
-  /** Opacity of the notes, 1 for full. */
-  fade?: number;
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -40,7 +38,7 @@ function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number,
   g.closePath();
 }
 
-export function FallingNotes({ session, lo, hi, labels, fade = 1 }: Props) {
+export function FallingNotes({ session, lo, hi, labels }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const swatches = useRef<HTMLDivElement>(null);
   const cache = useRef<{ layout: KeyLayout | null; palette: Palette | null; frame: number }>({ layout: null, palette: null, frame: 0 });
@@ -141,10 +139,10 @@ export function FallingNotes({ session, lo, hi, labels, fade = 1 }: Props) {
       const h = Math.max(4, y1 - y0 - 2);
       roundRect(g, x, y0 + 1, w, h, Math.min(7, w / 3));
       g.fillStyle = status === MISSED ? pal.muted : pal[n.hand];
-      g.globalAlpha = fade * (auto ? 0.3 : status === MISSED ? 0.55 : status === HIT ? 0.55 : 1);
+      g.globalAlpha = auto ? 0.3 : status === MISSED || status === HIT ? 0.55 : 1;
       g.fill();
       if (k.black && !auto) {
-        g.globalAlpha = fade * 0.18;
+        g.globalAlpha = 0.18;
         g.fillStyle = pal.ink;
         g.fill();
       }
@@ -152,7 +150,7 @@ export function FallingNotes({ session, lo, hi, labels, fade = 1 }: Props) {
       if (waitingIds?.has(n.id)) {
         g.lineWidth = 3;
         g.strokeStyle = pal[n.hand];
-        g.globalAlpha = fade * pulse;
+        g.globalAlpha = pulse;
         roundRect(g, x - 2, y0 - 1, w + 4, h + 4, Math.min(9, w / 2));
         g.stroke();
         g.globalAlpha = 1;
@@ -160,7 +158,7 @@ export function FallingNotes({ session, lo, hi, labels, fade = 1 }: Props) {
       }
       if (labels !== 'none' && h >= 18 && w >= 13 && !auto) {
         g.fillStyle = '#ffffff';
-        g.globalAlpha = fade;
+        g.globalAlpha = 1;
         g.font = `700 ${w >= 20 ? 12 : 10}px "Figtree Variable", system-ui, sans-serif`;
         g.fillText(keyName(n.midi, labels, score.keyFifths), x + w / 2, y1 - 4);
         g.globalAlpha = 1;

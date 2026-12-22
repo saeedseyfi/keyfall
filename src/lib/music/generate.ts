@@ -206,9 +206,9 @@ export function rhythmSounds(bars: RhythmValue[][], midi = 72): Sound[] {
 }
 
 /** A rhythm written on one pitch, to show on a staff or play. */
-export function rhythmSong(bars: RhythmValue[][], time: [number, number], bpm: number, pitch = 'B4'): SongDef {
+export function rhythmSong(bars: RhythmValue[][], time: [number, number], bpm: number): SongDef {
   const rh = rhythmParts(bars)
-    .map((bar) => bar.map((p) => (p.rest ? 'r' : pitch) + p.dur).join(' '))
+    .map((bar) => bar.map((p) => (p.rest ? 'r' : 'C4') + p.dur).join(' '))
     .join(' | ');
   return { id: 'rhythm', title: 'Rhythm', composer: 'Exercise', level: 1, bpm, time, rh };
 }

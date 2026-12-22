@@ -623,7 +623,8 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
     if (opts.showFingers && cs.first) {
       const fingered = sorted.filter((n) => n.finger);
       fingered.forEach((n, k) => {
-        const order = st.clef === 'treble' ? fingered.length - 1 - k : k;
+        // Stacked like the notes, the highest one's on top.
+        const order = st.clef === 'treble' ? k : fingered.length - 1 - k;
         const fy =
           st.clef === 'treble'
             ? Math.min(st.top, posY(st, ps[ps.length - 1]) - (cs.stemUp && value !== 'w' ? STEM : 1) * sp) - (1 + order * 1.25) * sp

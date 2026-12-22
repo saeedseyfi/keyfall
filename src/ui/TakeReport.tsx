@@ -12,7 +12,7 @@ interface Props {
   take: Take;
   /** Under the verdict: what the run counts for. */
   outcome?: ReactNode;
-  /** Opens the piece for practice, at the bars given. */
+  /** Opens the piece for practice, at the bars given. Left out for music played only once. */
   onPractise?: (bars?: [number, number]) => void;
   actions?: ReactNode;
 }
@@ -21,7 +21,7 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
   const settings = useSettings();
   const score = useMemo(() => scoreOf(take.def), [take.def]);
   const needs = needsOf(score, take.reading, take.bpm, take.sort);
-  const advice = adviceFor(score, take.reading, take.bpm);
+  const advice = adviceFor(score, take.reading, take.bpm, !onPractise);
 
   // The recording, with a cursor on the music.
   const url = useMemo(() => (take.audio ? URL.createObjectURL(take.audio) : null), [take.audio]);
@@ -47,15 +47,17 @@ export function TakeReport({ take, outcome, onPractise, actions }: Props) {
           </li>
         ))}
       </ul>
-      <section className="advice">
-        <h3>{slips || !take.run.good ? 'Work on this first' : 'Next'}</h3>
-        <p>{advice.text}</p>
-        {onPractise && (advice.bars || !take.run.good) && (
-          <button className="btn small" onClick={() => onPractise(advice.bars)}>
-            {advice.bars ? (advice.bars[0] === advice.bars[1] ? `Practise bar ${advice.bars[0]}` : `Practise bars ${advice.bars[0]} to ${advice.bars[1]}`) : 'Practise it'}
-          </button>
-        )}
-      </section>
+      {advice && (
+        <section className="advice">
+          <h3>{!onPractise ? 'To work on' : slips || !take.run.good ? 'Work on this first' : 'Next'}</h3>
+          <p>{advice.text}</p>
+          {onPractise && (advice.bars || !take.run.good) && (
+            <button className="btn small" onClick={() => onPractise(advice.bars)}>
+              {advice.bars ? (advice.bars[0] === advice.bars[1] ? `Practise bar ${advice.bars[0]}` : `Practise bars ${advice.bars[0]} to ${advice.bars[1]}`) : 'Practise it'}
+            </button>
+          )}
+        </section>
+      )}
       <div className="report-sheet">
         <TakeSheet
           score={score}
