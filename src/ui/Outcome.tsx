@@ -40,7 +40,7 @@ export function Outcome({ activity, run, repeat }: { activity: string; run: Run;
   let text: string;
   if (status.state === 'proven') text = run.good ? `${title}: proven. It comes back on ${shortDate(status.due!)}.` : `${title} was proven. Bring it back before it slips.`;
   else if (status.state === 'learned')
-    text = run.good ? `${title}: learned. It is proven once it was right on ${GOOD_DAYS} days, and has been on ${status.days}.` : `${title} was learned. Bring it back before it slips.`;
+    text = run.good ? `${title}: learned. Right on ${status.days} of the ${GOOD_DAYS} days that prove it.` : `${title} was learned. Bring it back before it slips.`;
   else if (!run.good) text = status.times ? `This run doesn’t count. Right ${Math.min(status.times, GOOD_TIMES)} of ${GOOD_TIMES} times so far.` : 'It counts once a run is good.';
   else if (status.times >= GOOD_TIMES && more.length) text = `Still to get right: ${more.slice(0, 3).join(', ')}${more.length > 3 ? ` and ${more.length - 3} more` : ''}.`;
   else if (repeat) text = 'Right again. The next one counts after something else.';

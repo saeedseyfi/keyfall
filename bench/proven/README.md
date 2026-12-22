@@ -27,7 +27,7 @@ A step from 1 to 5 without enough evidence gets ten more takes, counted with the
 
 The code shows it without a take:
 
-- A proof of several exercises asks for each of them once, and for three good days in all. 20 of the 51 proofs are like that, up to one with 24 triads. The path says "each skill played right on three different days".
+- A proof of several exercises asks for each of them once, and for three good days in all. 20 of the 51 proofs are like that, up to one with 24 triads. The path said "each skill played right on three different days".
 - One good run makes a good day, after any number of failed ones.
 - Nothing takes "proven" back: a piece failed on 24 later days is still proven.
 - All the marks count together, and there are more joined notes than changes of loudness. In both pieces that have them, Go Tell Aunt Rhody and Aura Lee, every loud and quiet mark can be ignored in a good run.

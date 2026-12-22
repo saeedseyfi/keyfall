@@ -90,6 +90,10 @@ class Microphone {
       });
       const ctx = audio.ensure();
       this.stream = stream;
+      stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+        if (this.stream === stream) this.pickUp();
+      });
+      document.addEventListener('visibilitychange', this.pickUp);
       this.source = ctx.createMediaStreamSource(stream);
       this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = FFT_SIZE;
@@ -112,6 +116,15 @@ class Microphone {
     this.teardown();
     this.setState('off');
   }
+
+  /** Listens again after something else, such as a call or the lock screen, took the microphone away. */
+  private pickUp = () => {
+    if (!this.stream || document.visibilityState !== 'visible') return;
+    audio.ensure();
+    if (this.track?.readyState !== 'ended') return;
+    this.stop();
+    void this.start();
+  };
 
   private loop = () => {
     if (!this.analyser || !this.detector || !this.frame) return;
@@ -136,6 +149,7 @@ class Microphone {
 
   private teardown() {
     cancelAnimationFrame(this.raf);
+    document.removeEventListener('visibilitychange', this.pickUp);
     this.tape.detach();
     this.stream?.getTracks().forEach((t) => t.stop());
     this.source?.disconnect();

@@ -21,10 +21,10 @@ class AudioEngine {
     return () => this.listeners.delete(fn);
   }
 
-  /** Creates the context on first use. Call from a user gesture so it may start. */
+  /** Creates the context on first use, and wakes it where something, such as a call, stopped it. Call from a user gesture so it may start. */
   ensure(): AudioContext {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
       return this.ctx;
     }
     const ctx = new AudioContext({ latencyHint: 'interactive' });
