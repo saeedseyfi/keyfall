@@ -34,7 +34,7 @@ const MIN_BEFORE = 1024;
 const REFRACTORY_MS = 200;
 /** How fast the room's background may rise, dB a second: it falls at once. */
 const BACKGROUND_RISE_DB = 2;
-/** For this long after a key, what rings on isn't taken for the room's background. */
+/** For this long after a key, what rings on isn't taken for a background still unknown. */
 const RING_MS = 1000;
 const RELEASE_FRAMES = 4;
 /** How much an attack must raise a key's score to count as a press. */
@@ -249,15 +249,16 @@ export class PitchDetector {
     return true;
   }
 
-  /** Learns the room's background from a frame with no attack in it and no key sounding. It stays 0, for unknown, until there is one. */
+  /** Learns the room's background from a frame with no attack in it and no key sounding. It is 0, for unknown, until there is one, and in digital silence. */
   private trackBackground(t: number, attacked: boolean) {
     const dt = Math.max(0, Math.min(1, (t - this.lastT) / 1000));
     this.lastT = t;
     const sounding = this.active.includes(1);
     if (sounding) this.lastKey = t;
-    if (sounding || attacked) return;
-    const risen = this.background > 0 ? this.background * Math.pow(10, (BACKGROUND_RISE_DB * dt) / 10) : Infinity;
-    this.background = Math.min(quantile(this.clearEnergy, 0.5), t - this.lastKey < RING_MS ? this.background : risen);
+    const unknown = this.background === 0;
+    if (sounding || attacked || (unknown && t - this.lastKey < RING_MS)) return;
+    const risen = unknown ? Infinity : this.background * Math.pow(10, (BACKGROUND_RISE_DB * dt) / 10);
+    this.background = Math.min(quantile(this.clearEnergy, 0.5), risen);
   }
 
   /**
