@@ -2,6 +2,7 @@
 // whole recording at hand it can look on both sides of an attack and learn the room's noise
 // first, which the live detector (input/pitch.ts) cannot. Pure, so it runs in tests and in
 // the benchmark (bench/takes.ts).
+import { CUT_HZ, withoutTicks } from '../audio/ticks';
 import { Comb } from '../input/comb';
 import { SpectrumAnalyzer } from '../input/fft';
 
@@ -67,11 +68,7 @@ export class Ear {
 
   constructor(samples: Int16Array | Float32Array, rate: number) {
     this.rate = rate;
-    if (samples instanceof Float32Array) this.x = samples;
-    else {
-      this.x = new Float32Array(samples.length);
-      for (let i = 0; i < samples.length; i++) this.x[i] = samples[i] / 32768;
-    }
+    this.x = withoutTicks(samples, rate);
     this.size = rate > 32000 ? 8192 : 4096;
     this.comb = new Comb(rate, this.size, LO, HI);
     this.fft = new SpectrumAnalyzer(this.size);
@@ -112,7 +109,7 @@ export class Ear {
     if (frames < 20) return [];
     const fft = new SpectrumAnalyzer(FRAME);
     const binHz = rate / FRAME;
-    const top = Math.min(FRAME / 2 - 1, Math.floor(8000 / binHz));
+    const top = Math.min(FRAME / 2 - 1, Math.floor(CUT_HZ / binHz));
     const bands: [number, number][] = [];
     for (let k = Math.ceil(60 / binHz); k * binHz < 380; k++) bands.push([k, k]);
     for (let k = bands[bands.length - 1][1] + 1; k <= top; ) {

@@ -10,15 +10,18 @@ import { mic } from '../lib/input/mic';
 import { measureAt, scoreOf } from '../lib/music/parse';
 import type { Hand, SongDef } from '../lib/music/score';
 import { MIC_DELAY_MS, micAccepts, micExpected } from '../lib/practice/listening';
+import { review, type Review } from '../lib/practice/review';
 import {
   PracticeSession,
   WINDOWS,
   clickUnit,
+  rightShare,
   type Goal,
   type Guide,
   type HandChoice,
   type Loop,
   type Mode,
+  type NoteTiming,
   type RunResult,
   type SessionConfig,
   type Windows,
@@ -62,6 +65,9 @@ export interface PracticeProps {
 /** How each guide shows the music: falling notes over a line of music, that line with the keys to play lit up, or a page to read. */
 type View = 'both' | 'sheet' | 'page';
 const VIEW: Record<Guide, View> = { notes: 'both', lights: 'sheet', sheet: 'page' };
+
+/** The end of a recording takes this long to come in, in ms, and the last note may still be on its way. */
+const TAPE_MS = 280;
 
 /** Elements where Space and the arrow keys already mean something. */
 function ownsKeys(target: EventTarget | null) {
@@ -130,6 +136,8 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
   settingsRef.current = settings;
   const calls = useRef({ onResult, onPass });
   calls.current = { onResult, onPass };
+  // Through the microphone, a run in time is recorded, to be looked at again when it ends.
+  const taping = useRef<{ from: number; startMs: number; tempo: number } | null>(null);
   const firstSetup = useRef(setup);
   const goalRef = useRef(goal);
   const windowsRef = useRef(windows ?? WINDOWS);
@@ -171,23 +179,66 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
     piano.prepare(score.notes.map((n) => n.midi));
   }, [score]);
 
+  const stopTape = useCallback(() => {
+    if (taping.current) mic.tape.discard();
+    taping.current = null;
+    session.setConfig({ reviewed: false });
+  }, [session]);
+  /** Records the run or pass now starting, if it can be judged from a recording: not one the app plays along in, or that starts midway. */
+  const startTape = useCallback(() => {
+    stopTape();
+    const { mode, hands, accompany, tempo, loop } = session.config;
+    const alone = hands === 'both' || score.hands.length < 2 || !accompany;
+    const reviewed = mic.state === 'on' && mode === 'play' && alone && Math.abs(session.pos - (loop?.start ?? 0)) < 1e-6;
+    if (!reviewed) return;
+    session.setConfig({ reviewed });
+    mic.tape.start(true);
+    taping.current = { from: session.pos, startMs: session.countInLeft * session.secondsPerBeat * 1000, tempo };
+  }, [session, score, stopTape]);
+  /** Looks at the recording of a run or pass that has just ended, once the last of it is in. */
+  const lookAgain = useCallback(
+    (to: number, live: NoteTiming[], then: (r: Review | null) => void) => {
+      const tape = taping.current;
+      const msPerBeat = session.secondsPerBeat * 1000;
+      if (!tape || Math.abs(tape.tempo - session.config.tempo) > 1e-6) {
+        stopTape();
+        return then(null);
+      }
+      const isUser = session.isUser.slice();
+      window.setTimeout(() => {
+        // Stopped, or set up anew, in the meantime.
+        if (taping.current !== tape) return;
+        const recording = mic.tape.stop();
+        taping.current = null;
+        if (session.playing) startTape();
+        const { from, startMs } = tape;
+        then(recording && review(recording, { score, isUser: (id) => isUser[id], from, to, msPerBeat, windows: session.config.windows, live, startMs }));
+      }, TAPE_MS);
+    },
+    [session, score, startTape, stopTape],
+  );
+
   const apply = useCallback(
     (patch: Partial<SessionConfig>, pause = false) => {
-      if (pause) session.pause();
+      if (pause) {
+        session.pause();
+        stopTape();
+      }
       session.setConfig(patch);
       scheduler.reset();
       setConfigState({ ...session.config });
       setEnded(null);
     },
-    [session, scheduler],
+    [session, scheduler, stopTape],
   );
 
   const play = useCallback(() => {
     audio.ensure();
     setEnded(null);
     session.play(performance.now());
+    startTape();
     setPlaying(true);
-  }, [session]);
+  }, [session, startTape]);
 
   // A new setup from outside starts from its beginning. A loop that only changes its tempo keeps
   // going, after a new count-in: the player's hands are on the piano.
@@ -203,24 +254,27 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
   const toggle = useCallback(() => {
     if (!session.playing) return play();
     session.pause();
+    stopTape();
     scheduler.reset();
     setPlaying(false);
-  }, [session, scheduler, play]);
+  }, [session, scheduler, play, stopTape]);
 
   const seek = useCallback(
     (beat: number) => {
       session.seek(beat);
+      stopTape();
       scheduler.reset();
       setEnded(null);
     },
-    [session, scheduler],
+    [session, scheduler, stopTape],
   );
 
   const restart = useCallback(() => {
     session.restart();
+    stopTape();
     scheduler.reset();
     setEnded(null);
-  }, [session, scheduler]);
+  }, [session, scheduler, stopTape]);
 
   const seekBar = useCallback(
     (delta: number) => {
@@ -250,18 +304,23 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
         }, 260),
       );
     });
-    const offFinish = session.onFinish((r) => {
-      setEnded({ result: r });
-      calls.current.onResult?.(r);
-    });
-    const offPass = session.onPass((_, accuracy) => calls.current.onPass?.(accuracy));
+    const offFinish = session.onFinish((r) =>
+      lookAgain(score.length, r.timing, (again) => {
+        const result = again ? session.result(again) : r;
+        setEnded({ result });
+        calls.current.onResult?.(result);
+      }),
+    );
+    const offPass = session.onPass((share, timing) =>
+      lookAgain(session.config.loop?.end ?? score.length, timing, (again) => calls.current.onPass?.(again ? rightShare('play', again.stats) : share)),
+    );
     return () => {
       offJudge();
       offFinish();
       offPass();
       flashTimers.forEach((t) => window.clearTimeout(t));
     };
-  }, [session]);
+  }, [session, score, lookAgain]);
 
   // What the player plays.
   useEffect(() => {
@@ -363,10 +422,11 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
     return () => {
       cancelAnimationFrame(raf);
       session.pause();
+      stopTape();
       piano.cancelScheduled();
       mic.setExpected([]);
     };
-  }, [session, scheduler, bus, score]);
+  }, [session, scheduler, bus, score, stopTape]);
 
   // Size the sheet from the space available.
   const stage = useRef<HTMLDivElement>(null);
@@ -379,7 +439,6 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
     return () => ro.disconnect();
   }, []);
   const view = VIEW[shown];
-  const lit = shown !== 'sheet';
   const sheetH = view === 'sheet' ? Math.max(150, Math.min(340, stageH - 8)) : Math.max(130, Math.min(230, Math.round(stageH * 0.42)));
 
   const bars = score.measures.filter((m) => m.number > 0);
@@ -400,7 +459,7 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
 
   const hint =
     config.mode === 'wait'
-      ? lit
+      ? shown !== 'sheet'
         ? 'Play the lit keys on your piano to begin.'
         : 'Play the first notes on your piano to begin.'
       : config.mode === 'play'
@@ -423,7 +482,7 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
         {task}
 
         <div className="stage" ref={stage}>
-          {view === 'page' && <PageView session={session} showFingers={settings.fingers} userHands={userHands} onSeek={seek} />}
+          {view === 'page' && <PageView session={session} showFingers={settings.fingers} userHands={userHands} loop={config.loop} onSeek={seek} />}
           {view !== 'page' && (
             <SheetView
               session={session}
@@ -446,15 +505,17 @@ export function Practice({ def, title, subtitle, onBack, setup, guide, goal, win
           {atStart && !playing && !ended && countIn === 0 && <div className="start-hint">{hint}</div>}
         </div>
 
-        <Keyboard
-          lo={lo}
-          hi={hi}
-          expected={lit ? expected.keys : undefined}
-          fingers={settings.fingers && lit ? expected.fingers : undefined}
-          flash={flash}
-          labels={lit ? settings.labels : 'none'}
-          keyFifths={score.keyFifths}
-        />
+        {shown !== 'sheet' && (
+          <Keyboard
+            lo={lo}
+            hi={hi}
+            expected={expected.keys}
+            fingers={settings.fingers ? expected.fingers : undefined}
+            flash={flash}
+            labels={settings.labels}
+            keyFifths={score.keyFifths}
+          />
+        )}
 
         <div className="controls">
           <ProgressBar session={session} loop={config.loop} onSeek={seek} />

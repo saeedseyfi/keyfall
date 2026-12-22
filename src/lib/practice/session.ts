@@ -1,5 +1,6 @@
 import type { Score, ScoreNote } from '../music/score';
 import { slipsByBar, type Slips } from './coach';
+import type { Review } from './review';
 
 export type Mode = 'wait' | 'play' | 'listen';
 export type HandChoice = 'R' | 'L' | 'both';
@@ -52,6 +53,8 @@ export interface SessionConfig {
   latencyMs: number;
   /** How long after a press an input in use reports it: play mode keeps each note open this much longer before it counts as missed. */
   inputDelayMs: number;
+  /** The run is recorded and looked at again afterwards (review.ts), so a note not heard yet isn't shown as missed. */
+  reviewed: boolean;
   /** How strictly play mode judges timing. */
   windows: Windows;
   /** What the screen shows besides the sheet. */
@@ -67,6 +70,7 @@ export const DEFAULT_CONFIG: SessionConfig = {
   countIn: true,
   latencyMs: 0,
   inputDelayMs: 0,
+  reviewed: false,
   windows: WINDOWS,
   guide: 'notes',
 };
@@ -161,7 +165,7 @@ export interface Step {
 const EPS = 1e-6;
 const MAX_FRAME_MS = 100;
 
-function emptyStats(): Stats {
+export function emptyStats(): Stats {
   return { hit: 0, missed: 0, wrong: 0, perfect: 0, good: 0, ok: 0, offsetSum: 0 };
 }
 
@@ -199,6 +203,12 @@ export function accuracyOf(mode: Mode, s: Stats): number {
   return Math.max(0, Math.min(1, points / (total + s.wrong * 0.5)));
 }
 
+/** The share of notes that were right, and in play mode in time at all, however closely. */
+export function rightShare(mode: Mode, s: Stats): number {
+  const n = s.hit + (mode === 'wait' ? s.wrong : s.missed + 0.5 * s.wrong);
+  return n === 0 ? 0 : s.hit / n;
+}
+
 /** Beat length of a metronome click for a time signature. */
 export function clickUnit(time: [number, number]): number {
   const [num, den] = time;
@@ -208,7 +218,8 @@ export function clickUnit(time: [number, number]): number {
 
 type Listener = (j: Judgement) => void;
 type FinishListener = (r: RunResult) => void;
-type PassListener = (pass: number, accuracy: number) => void;
+/** The share of a pass that was right, and the notes heard in time. */
+type PassListener = (share: number, timing: NoteTiming[]) => void;
 
 export class PracticeSession {
   readonly score: Score;
@@ -235,7 +246,6 @@ export class PracticeSession {
   runStart = 0;
   runIntact = true;
   passes = 0;
-  lastPassAccuracy: number | null = null;
 
   private clock = 0;
   private runSeconds = 0;
@@ -464,7 +474,7 @@ export class PracticeSession {
     while (this.missCursor < notes.length && notes[this.missCursor].start < before) {
       const n = notes[this.missCursor];
       if (this.isUser[n.id] && this.status[n.id] === PENDING) {
-        this.status[n.id] = MISSED;
+        this.status[n.id] = this.config.reviewed ? SKIPPED : MISSED;
         this.stats.missed++;
         this.slips.push(n.start);
         this.emit({ kind: 'miss', midi: n.midi, noteId: n.id });
@@ -473,16 +483,16 @@ export class PracticeSession {
     }
   }
 
+  /** Tells of the pass, then counts in the next one, for the hands to find their way back. */
   private completePass(loop: Loop) {
     if (this.config.mode !== 'listen') {
       this.passes++;
-      this.lastPassAccuracy = accuracyOf(this.config.mode, this.stats);
-      const acc = this.lastPassAccuracy;
-      this.passListeners.forEach((fn) => fn(this.passes, acc));
+      const share = rightShare(this.config.mode, this.stats);
+      this.passListeners.forEach((fn) => fn(share, this.timing));
     }
     const keepPlaying = this.playing;
     this.seek(loop.start);
-    this.playing = keepPlaying;
+    if (keepPlaying) this.play();
   }
 
   private finish() {
@@ -493,8 +503,9 @@ export class PracticeSession {
     this.finishListeners.forEach((fn) => fn(result));
   }
 
-  result(): RunResult {
-    const s = this.stats;
+  /** The run so far, or as a second look at its recording judged it. */
+  result(review?: Review): RunResult {
+    const { stats: s, timing, slips }: Review = review ?? { stats: this.stats, timing: this.timing, slips: this.slips };
     const accuracy = accuracyOf(this.config.mode, s);
     const earned = starsFor(accuracy);
     const cap = this.goal ? starCap({ ...this.config, guide: this.runGuide }, this.goal, this.score.hands.length) : { max: 3, reason: null };
@@ -511,12 +522,12 @@ export class PracticeSession {
       ok: s.ok,
       accuracy,
       meanOffsetMs: s.hit > 0 && this.config.mode === 'play' ? s.offsetSum / s.hit : 0,
-      timing: this.timing.slice().sort((a, b) => a.id - b.id),
+      timing: timing.slice().sort((a, b) => a.id - b.id),
       stars: Math.min(earned, cap.max),
       capped: earned > cap.max ? cap.reason : null,
       windows: this.config.windows,
       guide: this.runGuide,
-      slips: slipsByBar(this.score, this.slips),
+      slips: slipsByBar(this.score, slips),
       complete: this.runIntact && this.runStart < EPS,
       seconds: this.runSeconds,
     };

@@ -3,6 +3,7 @@
 // doesn't allow it, the state is 'blocked'.
 import { audio } from '../audio/engine';
 import { Tape } from '../audio/tape';
+import { cutTicks } from '../audio/ticks';
 import { input } from './hub';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector } from './pitch';
 import { policyAllows, refusedByFrame } from './policy';
@@ -74,7 +75,7 @@ class Microphone {
       this.source = ctx.createMediaStreamSource(stream);
       this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = FFT_SIZE;
-      this.source.connect(this.analyser);
+      cutTicks(this.source).connect(this.analyser);
       this.tape.attach(ctx, this.source);
       this.frame = new Float32Array(FFT_SIZE);
       this.detector = new PitchDetector({ sampleRate: ctx.sampleRate, fftSize: FFT_SIZE });

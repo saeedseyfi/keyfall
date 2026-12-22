@@ -4,20 +4,21 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Hand } from '../lib/music/score';
 import { BAR_GAP } from '../lib/notation/layout';
-import { HIT, MISSED, PENDING, type PracticeSession } from '../lib/practice/session';
+import { HIT, MISSED, PENDING, type Loop, type PracticeSession } from '../lib/practice/session';
 import { useFrame } from './frame';
 import { renderItems } from './SheetView';
-import { keepInView, systemsFor, useSize } from './systems';
+import { keepInView, systemsFor, useSize, type System } from './systems';
 
 interface Props {
   session: PracticeSession;
   showFingers: boolean;
   /** Hands the player is playing; the others are drawn lighter. */
   userHands: Hand[];
+  loop: Loop | null;
   onSeek: (beat: number) => void;
 }
 
-export function PageView({ session, showFingers, userHands, onSeek }: Props) {
+export function PageView({ session, showFingers, userHands, loop, onSeek }: Props) {
   const score = session.score;
   const [wrap, { width, height }] = useSize<HTMLDivElement>();
   const cursor = useRef<HTMLDivElement>(null);
@@ -90,10 +91,19 @@ export function PageView({ session, showFingers, userHands, onSeek }: Props) {
     onSeek((bars.findLast((m) => sys.layout.xOf(m.start - sys.from) <= x) ?? bars[0]).start);
   };
 
+  /** The bars being repeated, as far as they lie on a system. */
+  const shade = ({ layout, from, to }: System) => {
+    if (!loop || loop.end <= from + 1e-6 || loop.start >= to - 1e-6) return null;
+    const left = loop.start > from + 1e-6 ? layout.xOf(loop.start - from) - BAR_GAP * layout.sp : 0;
+    const right = loop.end < to - 1e-6 ? layout.xOf(loop.end - from) - BAR_GAP * layout.sp : width;
+    return <rect className="loop-shade" x={left} y={layout.staves[0].top - 2 * layout.sp} width={right - left} height={layout.staves[layout.staves.length - 1].bottom - layout.staves[0].top + 4 * layout.sp} />;
+  };
+
   return (
     <div ref={wrap} className="sheet paged" role="img" aria-label="Sheet music" style={{ ['--sp' as string]: systems[0]?.layout.sp ?? 8 }}>
       {systems.map((sys, i) => (
         <svg key={sys.from} className="sheet-music" width={width} height={sys.layout.height} onClick={(e) => seekAt(i, e)}>
+          {shade(sys)}
           {music[i]}
         </svg>
       ))}

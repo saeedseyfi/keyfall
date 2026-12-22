@@ -351,14 +351,32 @@ describe('loops and seeking', () => {
   it('wraps around a loop and reports each pass', () => {
     const { s } = setup({ mode: 'play', hands: 'R', countIn: false });
     const passes: number[] = [];
-    s.onPass((n) => passes.push(n));
+    s.onPass((share) => passes.push(share));
     s.setConfig({ loop: { start: 0, end: 4 } });
     s.play(0);
     run(s, 0, 4200);
-    expect(passes).toEqual([1]);
+    expect(passes).toEqual([0]);
     expect(s.pos).toBeLessThan(0.5);
     expect(s.status[0]).toBe(PENDING);
-    expect(s.lastPassAccuracy).toBe(0);
+  });
+
+  it('counts in each pass, and counts notes in time as right however closely', () => {
+    const { s, score } = setup({ mode: 'play', hands: 'R', countIn: true });
+    const passes: number[] = [];
+    s.onPass((share) => passes.push(share));
+    s.setConfig({ loop: { start: 0, end: 4 } });
+    s.play(0);
+    let t = run(s, 0, 4000);
+    expect(s.countingIn).toBe(false);
+    for (const n of score.notes.filter((x) => x.hand === 'R' && x.start < 4)) {
+      const at = 4000 + n.start * 1000 + 120;
+      t = run(s, t, at);
+      expect(s.noteOn(n.midi, at)?.kind).toBe('good');
+    }
+    run(s, t, 8050);
+    expect(passes).toEqual([1]);
+    expect(s.countingIn).toBe(true);
+    expect(s.pos).toBe(0);
   });
 
   it('starts a fresh run when seeking', () => {

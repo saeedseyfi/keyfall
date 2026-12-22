@@ -1279,9 +1279,6 @@ a.lesson-row:hover {
   min-height: 0;
   overflow-y: auto;
 }
-.perform-page .count-in {
-  background: color-mix(in srgb, var(--paper) 55%, transparent);
-}
 .perform-foot {
   flex-direction: column;
   align-items: center;
@@ -2228,16 +2225,25 @@ textarea.text-input {
   pointer-events: none;
 }
 
-/* Overlays on the stage */
+/* Overlays on the stage, at the foot of it, clear of the first notes. */
 .count-in {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  bottom: 16px;
   z-index: 4;
-  display: grid;
-  place-items: center;
+  min-width: 92px;
+  padding: 8px 20px 14px;
+  border-radius: 20px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
   color: var(--coral);
-  font: 600 104px/1 var(--font-display);
+  font: 600 64px/1 var(--font-display);
+  text-align: center;
+  transform: translateX(-50%);
   pointer-events: none;
+}
+.count-in:empty {
+  display: none;
 }
 .start-hint {
   position: absolute;
@@ -2466,7 +2472,15 @@ textarea.text-input {
     margin-right: -8px;
   }
   .controls-row {
-    gap: 6px 8px;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+  }
+  .controls-row .icon-btn {
+    width: min(44px, 10.6vw);
+  }
+  .controls-row .pop:first-of-type {
+    margin-left: 0;
   }
 }
 

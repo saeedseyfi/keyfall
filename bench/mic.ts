@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { UNITS } from '../src/content/course';
 import { SONGS } from '../src/content/songs';
+import { withoutTicks } from '../src/lib/audio/ticks';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector, type DetectorTuning } from '../src/lib/input/pitch';
 import { scoreOf as parseSong } from '../src/lib/music/parse';
 import type { Hand, Score, ScoreNote, SongDef } from '../src/lib/music/score';
@@ -144,9 +145,9 @@ interface Heard {
   sure: boolean;
 }
 
-/** Runs the detector as the app does: the latest FFT_SIZE samples, 60 times a second. */
+/** Runs the detector as the app does: the latest FFT_SIZE samples with the metronome's ticks cut away, 60 times a second. */
 export function listen(
-  x: Float32Array,
+  signal: Float32Array,
   rate: number,
   tuning: Tuning,
   expected: (now: number) => ReadonlySet<number>,
@@ -155,6 +156,7 @@ export function listen(
   const { sensitivity = 0.5, legacyAccept: _legacy, inputDelayMs: _delay, micReach: _reach, ...rest } = tuning;
   const det = new PitchDetector({ sampleRate: rate, fftSize: FFT_SIZE, tuning: rest });
   det.sensitivity = sensitivity;
+  const x = withoutTicks(signal, rate);
   const hop = Math.round(rate / 60);
   for (let end = FFT_SIZE; end <= x.length; end += hop) {
     const now = end / rate;

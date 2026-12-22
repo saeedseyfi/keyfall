@@ -4,24 +4,29 @@ import type { PracticeSession } from '../practice/session';
 import { clickUnit } from '../practice/session';
 import { audio } from './engine';
 import { piano } from './piano';
+import { LOW_TICK_HZ, TICK_HZ } from './ticks';
 
 const LOOKAHEAD_S = 0.12;
+/** A smooth rise from 0 to 1. */
+const EASE = Array.from({ length: 9 }, (_, i) => (1 - Math.cos((Math.PI * i) / 8)) / 2);
 const EPS = 1e-6;
 
+/** A tick of the metronome, higher and louder on the first beat of a bar. */
 export function click(when: number, accent: boolean, volume: number) {
   const ctx = audio.ctx;
   if (!ctx || volume <= 0) return;
   const osc = ctx.createOscillator();
   osc.type = 'sine';
-  osc.frequency.value = accent ? 1760 : 1245;
+  osc.frequency.value = (ctx.sampleRate < 24000 ? LOW_TICK_HZ : TICK_HZ)[accent ? 'accent' : 'plain'];
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0, when);
-  g.gain.linearRampToValueAtTime(volume * (accent ? 0.5 : 0.32), when + 0.001);
-  g.gain.exponentialRampToValueAtTime(0.0005, when + 0.05);
+  // Eased in over a few milliseconds, or the start itself would sound at every pitch.
+  const loud = Math.min(1, volume * (accent ? 1.6 : 1));
+  g.gain.setValueCurveAtTime(EASE.map((v) => v * loud), when, 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0005, when + 0.09);
   osc.connect(g);
   g.connect(audio.bus);
   osc.start(when);
-  osc.stop(when + 0.06);
+  osc.stop(when + 0.1);
   osc.onended = () => g.disconnect();
 }
 
@@ -68,6 +73,11 @@ export class Scheduler {
     const unit = clickUnit(s.score.time);
     const vol = this.opts.metronomeVolume();
 
+    if (s.pos < this.lastPos - EPS) {
+      // Wrapped round a loop or moved back.
+      piano.cancelScheduled();
+      this.until = s.pos;
+    }
     if (s.countingIn) {
       const elapsed = s.countInTotal - s.countInLeft;
       while (this.countInNext * unit < s.countInTotal - EPS && this.countInNext * unit < elapsed + look) {
@@ -86,14 +96,8 @@ export class Scheduler {
     }
     this.countInNext = 0;
 
-    if (s.pos < this.lastPos - EPS) {
-      // Wrapped round a loop or moved back.
-      piano.cancelScheduled();
-      this.until = s.pos;
-    } else if (s.pos > this.until + EPS) {
-      // Jumped forward (wait mode catching up): skip what was passed.
-      this.until = s.pos;
-    }
+    // Jumped forward (wait mode catching up): skip what was passed.
+    if (s.pos > this.until + EPS) this.until = s.pos;
 
     const loopEnd = s.config.loop?.end ?? Infinity;
     const horizon = Math.min(s.pos + look, s.holdPoint(), loopEnd, s.score.length + EPS);
