@@ -20,7 +20,7 @@ import { Place } from '../lib/takes/place';
 import { read } from '../lib/takes/judge';
 import { keysSource } from '../lib/takes/keys';
 import { keepRecording, type Take } from '../lib/takes/library';
-import { adviceFor, counted, runOf, type Sort } from '../lib/takes/report';
+import { adviceFor, counted, runOf, type Advice, type Sort } from '../lib/takes/report';
 import { useGoOn } from './GoOn';
 import { CloseIcon } from './Icons';
 import { Listening, useListens } from './Listening';
@@ -46,8 +46,8 @@ interface Props {
   onPractise?: (bars?: [number, number]) => void;
   /** What a run counts for, under the verdict. */
   outcome?: (run: Run) => ReactNode;
-  /** What leads on from the report: playing again, the bars to work on if there are any, or something else. */
-  ways: (run: Run, again: () => void, bars?: [number, number]) => ReactNode;
+  /** What leads on from the report: playing again, the bars it says to work on, or something else. */
+  ways: (run: Run, again: () => void, advice: Advice | null) => ReactNode;
   /** One go only, so no starting over. */
   once?: boolean;
   /** As in an exam: any part may be tried out during the look, so no key ends it, and nothing is brought to mind. */
@@ -247,7 +247,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
               <div className="perform-page">
                 <TakeReport take={take} outcome={outcome?.(take.run)} once={once} />
               </div>
-              <footer className="perform-foot done">{ways(take.run, begin, once ? undefined : adviceFor(score, take.reading, bpm, sort)?.bars)}</footer>
+              <footer className="perform-foot done">{ways(take.run, begin, once ? null : adviceFor(score, take.reading, bpm, sort))}</footer>
             </>
           ) : (
             <>

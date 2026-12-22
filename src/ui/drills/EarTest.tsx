@@ -8,7 +8,7 @@ import { markActivity } from '../../lib/store';
 import { PlayIcon } from '../Icons';
 import { useSoundOn } from '../sound';
 import { Choices } from './choice';
-import { DrillSummary, useDrillSet, useTimers, type DrillProps } from './set';
+import { DrillSummary, Question, useDrillSet, useTimers, type DrillProps } from './set';
 
 /** Quiet before an item, and after an answer that was right or one that was wrong, in ms. */
 const PAUSE = { before: 900, right: 1000, wrong: 1500 };
@@ -76,7 +76,9 @@ export function EarTest({ drill, count = 5, onDone, outcome }: { drill: EarDrill
   const right = answer === item.answer;
   return (
     <div className="drill">
-      <p className="drill-q">{EAR_QUESTIONS[drill]}</p>
+      <Question at={set.at} count={count}>
+        {EAR_QUESTIONS[drill]}
+      </Question>
       <button className="btn" onClick={play} disabled={answer !== null}>
         <PlayIcon /> {plays ? 'Hear it again' : 'Play'}
       </button>
@@ -91,16 +93,11 @@ export function EarTest({ drill, count = 5, onDone, outcome }: { drill: EarDrill
       <p className={`feedback ${right ? 'good' : ''}`} aria-live="polite">
         {answer === null ? '\u00a0' : right ? 'Right.' : `It was ${item.options[item.answer].toLowerCase()}. Listen again.`}
       </p>
-      <div className="row">
-        {answer !== null && !right && (
-          <button className="btn" onClick={next}>
-            Next
-          </button>
-        )}
-        <span className="muted">
-          {set.at + 1} of {count}
-        </span>
-      </div>
+      {answer !== null && !right && (
+        <button className="btn" onClick={next}>
+          Next
+        </button>
+      )}
     </div>
   );
 }

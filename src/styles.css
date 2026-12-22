@@ -1214,11 +1214,11 @@ a.lesson-row:hover {
 .between h2 {
   font: 600 clamp(28px, 5vw, 38px)/1.15 var(--font-display);
 }
-.between .big {
+.between p.big {
   font: 600 56px/1 var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
-.between .big small {
+.between p.big small {
   color: var(--muted);
   font-size: 20px;
   font-weight: 500;
@@ -2096,6 +2096,21 @@ textarea.text-input {
     border-top: 0;
     border-left: 1px solid var(--line);
   }
+  .screen-foot,
+  .lesson-foot {
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  .screen-foot .go-on,
+  .lesson-foot .go-on {
+    flex-direction: row;
+    gap: 14px;
+  }
+  .go-on .btn.primary.big {
+    min-height: 44px;
+    padding: 8px 20px;
+    font-size: 16px;
+  }
 }
 .ask {
   position: absolute;
@@ -2510,7 +2525,7 @@ textarea.text-input {
   margin: 4px 0 0;
   font: 600 28px/1.2 var(--font-display);
 }
-.results-card .big {
+.results-card p.big {
   margin: 2px 0;
   font: 600 46px/1.1 var(--font-ui);
   font-variant-numeric: tabular-nums;
@@ -2521,6 +2536,22 @@ textarea.text-input {
 .results-card .row {
   justify-content: center;
   margin-top: 14px;
+}
+@media (max-height: 480px) {
+  .results-card {
+    width: min(620px, 100%);
+    gap: 2px;
+    padding: 12px 20px;
+  }
+  .results-card h2 {
+    font-size: 22px;
+  }
+  .results-card p.big {
+    font-size: 32px;
+  }
+  .results-card .row {
+    margin-top: 8px;
+  }
 }
 /* Narrow practice screens: tighter controls. */
 @media (max-width: 559px) {
@@ -2595,8 +2626,20 @@ textarea.text-input {
   margin: 0;
   font-size: 17px;
 }
+/* Where a drill is: what to press, the beats counted in, or how it went. */
+.drill-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-height: 52px;
+}
+.drill-state .feedback {
+  flex: 1;
+}
 .drill-cue {
-  margin: 8px 0 0;
+  flex: 1;
   font: 600 32px/1.2 var(--font-display);
   text-align: center;
 }

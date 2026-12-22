@@ -2,7 +2,7 @@
 // hands on the piano. After a run it goes on by itself: to the next stage, to the bars that
 // went wrong, slowly until they are right three times running, or to the whole once more.
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MOST_TRIES, RIGHT_RUNNING, afterPass, barsText, loopOf, nextFor, slowerThan, stagesFor, startDrill, type Drill, type Stage } from '../lib/practice/coach';
+import { MOST_PASSES, MOST_TRIES, RIGHT_RUNNING, afterPass, barsText, loopOf, nextFor, slowerThan, stagesFor, startDrill, type Drill, type Stage } from '../lib/practice/coach';
 import { scoreOf } from '../lib/music/parse';
 import type { Score, SongDef } from '../lib/music/score';
 import type { Goal, RunResult, SessionConfig, Windows } from '../lib/practice/session';
@@ -49,7 +49,9 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
   const stage = stages[at];
   const last = at + 1 >= stages.length;
   const [drill, setDrill] = useState<Drill | null>(() => (bars ? startDrill(bars, 1) : null));
-  const [mended, setMended] = useState<[number, number] | null>(null);
+  /** A spot just left, and whether it came right. */
+  const [left, setLeft] = useState<{ bars: [number, number]; mended: boolean } | null>(null);
+  const passes = useRef(0);
   // Counts what has been set up, so that the same can be set up again. The first waits for the player.
   const [round, setRound] = useState<{ n: number; slow?: number }>({ n: 0 });
   const failed = useRef(0);
@@ -59,7 +61,7 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
 
   const run = (slow?: number) => {
     setDrill(null);
-    setMended(null);
+    setLeft(null);
     setRound((r) => ({ n: r.n + 1, slow }));
   };
   const go = (to: number) => {
@@ -69,7 +71,9 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
   };
   const forward = () => (last ? onReady() : go(at + 1));
   const work = (spot: [number, number]) => {
-    setDrill(startDrill(spot, stage.config.tempo));
+    passes.current = 0;
+    setLeft(null);
+    setDrill(startDrill(spot, bars ? 1 : stage.config.tempo));
     setRound((r) => ({ n: r.n + 1 }));
   };
 
@@ -81,10 +85,10 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
     (accuracy: number) => {
       if (!drill) return;
       const next = afterPass(drill, accuracy);
-      if (next.right >= RIGHT_RUNNING) {
-        setMended(drill.bars);
-        setDrill(null);
-      } else setDrill(next);
+      const mended = next.right >= RIGHT_RUNNING;
+      const over = mended || ++passes.current >= MOST_PASSES;
+      if (over) setLeft({ bars: drill.bars, mended });
+      setDrill(over ? null : next);
     },
     [drill],
   );
@@ -131,6 +135,23 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
   const coming = !last && <p className="muted">{stages[at + 1].tip}</p>;
   // In the day's practice, something else can come first at any time.
   const anytime = rest?.minutes !== undefined ? [rest] : [];
+
+  const whole: Onward = bars ? { label: readyLabel, go: onReady } : { label: 'Play the whole', go: () => run() };
+  const card = left && (
+    <>
+      <h2>
+        {upper(barsText(left.bars))}: {left.mended ? 'right three times running' : 'not yet'}
+      </h2>
+      {left.mended ? !bars && <p>Now put it back into the whole.</p> : <p>Leave it for now. It goes more easily after something else.</p>}
+      <Ways
+        way="next"
+        after={left.mended ? STAY.short : STAY.result}
+        next={left.mended ? whole : (rest ?? whole)}
+        again={left.mended ? undefined : { label: 'Keep at it', go: () => work(left.bars) }}
+        more={left.mended || !rest ? [] : [whole]}
+      />
+    </>
+  );
 
   const results = (r: RunResult | null) => {
     if (!r) {
@@ -216,15 +237,7 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
       onPass={onPass}
       onResult={tally}
       results={results}
-      card={
-        mended && (
-          <>
-            <h2>{upper(barsText(mended))}: right three times running</h2>
-            <p>{bars ? 'Now play the whole piece again.' : 'Now put it back into the whole.'}</p>
-            <Ways way="next" after={STAY.short} next={bars ? { label: readyLabel, go: onReady } : { label: 'Play the whole', go: () => run() }} />
-          </>
-        )
-      }
+      card={card}
     />
   );
 }
@@ -249,13 +262,13 @@ function Task({ title, tip, step, children }: { title: string; tip: string; step
   );
 }
 
-interface PieceProps extends Pick<CoachProps, 'rest'> {
+interface PieceProps extends Pick<CoachProps, 'rest'>, Partial<Pick<CoachProps, 'readyLabel'>> {
   /** The activity the piece is, which its stage is kept by. */
   id: string;
   def: SongDef;
   bars?: [number, number];
   onBack: () => void;
-  /** Plays it for real. */
+  /** Plays it for real, or whatever `readyLabel` says. */
   onReady: () => void;
 }
 
@@ -265,7 +278,7 @@ const stagesOf = (def: SongDef) => stagesFor(scoreOf(def), !!lessonsDone(store.p
 export const isCoached = (id: string, def: SongDef) => (store.progress.stages[id] ?? 0) >= stagesOf(def).length;
 
 /** Learning a piece from first hearing to playing it for real, picking up at the stage it had come to. */
-export function PieceCoach({ id, def, bars, onBack, onReady, rest }: PieceProps) {
+export function PieceCoach({ id, def, bars, onBack, onReady, readyLabel = 'Play it for real', rest }: PieceProps) {
   const stages = useMemo(() => stagesOf(def), [def]);
   const kept = useProgress().stages[id] ?? 0;
   return (
@@ -283,7 +296,7 @@ export function PieceCoach({ id, def, bars, onBack, onReady, rest }: PieceProps)
         if (!bars) saveStage(id, stages.length);
         onReady();
       }}
-      readyLabel="Play it for real"
+      readyLabel={readyLabel}
       skipLast="For real"
       rest={rest}
     />

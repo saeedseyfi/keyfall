@@ -15,7 +15,7 @@ import { useGoOn } from '../GoOn';
 import { Keyboard } from '../Keyboard';
 import { useSoundOn } from '../sound';
 import { StaticSheet } from '../StaticSheet';
-import { DrillSummary, useDrillSet, type DrillProps } from './set';
+import { DrillSummary, Question, useDrillSet, type DrillProps } from './set';
 
 type Phase = 'ready' | 'listen' | 'tap' | 'judged';
 
@@ -34,7 +34,7 @@ const MARKED = new Map([[KEY, 'R' as const]]);
 const HEARD = new Map([[KEY, 'good' as const]]);
 
 /** Seconds to look at a new rhythm before its bar of clicks, before one to hear, and to see how the last one went. */
-const PAUSE = { read: 2.5, echo: 1, right: 2, wrong: 3.5 };
+const PAUSE = { read: 1.5, echo: 0.7, right: 1.5, wrong: 3 };
 /** Least share in time for a rhythm not to come again. */
 const RIGHT = 0.75;
 /** With nothing played for this long after a rhythm to play back, in ms, nobody is there. */
@@ -167,23 +167,25 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = fals
   const music = !echo || judged;
   return (
     <div className="drill beside">
-      <p className="drill-q">{echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.'}</p>
-      {music && <StaticSheet def={def} marks={result?.offsets.map((o) => o !== null)} label="The rhythm" />}
-      <p className={`drill-cue ${music ? '' : 'main'}`}>{beat || (phase === 'listen' ? 'Listen' : phase === 'tap' ? (echo ? 'Now play it' : 'Play') : '\u00a0')}</p>
-      <Keyboard lo={48} hi={71} expected={MARKED} flash={heard ? HEARD : undefined} labels="none" className="lesson-keys" />
-      <p className={`feedback ${result && result.missed === 0 ? 'good' : ''}`} aria-live="polite">
-        {result ? `${verdict(result, echo)}${again ? ' Once more.' : ''}` : waits ? `${waits === 'away' ? 'Keyfall heard nothing. When you’re ready, play' : 'Play'} any key to start.` : '\u00a0'}
-      </p>
-      <div className="row">
-        {(judged || phase === 'ready') && (
-          <button className={`btn ${waits ? 'primary' : ''}`} onClick={onward}>
-            {!judged ? (echo ? 'Listen' : 'Start') : again ? 'Once more' : 'Next'}
-          </button>
+      <Question at={set.at} count={count}>
+        {echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.'}
+      </Question>
+      <div className={`drill-state ${music ? '' : 'main'}`} aria-live="polite">
+        {phase === 'listen' || phase === 'tap' ? (
+          <span className="drill-cue">{beat || (phase === 'listen' ? 'Listen' : echo ? 'Now play it' : 'Play')}</span>
+        ) : (
+          <>
+            <span className={`feedback ${result?.missed === 0 ? 'good' : ''}`}>
+              {result ? verdict(result, echo) : waits === 'away' ? 'Keyfall heard nothing. When you’re ready, play any key.' : waits ? 'Play any key to start.' : ''}
+            </span>
+            <button className={`btn ${waits ? 'primary' : ''}`} onClick={onward}>
+              {!judged ? (echo ? 'Listen' : 'Start') : again ? 'Once more' : 'Next'}
+            </button>
+          </>
         )}
-        <span className="muted">
-          {set.at + 1} of {count}
-        </span>
       </div>
+      {music && <StaticSheet def={def} marks={result?.offsets.map((o) => o !== null)} label="The rhythm" />}
+      <Keyboard lo={48} hi={71} expected={MARKED} flash={heard ? HEARD : undefined} labels="none" className="lesson-keys" />
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { rangeFor } from '../geometry';
 import { PlayIcon } from '../Icons';
 import { Keyboard } from '../Keyboard';
 import { useSoundOn } from '../sound';
-import { DrillSummary, useDrillSet, useTimers, type DrillProps } from './set';
+import { DrillSummary, Question, useDrillSet, useTimers, type DrillProps } from './set';
 
 const BPM = 80;
 /** Quiet before a tune, before it plays again after a slip or where nothing is played, and after it was played right, in ms. */
@@ -118,9 +118,9 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome }: { spec: Playb
   const expected = reveal && !done ? new Map([[item.notes[got], 'L' as const]]) : undefined;
   return (
     <div className="drill beside">
-      <p className="drill-q">
+      <Question at={set.at} count={count}>
         In {KEYS[item.key].label}: hear the chord and the tune, then play the tune on your piano. It has {item.notes.length} notes.
-      </p>
+      </Question>
       <div className="row">
         <button className="btn" onClick={play} disabled={done}>
           <PlayIcon /> {heard ? 'Hear the tune again' : 'Play'}
@@ -140,9 +140,6 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome }: { spec: Playb
         {done ? (misses ? 'Got it.' : 'Right first time.') : slipped ? 'Not that one. Start again from the first note.' : '\u00a0'}
       </p>
       <Keyboard lo={lo} hi={hi} expected={expected} flash={flash} labels="none" className="lesson-keys main" />
-      <p className="muted">
-        {set.at + 1} of {count}
-      </p>
     </div>
   );
 }

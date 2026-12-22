@@ -8,7 +8,7 @@ import { useSettings } from '../lib/store';
 import { useAutoListen, useHears } from './Listening';
 
 /** Seconds a screen stays before it goes on by itself: with little to read, with a result, or with a report of what went wrong. */
-export const STAY = { short: 4, result: 7, report: 12 };
+export const STAY = { short: 3, result: 5, report: 10 };
 /** Left at least once the player stops playing, in ms. */
 const AFTER_PLAYING_MS = 3000;
 const TICK_MS = 100;
@@ -36,6 +36,8 @@ export function useGoOn(go: () => void, { on = true, after, strict = false, keys
   latest.current = go;
   const [left, setLeft] = useState(time);
   const [held, setHeld] = useState(false);
+  /** How far a press has come to going on, from 0 to 1. */
+  const [press, setPress] = useState(0);
   const stay = useRef(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -46,6 +48,7 @@ export function useGoOn(go: () => void, { on = true, after, strict = false, keys
     let gone = false;
     stay.current = false;
     setHeld(false);
+    setPress(0);
     setLeft(time);
     const remote = new Remote(then, quiet);
     const off = input.subscribe((e) => remote.hear(e));
@@ -54,6 +57,7 @@ export function useGoOn(go: () => void, { on = true, after, strict = false, keys
       const passed = Math.min(2 * TICK_MS, now - then);
       then = now;
       if (gone) return;
+      if (keys) setPress(remote.passed(now));
       const pressed = remote.pressed(now) && keys;
       if (!pressed) {
         if (time === undefined || stay.current || document.visibilityState !== 'visible') return;
@@ -85,7 +89,7 @@ export function useGoOn(go: () => void, { on = true, after, strict = false, keys
   };
   /** Counting down, from `time` seconds. */
   const counting = time !== undefined && left !== undefined && !held;
-  return { left: left ?? 0, time: time ?? 0, counting, hold, box };
+  return { left: left ?? 0, counting, filled: Math.max(press, counting ? 1 - (left ?? 0) / time : 0), hold, box };
 }
 
 /** A way on: what it leads to, and the going there. */
@@ -105,13 +109,13 @@ interface Props extends Pick<Options, 'after' | 'quiet'> {
 /** The main button of a screen, which the piano presses too. */
 export function GoOn({ onGo, after, quiet, children, beside }: Props) {
   const hears = useHears();
-  const { left, time, counting, hold, box } = useGoOn(onGo, { after, quiet });
+  const { left, counting, filled, hold, box } = useGoOn(onGo, { after, quiet });
   return (
     <div className="go-on" ref={box}>
       <div className="row">
         <button className="btn primary big" onClick={onGo}>
           {children}
-          {counting && <i style={{ width: `${100 * (1 - left / time)}%` }} aria-hidden="true" />}
+          {filled > 0 && <i style={{ width: `${100 * filled}%` }} aria-hidden="true" />}
         </button>
         {counting && (
           <button className="btn ghost" onClick={hold}>

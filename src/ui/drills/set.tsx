@@ -41,6 +41,18 @@ export function useDrillSet(count: number, onDone?: DrillDone) {
   };
 }
 
+/** What to do, with the place in the set. */
+export function Question({ at, count, children }: { at: number; count: number; children: ReactNode }) {
+  return (
+    <p className="drill-q">
+      <span className="muted">
+        {at + 1} of {count}
+      </span>{' '}
+      {children}
+    </p>
+  );
+}
+
 export function DrillSummary({ stars, line, outcome }: { stars: number; line: string } & Pick<DrillProps, 'outcome'>) {
   return (
     <div className="drill-done">

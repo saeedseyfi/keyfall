@@ -9,7 +9,8 @@ import { countFor, runOfDrill, type Run } from '../lib/journey';
 import { sightPiece } from '../lib/music/generate';
 import { barsText, wayOn } from '../lib/practice/coach';
 import { windowsFor } from '../lib/practice/session';
-import { recordRun } from '../lib/store';
+import { recordRun, saveStage } from '../lib/store';
+import type { Advice } from '../lib/takes/report';
 import { PieceCoach } from './Coach';
 import { EarTest } from './drills/EarTest';
 import { KeyTest } from './drills/KeyTest';
@@ -43,7 +44,8 @@ interface Props {
 const LOOK = { test: 30, bar: 5 };
 
 export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, more, once }: Props) {
-  const [practise, setPractise] = useState<{ bars?: [number, number] } | null>(null);
+  /** Practising the piece, or the bars that went wrong, and then on from there where the run was good. */
+  const [practise, setPractise] = useState<{ bars?: [number, number]; good?: boolean } | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   // Goes since this opened: each set of questions and piece to read is a new one.
@@ -62,9 +64,16 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, mor
   const shown = outcome ?? ((r: Run) => <Outcome activity={activity.id} run={r} repeat={tally.current.good > 1} />);
 
   /** `seconds` is how long another go waits; left out, it waits for the player. */
-  const ways = (r: Run, again: Onward, seconds?: number, bars?: [number, number]) => {
+  const ways = (r: Run, again: Onward, seconds?: number, advice?: Advice | null) => {
     const plays = activity.kind === 'play' && !once;
-    const way = wayOn({ good: r.good, failed: tally.current.failed, spot: plays && !!bars, once });
+    const bars = advice?.bars;
+    const learn = !!advice?.learn;
+    const way = wayOn({ good: r.good, failed: tally.current.failed, spot: plays && (learn || (!!bars && (!r.good || !!advice.mend))), once });
+    const practising = () => {
+      // Its first step is to listen, which the player has been past.
+      if (learn) saveStage(activity.id, 1);
+      setPractise({ bars, good: r.good });
+    };
     const wait = way === 'again' ? seconds : way === 'next' && (r.good || once) ? STAY.result : STAY.report;
     return (
       <>
@@ -74,7 +83,7 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, mor
           after={stay ? undefined : wait}
           next={next}
           again={once ? undefined : again}
-          practise={plays ? { label: `Practise ${bars ? barsText(bars) : 'it'}`, go: () => setPractise({ bars }) } : undefined}
+          practise={plays ? { label: learn ? 'Learn it step by step' : `Practise ${bars ? barsText(bars) : 'it'}`, go: practising } : undefined}
           more={more}
         />
       </>
@@ -88,8 +97,9 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, mor
         def={activity.song}
         id={activity.id}
         bars={practise.bars}
+        rest={next}
         onBack={() => setPractise(null)}
-        onReady={() => setPractise(null)}
+        {...(practise.good && practise.bars ? { readyLabel: next.label, onReady: next.go } : { onReady: () => setPractise(null) })}
       />
     );
   }
@@ -105,7 +115,7 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, mor
         onRun={done}
         onPractise={once ? undefined : (bars) => setPractise({ bars })}
         outcome={shown}
-        ways={(r, again, bars) => ways(r, { label: 'Play it again', go: again }, undefined, bars)}
+        ways={(r, again, advice) => ways(r, { label: 'Play it again', go: again }, undefined, advice)}
         once={once}
         test={once}
       />

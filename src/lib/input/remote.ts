@@ -42,6 +42,11 @@ export class Remote {
     return true;
   }
 
+  /** How much of the quiet after a press has passed, from 0 to 1, to show that it was heard. */
+  passed(now: number): number {
+    return this.alone ? Math.max(0, Math.min(1, (now - this.first) / this.after)) : 0;
+  }
+
   /** Whether the player is playing something, so that nothing should go on over it. */
   busy(now: number): boolean {
     return (this.playing || this.alone) && now - this.last < STOPPED_MS;

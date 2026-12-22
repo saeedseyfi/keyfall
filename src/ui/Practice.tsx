@@ -36,7 +36,7 @@ import { useGoOn } from './GoOn';
 import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon } from './Icons';
 import { InputButton } from './InputPanel';
 import { Keyboard } from './Keyboard';
-import { Listening, useListens } from './Listening';
+import { Listening, useAutoListen, useListens } from './Listening';
 import { PageView } from './PageView';
 import { Segmented } from './Segmented';
 import { SheetView } from './SheetView';
@@ -181,6 +181,8 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
   /** The last run was stopped, as nobody was heard. */
   const [away, setAway] = useState(false);
   const heard = useRef({ any: false, at: 0, missed: 0 });
+  // From the start, so that a key can go on from the music to listen to as well.
+  useAutoListen();
   const soundOn = useSoundOn();
   const listens = useListens();
 

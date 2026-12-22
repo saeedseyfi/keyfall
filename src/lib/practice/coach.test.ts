@@ -98,9 +98,9 @@ describe('bars', () => {
 });
 
 describe('what follows a run', () => {
-  it('goes on after a good one', () => {
+  it('goes on after a good one, once its weak bars are mended', () => {
     expect(wayOn({ good: true, failed: 0 })).toBe('next');
-    expect(wayOn({ good: true, failed: 2, spot: true })).toBe('next');
+    expect(wayOn({ good: true, failed: MOST_TRIES, spot: true })).toBe('practise');
   });
 
   it('goes to the bars that went wrong, or tries the whole again', () => {

@@ -76,13 +76,16 @@ export const slowerThan = (tempo: number) => Math.min(tempo, Math.max(0.4, Math.
 /** After this many tries that went wrong something else comes first, and this one comes back later. */
 export const MOST_TRIES = 3;
 
+/** After this many passes at a spot without getting it right three times running, it is left for later. */
+export const MOST_PASSES = 12;
+
 /** What follows something played for real or a set of questions: what comes next, the bars that went wrong, or the whole once more. */
 export type Way = 'next' | 'practise' | 'again';
 
-/** `failed` counts the tries that weren't good, the last one included; `spot` is whether there are bars to work on. */
+/** `failed` counts the tries that weren't good, the last one included; `spot` is whether there are bars to mend first. */
 export function wayOn({ good, failed, spot = false, once = false }: { good: boolean; failed: number; spot?: boolean; /** A test: one try only. */ once?: boolean }): Way {
-  if (once || good || failed >= MOST_TRIES) return 'next';
-  return spot ? 'practise' : 'again';
+  if (once || (!good && failed >= MOST_TRIES)) return 'next';
+  return spot ? 'practise' : good ? 'next' : 'again';
 }
 
 /** Repeating a spot: how many times running it was right, and the tempo it has come down to. */

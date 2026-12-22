@@ -124,7 +124,6 @@ export function Improvise({ keyName, bars, answer = false, auto = false, onDone 
           ? `In ${label}: after the count-in, hear a two-bar question, then answer it in the next two bars. End on the home note.`
           : `In ${label}: after the count-in, make up a tune on the lit keys over ${bars} bars of chords. Play something in every bar.`}
       </p>
-      <Keyboard lo={lo} hi={hi} expected={lit} labels="letters" className="lesson-keys" />
       {result ? (
         <DrillSummary
           stars={drillStars(result.share)}
@@ -133,20 +132,20 @@ export function Improvise({ keyName, bars, answer = false, auto = false, onDone 
           }`}
         />
       ) : (
-        <>
-          <p className="drill-cue">{phase === 'question' ? 'Listen' : phase === 'playing' ? 'Your turn' : '\u00a0'}</p>
-          {phase === 'ready' && (
+        <div className="drill-state" aria-live="polite">
+          {phase === 'ready' ? (
             <>
-              <p className="feedback" aria-live="polite">
-                {away ? 'Keyfall heard nothing. When you’re ready, play any key to start.' : 'Play any key to start.'}
-              </p>
+              <span className="feedback">{away ? 'Keyfall heard nothing. When you’re ready, play any key.' : 'Play any key to start.'}</span>
               <button className="btn primary" onClick={start}>
                 Start
               </button>
             </>
+          ) : (
+            <span className="drill-cue">{phase === 'question' ? 'Listen' : 'Your turn'}</span>
           )}
-        </>
+        </div>
       )}
+      <Keyboard lo={lo} hi={hi} expected={lit} labels="letters" className="lesson-keys" />
     </div>
   );
 }
