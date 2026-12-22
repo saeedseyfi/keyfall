@@ -74,36 +74,55 @@ The settings were chosen on the tune set: the MAESTRO validation split (8 perfor
 
 ## Results
 
-`baseline` is `--preset baseline`, from before the benchmark; `v1` is `--preset v1`, as the first benchmark tuned the detector; `now` is the defaults. A preset sets the detector's tuning and the rules; the filter for the ticks and the handling of silence are today's in all three. Each cell gives clean, quiet room, noisy room and far. In the single-note rows, three figures are pp, mf and ff. The room-noise rows give the quiet room and the noisy one.
+`baseline` is `--preset baseline`, from before the benchmark; `v1` is `--preset v1`, as the first benchmark tuned the detector; `now` is the defaults. A preset sets the detector's tuning and the rules; the rest of its code, such as the filter for the ticks and the handling of silence, is today's in all three. The first two were measured before each partial needed a peak of its own ([wrong keys](#wrong-keys)), so those presets give other figures now. Each cell gives clean, quiet room, noisy room and far. In the single-note rows, three figures are pp, mf and ff. The room-noise rows give the quiet room and the noisy one.
 
 | Test set | `baseline` | `v1` | `now` |
 | --- | --- | --- | --- |
-| Songs, Play mode: right notes credited | 92.6%, 92.7%, 91.5%, 12.8% | 92.7%, 93.1%, 91.5%, 25.1% | 94.3%, 94.4%, 93.2%, 94.4% |
-| Songs, Play mode, hands apart: right notes credited | 89.5%, 89.5%, 88.9%, 11.6% | 88.3%, 88.3%, 86.9%, 22.1% | 92.9%, 93.1%, 91.5%, 93.1% |
-| Songs, Play mode, 150 ms late: right notes credited | 4.1%, 4.1%, 4.1%, 0.3% | 3.2%, 3.2%, 2.5%, 0.4% | 90.7%, 90.7%, 89.3%, 90.7% |
-| Songs, Wait mode: right notes credited | 94.1%, 93.9%, 93.5%, 13.5% | 93.4%, 93.4%, 92.9%, 25.7% | 94.7%, 94.6%, 94.5%, 94.6% |
-| Songs, Play mode: wrong notes credited | 17.9%, 17.9%, 17.9%, 2.7% | 10.7%, 9.8%, 10.7%, 4.5% | 11.6%, 10.7%, 10.7%, 10.7% |
-| Songs, Wait mode: wrong notes credited | 17.9%, 19.6%, 22.3%, 3.6% | 11.6%, 11.6%, 10.7%, 4.5% | 12.5%, 12.5%, 11.6%, 12.5% |
-| Songs, Play mode: wrong notes caught | 0.9%, 0.9%, 0.9%, 0.0% | 55.4%, 56.2%, 53.6%, 12.5% | 52.7%, 53.6%, 52.7%, 53.6% |
-| Songs, Wait mode: wrong notes caught | 0.0%, 0.0%, 0.0%, 0.0% | 58.9%, 59.8%, 57.1%, 9.8% | 57.1%, 58.0%, 56.2%, 58.0% |
-| Songs, Play mode: false wrong notes a minute | 1.86, 1.52, 1.60, 0.25 | 0.42, 0.93, 1.18, 0.00 | 0.25, 0.76, 0.84, 0.59 |
-| Songs, Play mode, hands apart: false wrong notes a minute | 1.10, 1.18, 1.01, 0.08 | 0.25, 0.42, 1.10, 0.17 | 0.17, 0.42, 0.93, 0.25 |
-| Songs, Play mode, 150 ms late: false wrong notes a minute | 6.84, 6.67, 6.50, 0.93 | 47.64, 46.80, 47.39, 10.98 | 1.35, 1.44, 1.86, 1.27 |
-| Songs, Wait mode: false wrong notes a minute | 0.00, 0.00, 0.00, 0.00 | 0.68, 1.18, 1.44, 0.00 | 0.68, 1.10, 1.18, 1.01 |
-| Songs, free play: transcription F1 | 86.0, 86.3, 85.6, 19.8 | 87.3, 87.9, 86.2, 36.2 | 86.8, 86.8, 85.1, 86.9 |
-| MAESTRO, Play mode: right notes credited | 45.5%, 44.4%, 39.7%, 26.5% | 44.4%, 43.8%, 40.3%, 37.4% | 48.1%, 47.1%, 40.0%, 47.1% |
-| MAESTRO, Play mode: false wrong notes a minute | 24.00, 21.50, 16.19, 13.75 | 5.81, 5.44, 4.62, 4.69 | 6.56, 6.19, 4.69, 6.19 |
-| MAESTRO, free play: transcription F1 | 37.6, 37.1, 31.7, 24.6 | 38.3, 38.0, 33.5, 33.6 | 38.9, 38.4, 32.2, 38.4 |
-| Single notes heard, pp, mf, ff (clean) | 14 of 30, 27 of 30, 29 of 30 | 14 of 30, 24 of 30, 28 of 30 | 21 of 30, 25 of 30, 30 of 30 |
-| Single notes heard, pp, mf, ff (far) | 0 of 30, 2 of 30, 30 of 30 | 0 of 30, 4 of 30, 30 of 30 | 21 of 30, 26 of 30, 30 of 30 |
-| Single notes: median ms to report one, pp, mf, ff (clean) | 98, 92, 89 | 105, 97, 89 | 109, 97, 89 |
-| Single notes a semitone from the key expected: credited (clean) | 27.8% | 21.7% | 26.7% |
-| Single notes a semitone from the key expected: caught (clean) | 0.0% | 43.3% | 60.0% |
+| Songs, Play mode: right notes credited | 92.6%, 92.7%, 91.5%, 12.8% | 92.7%, 93.1%, 91.5%, 25.1% | 95.2%, 95.4%, 94.7%, 95.4% |
+| Songs, Play mode, hands apart: right notes credited | 89.5%, 89.5%, 88.9%, 11.6% | 88.3%, 88.3%, 86.9%, 22.1% | 94.3%, 94.0%, 93.4%, 94.1% |
+| Songs, Play mode, 150 ms late: right notes credited | 4.1%, 4.1%, 4.1%, 0.3% | 3.2%, 3.2%, 2.5%, 0.4% | 91.7%, 92.6%, 91.4%, 92.6% |
+| Songs, Wait mode: right notes credited | 94.1%, 93.9%, 93.5%, 13.5% | 93.4%, 93.4%, 92.9%, 25.7% | 94.8%, 95.1%, 94.6%, 95.1% |
+| Songs, Play mode: wrong notes credited | 17.9%, 17.9%, 17.9%, 2.7% | 10.7%, 9.8%, 10.7%, 4.5% | 0.0%, 0.0%, 0.0%, 0.0% |
+| Songs, Wait mode: wrong notes credited | 17.9%, 19.6%, 22.3%, 3.6% | 11.6%, 11.6%, 10.7%, 4.5% | 0.0%, 0.0%, 0.0%, 0.0% |
+| Songs, Play mode: wrong notes caught | 0.9%, 0.9%, 0.9%, 0.0% | 55.4%, 56.2%, 53.6%, 12.5% | 56.2%, 52.7%, 53.6%, 52.7% |
+| Songs, Wait mode: wrong notes caught | 0.0%, 0.0%, 0.0%, 0.0% | 58.9%, 59.8%, 57.1%, 9.8% | 62.5%, 58.9%, 58.9%, 58.9% |
+| Songs, Play mode: false wrong notes a minute | 1.86, 1.52, 1.60, 0.25 | 0.42, 0.93, 1.18, 0.00 | 0.68, 0.84, 1.01, 0.68 |
+| Songs, Play mode, hands apart: false wrong notes a minute | 1.10, 1.18, 1.01, 0.08 | 0.25, 0.42, 1.10, 0.17 | 0.42, 0.51, 0.68, 0.51 |
+| Songs, Play mode, 150 ms late: false wrong notes a minute | 6.84, 6.67, 6.50, 0.93 | 47.64, 46.80, 47.39, 10.98 | 1.18, 1.35, 1.52, 1.18 |
+| Songs, Wait mode: false wrong notes a minute | 0.00, 0.00, 0.00, 0.00 | 0.68, 1.18, 1.44, 0.00 | 0.68, 0.84, 1.01, 0.76 |
+| Songs, free play: transcription F1 | 86.0, 86.3, 85.6, 19.8 | 87.3, 87.9, 86.2, 36.2 | 91.3, 91.4, 89.9, 91.5 |
+| MAESTRO, Play mode: right notes credited | 45.5%, 44.4%, 39.7%, 26.5% | 44.4%, 43.8%, 40.3%, 37.4% | 50.8%, 49.5%, 42.5%, 49.5% |
+| MAESTRO, Play mode: false wrong notes a minute | 24.00, 21.50, 16.19, 13.75 | 5.81, 5.44, 4.62, 4.69 | 5.06, 4.38, 3.12, 4.38 |
+| MAESTRO, free play: transcription F1 | 37.6, 37.1, 31.7, 24.6 | 38.3, 38.0, 33.5, 33.6 | 47.3, 46.6, 39.0, 46.6 |
+| Single notes heard, pp, mf, ff (clean) | 14 of 30, 27 of 30, 29 of 30 | 14 of 30, 24 of 30, 28 of 30 | 22 of 30, 24 of 30, 30 of 30 |
+| Single notes heard, pp, mf, ff (far) | 0 of 30, 2 of 30, 30 of 30 | 0 of 30, 4 of 30, 30 of 30 | 23 of 30, 25 of 30, 30 of 30 |
+| Single notes: median ms to report one, pp, mf, ff (clean) | 98, 92, 89 | 105, 97, 89 | 105, 95, 89 |
+| Single notes a semitone from the key expected: credited (clean) | 27.8% | 21.7% | 3.9% |
+| Single notes a semitone from the key expected: caught (clean) | 0.0% | 43.3% | 55.6% |
 | Room noise alone: keys heard a minute | 0.00, 16.00 | 0.00, 16.40 | 3.60, 3.60 |
-| Room noise alone: keys heard a minute that could count as wrong notes | 0.00, 0.00 | 0.00, 14.40 | 3.20, 3.20 |
-| Room noise alone, waiting for middle C: middle C heard a minute | 0.00, 5.20 | 0.00, 3.20 | 1.60, 1.60 |
+| Room noise alone: keys heard a minute that could count as wrong notes | 0.00, 0.00 | 0.00, 14.40 | 3.60, 3.60 |
+| Room noise alone, waiting for middle C: middle C heard a minute | 0.00, 5.20 | 0.00, 3.20 | 1.20, 1.20 |
 
 The test set's songs hold 945 right notes and 112 wrong ones over 12 minutes, its MAESTRO performances 16 minutes and its room noise 2.5 minutes. `bench/results/` holds these three runs, `test-baseline`, `test-v1` and `test-tuned`, and the same three on the tune set.
+
+## Wrong keys
+
+Until December 2026 the app often took a wrong key for the one it asked for, most of all in drills. `before` is that detector (commit 777c0e3) on the same recordings, with the measures of today; its single notes are in `bench/results/before-test.json`. The single notes are all three dynamics together, and the wrong names are 11 for each note.
+
+| Test set: clean, quiet room, noisy room, far | before | `now` |
+| --- | --- | --- |
+| Songs, Play mode: wrong notes credited | 11.6%, 10.7%, 10.7%, 10.7% | 0.0%, 0.0%, 0.0%, 0.0% |
+| Songs, Play mode: right notes credited | 94.3%, 94.4%, 93.2%, 94.4% | 95.2%, 95.4%, 94.7%, 95.4% |
+| Songs, Wait mode: wrong notes credited | 12.5%, 12.5%, 11.6%, 12.5% | 0.0%, 0.0%, 0.0%, 0.0% |
+| Songs, Wait mode: right notes credited | 94.7%, 94.6%, 94.5%, 94.6% | 94.8%, 95.1%, 94.6%, 95.1% |
+| Single notes, another key expected: credited | 10.6%, 10.7%, 12.2%, 10.6% | 3.3%, 3.4%, 3.5%, 3.3% |
+| Single notes, another key expected: would answer a drill | 10.6%, 10.7%, 12.2%, 10.6% | 1.6%, 1.6%, 1.8%, 1.4% |
+| Single notes, asked for by name: the right name taken | 85.6%, 85.6%, 86.7%, 87.8% | 83.3%, 83.3%, 82.2%, 85.6% |
+| Single notes, asked for by name: another name taken | 39.8%, 39.7%, 35.2%, 41.0% | 1.7%, 1.5%, 1.6%, 1.9% |
+
+Four things let wrong keys pass. The partials of one key make up much of another's: G holds B as its fifth partial. Keys the app asked for passed on a small share of a louder key's score, whatever else was struck. The slopes of a neighbouring key's peaks counted as partials. And the drill that asks for a key by its name listened for it in every octave, so nearly any key held some of it. Now a partial needs a peak of its own; once a key nobody asked for is struck, the ones asked for face the tests any key does (`strangerShare`); and a drill takes a key only when it is at least half as strong as the strongest struck with it.
+
+A key an octave from the one asked for is what still passes most: on the test set, clean, 19 of the 27 single notes credited to another key are octaves.
 
 ## Takes
 
@@ -117,13 +136,13 @@ The test set's songs hold 945 right notes and 112 wrong ones over 12 minutes, it
 
 | | clean, quiet room, noisy room, far |
 | --- | --- |
-| Faultless: right notes read as right | 97.1%, 97.6%, 97.2%, 97.6% |
-| Faultless: read as missed or wrong | 0.8%, 0.5%, 1.0%, 0.5% |
-| Faultless: accuracy of the worst-read piece | 95.2%, 96.2%, 90.0%, 96.2% |
-| Learner: right notes read as missed or wrong | 0.5%, 0.5%, 0.8%, 0.5% |
-| Learner: notes left out, read as right | 5.2%, 5.2%, 3.1%, 5.2% |
-| Learner: wrong keys, read as right | 6.4%, 7.1%, 5.7%, 5.7% |
-| Learner: wrong keys named | 44.7%, 46.1%, 46.8%, 46.8% |
+| Faultless: right notes read as right | 97.2%, 97.7%, 97.3%, 97.7% |
+| Faultless: read as missed or wrong | 0.8%, 0.5%, 0.9%, 0.6% |
+| Faultless: accuracy of the worst-read piece | 95.2%, 96.2%, 90.0%, 96.0% |
+| Learner: right notes read as missed or wrong | 0.5%, 0.5%, 0.7%, 0.5% |
+| Learner: notes left out, read as right | 5.2%, 4.1%, 3.1%, 4.1% |
+| Learner: wrong keys, read as right | 7.1%, 7.8%, 4.3%, 5.7% |
+| Learner: wrong keys named | 44.7%, 46.1%, 47.5%, 46.8% |
 | Learner: goings back found, of 71 | 50, 51, 53, 52 |
 | Learner: stops found, of 79 | 69, 67, 68, 68 |
 | Marks played as written, read so: dynamics, accents, staccato, legato (all conditions) | 94.3%, 100%, 97.9%, 100% |

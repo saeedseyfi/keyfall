@@ -1,0 +1,1063 @@
+{
+  "label": "before-test",
+  "set": "test",
+  "preset": null,
+  "tuning": {},
+  "summary": {
+    "clean": {
+      "iowa": {
+        "pp": {
+          "heard": 21,
+          "notes": 30,
+          "latencyMedian": 108.82086167800453,
+          "latencyP90": 317.36961451247157,
+          "extra": 13,
+          "extraSure": 3,
+          "freeRight": 15,
+          "freeOctave": 1,
+          "named": 22,
+          "misnamed": 96,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 10,
+              "answered": 10,
+              "caught": 16
+            },
+            "2": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "4": {
+              "n": 28,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "12": {
+              "n": 24,
+              "credited": 6,
+              "answered": 6,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 32,
+              "answered": 32,
+              "caught": 126
+            },
+            "-12": {
+              "n": 24,
+              "credited": 2,
+              "answered": 2,
+              "caught": 1
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 15
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 16
+            },
+            "-1": {
+              "n": 30,
+              "credited": 11,
+              "answered": 11,
+              "caught": 16
+            }
+          },
+          "missed": [
+            47,
+            75,
+            77,
+            81,
+            85,
+            87,
+            89,
+            93,
+            95
+          ]
+        },
+        "mf": {
+          "heard": 25,
+          "notes": 30,
+          "latencyMedian": 97.14285714285714,
+          "latencyP90": 147.61904761904765,
+          "extra": 27,
+          "extraSure": 8,
+          "freeRight": 14,
+          "freeOctave": 1,
+          "named": 25,
+          "misnamed": 142,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 5,
+              "answered": 5,
+              "caught": 13
+            },
+            "2": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 13
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "12": {
+              "n": 24,
+              "credited": 6,
+              "answered": 6,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 24,
+              "answered": 24,
+              "caught": 103
+            },
+            "-12": {
+              "n": 24,
+              "credited": 2,
+              "answered": 2,
+              "caught": 1
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 12
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 12
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 13
+            },
+            "-1": {
+              "n": 30,
+              "credited": 6,
+              "answered": 6,
+              "caught": 13
+            }
+          },
+          "missed": [
+            43,
+            51,
+            53,
+            91,
+            95
+          ]
+        },
+        "ff": {
+          "heard": 30,
+          "notes": 30,
+          "latencyMedian": 89.07029478458051,
+          "latencyP90": 122.60770975056684,
+          "extra": 17,
+          "extraSure": 3,
+          "freeRight": 26,
+          "freeOctave": 1,
+          "named": 30,
+          "misnamed": 156,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 9,
+              "answered": 9,
+              "caught": 22
+            },
+            "2": {
+              "n": 29,
+              "credited": 3,
+              "answered": 3,
+              "caught": 21
+            },
+            "4": {
+              "n": 28,
+              "credited": 0,
+              "answered": 0,
+              "caught": 20
+            },
+            "7": {
+              "n": 27,
+              "credited": 2,
+              "answered": 2,
+              "caught": 19
+            },
+            "12": {
+              "n": 24,
+              "credited": 7,
+              "answered": 7,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 32,
+              "answered": 32,
+              "caught": 167
+            },
+            "-12": {
+              "n": 24,
+              "credited": 0,
+              "answered": 0,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 20
+            },
+            "-4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 21
+            },
+            "-2": {
+              "n": 29,
+              "credited": 2,
+              "answered": 2,
+              "caught": 22
+            },
+            "-1": {
+              "n": 30,
+              "credited": 7,
+              "answered": 7,
+              "caught": 22
+            }
+          },
+          "missed": []
+        }
+      }
+    },
+    "quiet room": {
+      "iowa": {
+        "pp": {
+          "heard": 21,
+          "notes": 30,
+          "latencyMedian": 108.82086167800453,
+          "latencyP90": 317.36961451247157,
+          "extra": 10,
+          "extraSure": 4,
+          "freeRight": 16,
+          "freeOctave": 1,
+          "named": 22,
+          "misnamed": 103,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 10,
+              "answered": 10,
+              "caught": 16
+            },
+            "2": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "4": {
+              "n": 28,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "12": {
+              "n": 24,
+              "credited": 6,
+              "answered": 6,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 33,
+              "answered": 33,
+              "caught": 126
+            },
+            "-12": {
+              "n": 24,
+              "credited": 3,
+              "answered": 3,
+              "caught": 1
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 15
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 16
+            },
+            "-1": {
+              "n": 30,
+              "credited": 11,
+              "answered": 11,
+              "caught": 16
+            }
+          },
+          "missed": [
+            47,
+            75,
+            77,
+            81,
+            85,
+            87,
+            89,
+            93,
+            95
+          ]
+        },
+        "mf": {
+          "heard": 25,
+          "notes": 30,
+          "latencyMedian": 96.73469387755101,
+          "latencyP90": 164.28571428571425,
+          "extra": 25,
+          "extraSure": 9,
+          "freeRight": 14,
+          "freeOctave": 1,
+          "named": 25,
+          "misnamed": 141,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 5,
+              "answered": 5,
+              "caught": 13
+            },
+            "2": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 13
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "12": {
+              "n": 24,
+              "credited": 6,
+              "answered": 6,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 24,
+              "answered": 24,
+              "caught": 103
+            },
+            "-12": {
+              "n": 24,
+              "credited": 2,
+              "answered": 2,
+              "caught": 1
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 12
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 12
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 13
+            },
+            "-1": {
+              "n": 30,
+              "credited": 6,
+              "answered": 6,
+              "caught": 13
+            }
+          },
+          "missed": [
+            43,
+            51,
+            53,
+            91,
+            95
+          ]
+        },
+        "ff": {
+          "heard": 30,
+          "notes": 30,
+          "latencyMedian": 89.07029478458051,
+          "latencyP90": 122.60770975056684,
+          "extra": 17,
+          "extraSure": 2,
+          "freeRight": 26,
+          "freeOctave": 1,
+          "named": 30,
+          "misnamed": 149,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 9,
+              "answered": 9,
+              "caught": 21
+            },
+            "2": {
+              "n": 29,
+              "credited": 3,
+              "answered": 3,
+              "caught": 21
+            },
+            "4": {
+              "n": 28,
+              "credited": 0,
+              "answered": 0,
+              "caught": 21
+            },
+            "7": {
+              "n": 27,
+              "credited": 2,
+              "answered": 2,
+              "caught": 20
+            },
+            "12": {
+              "n": 24,
+              "credited": 7,
+              "answered": 7,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 32,
+              "answered": 32,
+              "caught": 165
+            },
+            "-12": {
+              "n": 24,
+              "credited": 0,
+              "answered": 0,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 20
+            },
+            "-4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 20
+            },
+            "-2": {
+              "n": 29,
+              "credited": 2,
+              "answered": 2,
+              "caught": 21
+            },
+            "-1": {
+              "n": 30,
+              "credited": 7,
+              "answered": 7,
+              "caught": 21
+            }
+          },
+          "missed": []
+        }
+      }
+    },
+    "noisy room": {
+      "iowa": {
+        "pp": {
+          "heard": 22,
+          "notes": 30,
+          "latencyMedian": 119.68253968253967,
+          "latencyP90": 317.36961451247157,
+          "extra": 18,
+          "extraSure": 4,
+          "freeRight": 14,
+          "freeOctave": 1,
+          "named": 23,
+          "misnamed": 86,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 10,
+              "answered": 10,
+              "caught": 16
+            },
+            "2": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 16
+            },
+            "7": {
+              "n": 27,
+              "credited": 2,
+              "answered": 2,
+              "caught": 15
+            },
+            "12": {
+              "n": 24,
+              "credited": 6,
+              "answered": 6,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 35,
+              "answered": 35,
+              "caught": 124
+            },
+            "-12": {
+              "n": 24,
+              "credited": 0,
+              "answered": 0,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 14
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 15
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 16
+            },
+            "-1": {
+              "n": 30,
+              "credited": 12,
+              "answered": 12,
+              "caught": 16
+            }
+          },
+          "missed": [
+            47,
+            75,
+            81,
+            85,
+            87,
+            89,
+            93,
+            95
+          ]
+        },
+        "mf": {
+          "heard": 22,
+          "notes": 30,
+          "latencyMedian": 98.59410430839,
+          "latencyP90": 135.7369614512472,
+          "extra": 21,
+          "extraSure": 9,
+          "freeRight": 17,
+          "freeOctave": 2,
+          "named": 25,
+          "misnamed": 114,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 6,
+              "answered": 6,
+              "caught": 12
+            },
+            "2": {
+              "n": 29,
+              "credited": 2,
+              "answered": 2,
+              "caught": 12
+            },
+            "4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 12
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "12": {
+              "n": 24,
+              "credited": 7,
+              "answered": 7,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 28,
+              "answered": 28,
+              "caught": 94
+            },
+            "-12": {
+              "n": 24,
+              "credited": 2,
+              "answered": 2,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 11
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 11
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 12
+            },
+            "-1": {
+              "n": 30,
+              "credited": 6,
+              "answered": 6,
+              "caught": 12
+            }
+          },
+          "missed": [
+            43,
+            47,
+            51,
+            53,
+            83,
+            87,
+            91,
+            95
+          ]
+        },
+        "ff": {
+          "heard": 29,
+          "notes": 30,
+          "latencyMedian": 88.8888888888889,
+          "latencyP90": 98.54875283446718,
+          "extra": 11,
+          "extraSure": 1,
+          "freeRight": 26,
+          "freeOctave": 1,
+          "named": 30,
+          "misnamed": 148,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 9,
+              "answered": 9,
+              "caught": 20
+            },
+            "2": {
+              "n": 29,
+              "credited": 3,
+              "answered": 3,
+              "caught": 20
+            },
+            "4": {
+              "n": 28,
+              "credited": 0,
+              "answered": 0,
+              "caught": 20
+            },
+            "7": {
+              "n": 27,
+              "credited": 2,
+              "answered": 2,
+              "caught": 20
+            },
+            "12": {
+              "n": 24,
+              "credited": 11,
+              "answered": 11,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 38,
+              "answered": 38,
+              "caught": 158
+            },
+            "-12": {
+              "n": 24,
+              "credited": 0,
+              "answered": 0,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 2,
+              "answered": 2,
+              "caught": 19
+            },
+            "-4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 19
+            },
+            "-2": {
+              "n": 29,
+              "credited": 3,
+              "answered": 3,
+              "caught": 20
+            },
+            "-1": {
+              "n": 30,
+              "credited": 7,
+              "answered": 7,
+              "caught": 20
+            }
+          },
+          "missed": [
+            93
+          ]
+        }
+      }
+    },
+    "far": {
+      "iowa": {
+        "pp": {
+          "heard": 21,
+          "notes": 30,
+          "latencyMedian": 106.57596371882083,
+          "latencyP90": 268.93424036281175,
+          "extra": 11,
+          "extraSure": 2,
+          "freeRight": 16,
+          "freeOctave": 1,
+          "named": 23,
+          "misnamed": 104,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 10,
+              "answered": 10,
+              "caught": 14
+            },
+            "2": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 14
+            },
+            "4": {
+              "n": 28,
+              "credited": 0,
+              "answered": 0,
+              "caught": 14
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 14
+            },
+            "12": {
+              "n": 24,
+              "credited": 6,
+              "answered": 6,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 32,
+              "answered": 32,
+              "caught": 110
+            },
+            "-12": {
+              "n": 24,
+              "credited": 2,
+              "answered": 2,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 13
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 14
+            },
+            "-1": {
+              "n": 30,
+              "credited": 11,
+              "answered": 11,
+              "caught": 14
+            }
+          },
+          "missed": [
+            47,
+            75,
+            81,
+            85,
+            87,
+            89,
+            91,
+            93,
+            95
+          ]
+        },
+        "mf": {
+          "heard": 26,
+          "notes": 30,
+          "latencyMedian": 96.73469387755101,
+          "latencyP90": 164.28571428571425,
+          "extra": 28,
+          "extraSure": 12,
+          "freeRight": 14,
+          "freeOctave": 1,
+          "named": 26,
+          "misnamed": 153,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 5,
+              "answered": 5,
+              "caught": 13
+            },
+            "2": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 13
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "12": {
+              "n": 24,
+              "credited": 6,
+              "answered": 6,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 24,
+              "answered": 24,
+              "caught": 101
+            },
+            "-12": {
+              "n": 24,
+              "credited": 2,
+              "answered": 2,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 12
+            },
+            "-4": {
+              "n": 28,
+              "credited": 2,
+              "answered": 2,
+              "caught": 12
+            },
+            "-2": {
+              "n": 29,
+              "credited": 1,
+              "answered": 1,
+              "caught": 13
+            },
+            "-1": {
+              "n": 30,
+              "credited": 6,
+              "answered": 6,
+              "caught": 13
+            }
+          },
+          "missed": [
+            43,
+            51,
+            53,
+            95
+          ]
+        },
+        "ff": {
+          "heard": 30,
+          "notes": 30,
+          "latencyMedian": 89.07029478458051,
+          "latencyP90": 122.60770975056684,
+          "extra": 16,
+          "extraSure": 1,
+          "freeRight": 26,
+          "freeOctave": 1,
+          "named": 30,
+          "misnamed": 149,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 9,
+              "answered": 9,
+              "caught": 21
+            },
+            "2": {
+              "n": 29,
+              "credited": 3,
+              "answered": 3,
+              "caught": 21
+            },
+            "4": {
+              "n": 28,
+              "credited": 0,
+              "answered": 0,
+              "caught": 21
+            },
+            "7": {
+              "n": 27,
+              "credited": 2,
+              "answered": 2,
+              "caught": 20
+            },
+            "12": {
+              "n": 24,
+              "credited": 7,
+              "answered": 7,
+              "caught": 0
+            },
+            "all": {
+              "n": 276,
+              "credited": 32,
+              "answered": 32,
+              "caught": 165
+            },
+            "-12": {
+              "n": 24,
+              "credited": 0,
+              "answered": 0,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 20
+            },
+            "-4": {
+              "n": 28,
+              "credited": 1,
+              "answered": 1,
+              "caught": 20
+            },
+            "-2": {
+              "n": 29,
+              "credited": 2,
+              "answered": 2,
+              "caught": 21
+            },
+            "-1": {
+              "n": 30,
+              "credited": 7,
+              "answered": 7,
+              "caught": 21
+            }
+          },
+          "missed": []
+        }
+      }
+    }
+  }
+}

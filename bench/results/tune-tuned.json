@@ -8,569 +8,95 @@
       "maestro": {
         "play": {
           "correct": 4417,
-          "credited": 1819,
+          "credited": 1971,
           "wrongPlayed": 471,
-          "wrongCredited": 31,
-          "wrongCaught": 20,
-          "falseWrong": 49,
-          "falseKinds": {
-            "again": 18,
-            "late": 0,
-            "early": 5,
-            "partial": 20,
-            "beside": 1,
-            "other": 5
-          },
-          "naiveCaught": 127,
-          "naiveFalse": 593,
-          "minutes": 8,
-          "bins": {
-            "up to 3": {
-              "correct": 41,
-              "credited": 26,
-              "falseWrong": 0,
-              "minutes": 0.446666666666667
-            },
-            "3 to 6": {
-              "correct": 436,
-              "credited": 258,
-              "falseWrong": 10,
-              "minutes": 1.7816666666666714
-            },
-            "6 to 10": {
-              "correct": 808,
-              "credited": 458,
-              "falseWrong": 23,
-              "minutes": 1.9066666666666658
-            },
-            "over 10": {
-              "correct": 3132,
-              "credited": 1077,
-              "falseWrong": 16,
-              "minutes": 3.865000000000016
-            }
-          },
-          "offsetMedian": -2.729946145278106,
-          "offsetP10": -38.91666666432769,
-          "offsetP90": 36.59297052274013,
-          "withinPerfect": 0.8927982407916437,
-          "withinGood": 0.9505222649807586
-        },
-        "wait": {
-          "correct": 4417,
-          "credited": 1627,
-          "wrongPlayed": 471,
-          "wrongCredited": 15,
-          "wrongCaught": 34,
-          "falseWrong": 60,
-          "falseKinds": {
-            "again": 9,
-            "late": 4,
-            "early": 5,
-            "partial": 34,
-            "beside": 2,
-            "other": 6
-          },
-          "naiveCaught": 142,
-          "naiveFalse": 432,
-          "minutes": 8,
-          "bins": {
-            "up to 3": {
-              "correct": 42,
-              "credited": 28,
-              "falseWrong": 0,
-              "minutes": 0.446666666666667
-            },
-            "3 to 6": {
-              "correct": 435,
-              "credited": 275,
-              "falseWrong": 10,
-              "minutes": 1.7816666666666714
-            },
-            "6 to 10": {
-              "correct": 810,
-              "credited": 459,
-              "falseWrong": 21,
-              "minutes": 1.9066666666666658
-            },
-            "over 10": {
-              "correct": 3130,
-              "credited": 865,
-              "falseWrong": 29,
-              "minutes": 3.865000000000016
-            }
-          },
-          "offsetMedian": null,
-          "offsetP10": null,
-          "offsetP90": null,
-          "withinPerfect": 0,
-          "withinGood": 0
-        },
-        "transcription": {
-          "est": 1919,
-          "refRange": 4888,
-          "matchRange": 1198,
-          "refAll": 5065,
-          "bins": {
-            "up to 3": {
-              "ref": 46,
-              "match": 21
-            },
-            "3 to 6": {
-              "ref": 481,
-              "match": 207
-            },
-            "6 to 10": {
-              "ref": 889,
-              "match": 362
-            },
-            "over 10": {
-              "ref": 3472,
-              "match": 608
-            }
-          },
-          "precision": 0.6242834809796769,
-          "recallRange": 0.24509001636661212,
-          "recallAll": 0.23652517275419546,
-          "f1Range": 0.3519905979139122,
-          "f1All": 0.34306987399770905
-        }
-      },
-      "songs": {
-        "play": {
-          "correct": 1163,
-          "credited": 1066,
-          "wrongPlayed": 136,
-          "wrongCredited": 14,
-          "wrongCaught": 82,
-          "falseWrong": 10,
+          "wrongCredited": 16,
+          "wrongCaught": 33,
+          "falseWrong": 22,
           "falseKinds": {
             "again": 7,
-            "late": 0,
-            "early": 1,
-            "partial": 0,
-            "beside": 2,
-            "other": 0
-          },
-          "naiveCaught": 118,
-          "naiveFalse": 221,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 819,
-              "credited": 770,
-              "falseWrong": 4,
-              "minutes": 10.758333333333345
-            },
-            "3 to 6": {
-              "correct": 344,
-              "credited": 296,
-              "falseWrong": 6,
-              "minutes": 1.5916666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          },
-          "offsetMedian": -3.1052552701646974,
-          "offsetP10": -14.564374911810063,
-          "offsetP90": 11.031212983361627,
-          "withinPerfect": 0.9943714821763602,
-          "withinGood": 0.99906191369606
-        },
-        "wait": {
-          "correct": 1163,
-          "credited": 1087,
-          "wrongPlayed": 136,
-          "wrongCredited": 17,
-          "wrongCaught": 85,
-          "falseWrong": 6,
-          "falseKinds": {
-            "again": 4,
-            "late": 0,
-            "early": 1,
-            "partial": 0,
-            "beside": 1,
-            "other": 0
-          },
-          "naiveCaught": 117,
-          "naiveFalse": 198,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 818,
-              "credited": 783,
-              "falseWrong": 4,
-              "minutes": 10.758333333333345
-            },
-            "3 to 6": {
-              "correct": 345,
-              "credited": 304,
-              "falseWrong": 2,
-              "minutes": 1.5916666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          },
-          "offsetMedian": null,
-          "offsetP10": null,
-          "offsetP90": null,
-          "withinPerfect": 0,
-          "withinGood": 0
-        },
-        "transcription": {
-          "est": 1337,
-          "refRange": 1299,
-          "matchRange": 1093,
-          "refAll": 1299,
-          "bins": {
-            "up to 3": {
-              "ref": 905,
-              "match": 783
-            },
-            "3 to 6": {
-              "ref": 394,
-              "match": 310
-            },
-            "6 to 10": {
-              "ref": 0,
-              "match": 0
-            },
-            "over 10": {
-              "ref": 0,
-              "match": 0
-            }
-          },
-          "precision": 0.8175018698578908,
-          "recallRange": 0.8414164742109315,
-          "recallAll": 0.8414164742109315,
-          "f1Range": 0.8292867981790593,
-          "f1All": 0.8292867981790593
-        },
-        "late": {
-          "correct": 1163,
-          "credited": 1012,
-          "wrongPlayed": 136,
-          "wrongCredited": 6,
-          "wrongCaught": 81,
-          "falseWrong": 26,
-          "falseKinds": {
-            "again": 10,
-            "late": 2,
-            "early": 1,
-            "partial": 11,
-            "beside": 2,
-            "other": 0
-          },
-          "naiveCaught": 119,
-          "naiveFalse": 247,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 819,
-              "credited": 728,
-              "falseWrong": 13,
-              "minutes": 10.758333333333345
-            },
-            "3 to 6": {
-              "correct": 344,
-              "credited": 284,
-              "falseWrong": 13,
-              "minutes": 1.5916666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          }
-        },
-        "apart": {
-          "correct": 1163,
-          "credited": 1055,
-          "wrongPlayed": 136,
-          "wrongCredited": 16,
-          "wrongCaught": 79,
-          "falseWrong": 9,
-          "falseKinds": {
-            "again": 5,
-            "late": 0,
-            "early": 1,
-            "partial": 0,
-            "beside": 2,
+            "late": 3,
+            "early": 2,
+            "partial": 9,
+            "beside": 0,
             "other": 1
           },
-          "naiveCaught": 118,
-          "naiveFalse": 231,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 818,
-              "credited": 755,
-              "falseWrong": 2,
-              "minutes": 10.768333333333347
-            },
-            "3 to 6": {
-              "correct": 345,
-              "credited": 300,
-              "falseWrong": 7,
-              "minutes": 1.5816666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          }
-        }
-      },
-      "iowa": {
-        "pp": {
-          "heard": 22,
-          "notes": 31,
-          "latencyMedian": 122.56235827664396,
-          "latencyP90": 286.64399092970524,
-          "extra": 12,
-          "extraSure": 5,
-          "freeRight": 15,
-          "freeOctave": 0,
-          "wrong": {
-            "1": {
-              "n": 30,
-              "credited": 11,
-              "caught": 13
-            },
-            "12": {
-              "n": 25,
-              "credited": 2,
-              "caught": 0
-            },
-            "-12": {
-              "n": 25,
-              "credited": 1,
-              "caught": 0
-            },
-            "-1": {
-              "n": 30,
-              "credited": 9,
-              "caught": 13
-            }
-          },
-          "missed": [
-            62,
-            76,
-            78,
-            84,
-            86,
-            88,
-            90,
-            92,
-            94
-          ]
-        },
-        "mf": {
-          "heard": 25,
-          "notes": 31,
-          "latencyMedian": 95.37414965986396,
-          "latencyP90": 119.75056689342406,
-          "extra": 17,
-          "extraSure": 5,
-          "freeRight": 19,
-          "freeOctave": 0,
-          "wrong": {
-            "1": {
-              "n": 30,
-              "credited": 9,
-              "caught": 18
-            },
-            "12": {
-              "n": 25,
-              "credited": 6,
-              "caught": 0
-            },
-            "-12": {
-              "n": 25,
-              "credited": 0,
-              "caught": 0
-            },
-            "-1": {
-              "n": 30,
-              "credited": 6,
-              "caught": 18
-            }
-          },
-          "missed": [
-            52,
-            88,
-            90,
-            92,
-            94,
-            96
-          ]
-        },
-        "ff": {
-          "heard": 30,
-          "notes": 31,
-          "latencyMedian": 92.40362811791385,
-          "latencyP90": 112.06349206349206,
-          "extra": 29,
-          "extraSure": 3,
-          "freeRight": 22,
-          "freeOctave": 0,
-          "wrong": {
-            "1": {
-              "n": 30,
-              "credited": 8,
-              "caught": 24
-            },
-            "12": {
-              "n": 25,
-              "credited": 11,
-              "caught": 0
-            },
-            "-12": {
-              "n": 25,
-              "credited": 2,
-              "caught": 1
-            },
-            "-1": {
-              "n": 30,
-              "credited": 7,
-              "caught": 23
-            }
-          },
-          "missed": [
-            96
-          ]
-        }
-      }
-    },
-    "quiet room": {
-      "maestro": {
-        "play": {
-          "correct": 4417,
-          "credited": 1782,
-          "wrongPlayed": 471,
-          "wrongCredited": 25,
-          "wrongCaught": 19,
-          "falseWrong": 41,
-          "falseKinds": {
-            "again": 13,
-            "late": 0,
-            "early": 6,
-            "partial": 16,
-            "beside": 2,
-            "other": 4
-          },
-          "naiveCaught": 127,
-          "naiveFalse": 557,
+          "naiveCaught": 158,
+          "naiveFalse": 517,
           "minutes": 8,
           "bins": {
             "up to 3": {
               "correct": 41,
+              "credited": 28,
+              "falseWrong": 1,
+              "minutes": 0.446666666666667
+            },
+            "3 to 6": {
+              "correct": 436,
+              "credited": 270,
+              "falseWrong": 7,
+              "minutes": 1.7816666666666714
+            },
+            "6 to 10": {
+              "correct": 808,
+              "credited": 495,
+              "falseWrong": 4,
+              "minutes": 1.9066666666666658
+            },
+            "over 10": {
+              "correct": 3132,
+              "credited": 1178,
+              "falseWrong": 10,
+              "minutes": 3.865000000000016
+            }
+          },
+          "offsetMedian": -2.2091128113430614,
+          "offsetP10": -34.5007794786234,
+          "offsetP90": 37.634637189334796,
+          "withinPerfect": 0.9081684424150177,
+          "withinGood": 0.9644850329781837
+        },
+        "wait": {
+          "correct": 4417,
+          "credited": 1790,
+          "wrongPlayed": 471,
+          "wrongCredited": 4,
+          "wrongCaught": 54,
+          "falseWrong": 34,
+          "falseKinds": {
+            "again": 13,
+            "late": 3,
+            "early": 4,
+            "partial": 13,
+            "beside": 0,
+            "other": 1
+          },
+          "naiveCaught": 173,
+          "naiveFalse": 395,
+          "minutes": 8,
+          "bins": {
+            "up to 3": {
+              "correct": 42,
               "credited": 26,
               "falseWrong": 0,
               "minutes": 0.446666666666667
             },
             "3 to 6": {
-              "correct": 436,
-              "credited": 249,
-              "falseWrong": 9,
-              "minutes": 1.7816666666666714
-            },
-            "6 to 10": {
-              "correct": 808,
-              "credited": 453,
-              "falseWrong": 20,
-              "minutes": 1.9066666666666658
-            },
-            "over 10": {
-              "correct": 3132,
-              "credited": 1054,
-              "falseWrong": 12,
-              "minutes": 3.865000000000016
-            }
-          },
-          "offsetMedian": -2.990362809242697,
-          "offsetP10": -38.91666666500271,
-          "offsetP90": 34.50963718898592,
-          "withinPerfect": 0.8922558922558923,
-          "withinGood": 0.9483726150392817
-        },
-        "wait": {
-          "correct": 4417,
-          "credited": 1598,
-          "wrongPlayed": 471,
-          "wrongCredited": 12,
-          "wrongCaught": 37,
-          "falseWrong": 55,
-          "falseKinds": {
-            "again": 10,
-            "late": 4,
-            "early": 4,
-            "partial": 30,
-            "beside": 2,
-            "other": 5
-          },
-          "naiveCaught": 139,
-          "naiveFalse": 406,
-          "minutes": 8,
-          "bins": {
-            "up to 3": {
-              "correct": 42,
-              "credited": 30,
-              "falseWrong": 0,
-              "minutes": 0.446666666666667
-            },
-            "3 to 6": {
               "correct": 435,
-              "credited": 274,
-              "falseWrong": 10,
+              "credited": 285,
+              "falseWrong": 8,
               "minutes": 1.7816666666666714
             },
             "6 to 10": {
               "correct": 810,
-              "credited": 451,
-              "falseWrong": 15,
+              "credited": 478,
+              "falseWrong": 7,
               "minutes": 1.9066666666666658
             },
             "over 10": {
               "correct": 3130,
-              "credited": 843,
-              "falseWrong": 30,
+              "credited": 1001,
+              "falseWrong": 19,
               "minutes": 3.865000000000016
             }
           },
@@ -581,33 +107,33 @@
           "withinGood": 0
         },
         "transcription": {
-          "est": 1842,
+          "est": 2129,
           "refRange": 4888,
-          "matchRange": 1165,
+          "matchRange": 1496,
           "refAll": 5065,
           "bins": {
             "up to 3": {
               "ref": 46,
-              "match": 20
+              "match": 23
             },
             "3 to 6": {
               "ref": 481,
-              "match": 202
+              "match": 242
             },
             "6 to 10": {
               "ref": 889,
-              "match": 350
+              "match": 425
             },
             "over 10": {
               "ref": 3472,
-              "match": 593
+              "match": 806
             }
           },
-          "precision": 0.6324647122692725,
-          "recallRange": 0.23833878887070375,
-          "recallAll": 0.23000987166831194,
-          "f1Range": 0.3462109955423477,
-          "f1All": 0.33733893151874905
+          "precision": 0.7026773132926256,
+          "recallRange": 0.3060556464811784,
+          "recallAll": 0.29536031589338596,
+          "f1Range": 0.42639304546102325,
+          "f1All": 0.4159021406727828
         }
       },
       "songs": {
@@ -615,31 +141,31 @@
           "correct": 1163,
           "credited": 1072,
           "wrongPlayed": 136,
-          "wrongCredited": 14,
-          "wrongCaught": 78,
-          "falseWrong": 11,
+          "wrongCredited": 0,
+          "wrongCaught": 81,
+          "falseWrong": 2,
           "falseKinds": {
-            "again": 6,
+            "again": 2,
             "late": 0,
-            "early": 1,
+            "early": 0,
             "partial": 0,
-            "beside": 2,
-            "other": 2
+            "beside": 0,
+            "other": 0
           },
-          "naiveCaught": 119,
-          "naiveFalse": 232,
+          "naiveCaught": 122,
+          "naiveFalse": 154,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 819,
-              "credited": 774,
-              "falseWrong": 5,
+              "credited": 770,
+              "falseWrong": 2,
               "minutes": 10.758333333333345
             },
             "3 to 6": {
               "correct": 344,
-              "credited": 298,
-              "falseWrong": 6,
+              "credited": 302,
+              "falseWrong": 0,
               "minutes": 1.5916666666666792
             },
             "6 to 10": {
@@ -655,35 +181,35 @@
               "minutes": 0
             }
           },
-          "offsetMedian": -3.1102424301039377,
-          "offsetP10": -14.597079091803522,
-          "offsetP90": 11.11774639560359,
-          "withinPerfect": 0.9953358208955224,
-          "withinGood": 1
+          "offsetMedian": -3.5291211728960548,
+          "offsetP10": -14.925313240315319,
+          "offsetP90": 7.859729314596109,
+          "withinPerfect": 0.996268656716418,
+          "withinGood": 0.9981343283582089
         },
         "wait": {
           "correct": 1163,
-          "credited": 1089,
+          "credited": 1077,
           "wrongPlayed": 136,
-          "wrongCredited": 17,
-          "wrongCaught": 80,
-          "falseWrong": 8,
+          "wrongCredited": 2,
+          "wrongCaught": 85,
+          "falseWrong": 5,
           "falseKinds": {
-            "again": 4,
+            "again": 3,
             "late": 0,
             "early": 1,
-            "partial": 0,
-            "beside": 1,
-            "other": 2
+            "partial": 1,
+            "beside": 0,
+            "other": 0
           },
-          "naiveCaught": 118,
-          "naiveFalse": 208,
+          "naiveCaught": 121,
+          "naiveFalse": 150,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 818,
-              "credited": 786,
-              "falseWrong": 5,
+              "credited": 774,
+              "falseWrong": 2,
               "minutes": 10.758333333333345
             },
             "3 to 6": {
@@ -712,18 +238,18 @@
           "withinGood": 0
         },
         "transcription": {
-          "est": 1357,
+          "est": 1287,
           "refRange": 1299,
-          "matchRange": 1102,
+          "matchRange": 1132,
           "refAll": 1299,
           "bins": {
             "up to 3": {
               "ref": 905,
-              "match": 791
+              "match": 807
             },
             "3 to 6": {
               "ref": 394,
-              "match": 311
+              "match": 325
             },
             "6 to 10": {
               "ref": 0,
@@ -734,41 +260,41 @@
               "match": 0
             }
           },
-          "precision": 0.8120854826823877,
-          "recallRange": 0.8483448806774442,
-          "recallAll": 0.8483448806774442,
-          "f1Range": 0.8298192771084338,
-          "f1All": 0.8298192771084338
+          "precision": 0.8795648795648796,
+          "recallRange": 0.8714395688991532,
+          "recallAll": 0.8714395688991532,
+          "f1Range": 0.8754833720030936,
+          "f1All": 0.8754833720030936
         },
         "late": {
           "correct": 1163,
-          "credited": 1018,
+          "credited": 1028,
           "wrongPlayed": 136,
-          "wrongCredited": 6,
-          "wrongCaught": 76,
-          "falseWrong": 28,
+          "wrongCredited": 3,
+          "wrongCaught": 80,
+          "falseWrong": 16,
           "falseKinds": {
-            "again": 8,
-            "late": 2,
-            "early": 2,
-            "partial": 12,
-            "beside": 2,
-            "other": 2
+            "again": 2,
+            "late": 1,
+            "early": 0,
+            "partial": 13,
+            "beside": 0,
+            "other": 0
           },
-          "naiveCaught": 119,
-          "naiveFalse": 255,
+          "naiveCaught": 123,
+          "naiveFalse": 159,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 819,
-              "credited": 734,
-              "falseWrong": 14,
+              "credited": 739,
+              "falseWrong": 10,
               "minutes": 10.758333333333345
             },
             "3 to 6": {
               "correct": 344,
-              "credited": 284,
-              "falseWrong": 14,
+              "credited": 289,
+              "falseWrong": 6,
               "minutes": 1.5916666666666792
             },
             "6 to 10": {
@@ -787,33 +313,653 @@
         },
         "apart": {
           "correct": 1163,
-          "credited": 1060,
+          "credited": 1057,
           "wrongPlayed": 136,
-          "wrongCredited": 17,
-          "wrongCaught": 77,
-          "falseWrong": 11,
+          "wrongCredited": 1,
+          "wrongCaught": 80,
+          "falseWrong": 6,
           "falseKinds": {
-            "again": 5,
+            "again": 3,
             "late": 0,
-            "early": 1,
-            "partial": 1,
-            "beside": 3,
-            "other": 1
+            "early": 0,
+            "partial": 3,
+            "beside": 0,
+            "other": 0
           },
-          "naiveCaught": 118,
-          "naiveFalse": 239,
+          "naiveCaught": 122,
+          "naiveFalse": 176,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 818,
-              "credited": 761,
+              "credited": 760,
+              "falseWrong": 2,
+              "minutes": 10.768333333333347
+            },
+            "3 to 6": {
+              "correct": 345,
+              "credited": 297,
+              "falseWrong": 4,
+              "minutes": 1.5816666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          }
+        }
+      },
+      "iowa": {
+        "pp": {
+          "heard": 20,
+          "notes": 31,
+          "latencyMedian": 122.56235827664396,
+          "latencyP90": 286.64399092970524,
+          "extra": 12,
+          "extraSure": 2,
+          "freeRight": 16,
+          "freeOctave": 0,
+          "named": 20,
+          "misnamed": 6,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "12": {
+              "n": 25,
+              "credited": 5,
+              "answered": 0,
+              "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 9,
+              "answered": 2,
+              "caught": 103
+            },
+            "-12": {
+              "n": 25,
+              "credited": 3,
+              "answered": 2,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "-1": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 13
+            }
+          },
+          "missed": [
+            62,
+            76,
+            78,
+            80,
+            84,
+            86,
+            88,
+            90,
+            92,
+            94,
+            96
+          ]
+        },
+        "mf": {
+          "heard": 25,
+          "notes": 31,
+          "latencyMedian": 95.37414965986396,
+          "latencyP90": 119.59183673469387,
+          "extra": 22,
+          "extraSure": 5,
+          "freeRight": 21,
+          "freeOctave": 1,
+          "named": 25,
+          "misnamed": 11,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 17
+            },
+            "4": {
+              "n": 29,
+              "credited": 1,
+              "answered": 0,
+              "caught": 17
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 17
+            },
+            "12": {
+              "n": 25,
+              "credited": 4,
+              "answered": 2,
+              "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 9,
+              "answered": 3,
+              "caught": 134
+            },
+            "-12": {
+              "n": 25,
+              "credited": 2,
+              "answered": 1,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 17
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 17
+            },
+            "-1": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 17
+            }
+          },
+          "missed": [
+            52,
+            88,
+            90,
+            92,
+            94,
+            96
+          ]
+        },
+        "ff": {
+          "heard": 30,
+          "notes": 31,
+          "latencyMedian": 92.42630385487521,
+          "latencyP90": 112.06349206349206,
+          "extra": 25,
+          "extraSure": 2,
+          "freeRight": 25,
+          "freeOctave": 1,
+          "named": 30,
+          "misnamed": 8,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 21
+            },
+            "2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 21
+            },
+            "4": {
+              "n": 29,
+              "credited": 1,
+              "answered": 0,
+              "caught": 21
+            },
+            "7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 0,
+              "caught": 20
+            },
+            "12": {
+              "n": 25,
+              "credited": 1,
+              "answered": 1,
+              "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 6,
+              "answered": 1,
+              "caught": 163
+            },
+            "-12": {
+              "n": 25,
+              "credited": 0,
+              "answered": 0,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 18
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 20
+            },
+            "-2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 21
+            },
+            "-1": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 21
+            }
+          },
+          "missed": [
+            96
+          ]
+        }
+      }
+    },
+    "quiet room": {
+      "maestro": {
+        "play": {
+          "correct": 4417,
+          "credited": 1910,
+          "wrongPlayed": 471,
+          "wrongCredited": 13,
+          "wrongCaught": 32,
+          "falseWrong": 18,
+          "falseKinds": {
+            "again": 5,
+            "late": 3,
+            "early": 1,
+            "partial": 8,
+            "beside": 1,
+            "other": 0
+          },
+          "naiveCaught": 151,
+          "naiveFalse": 468,
+          "minutes": 8,
+          "bins": {
+            "up to 3": {
+              "correct": 41,
+              "credited": 27,
+              "falseWrong": 1,
+              "minutes": 0.446666666666667
+            },
+            "3 to 6": {
+              "correct": 436,
+              "credited": 265,
+              "falseWrong": 4,
+              "minutes": 1.7816666666666714
+            },
+            "6 to 10": {
+              "correct": 808,
+              "credited": 472,
+              "falseWrong": 6,
+              "minutes": 1.9066666666666658
+            },
+            "over 10": {
+              "correct": 3132,
+              "credited": 1146,
+              "falseWrong": 7,
+              "minutes": 3.865000000000016
+            }
+          },
+          "offsetMedian": -2.2091128113430614,
+          "offsetP10": -33.45911281182801,
+          "offsetP90": 38.67630385649079,
+          "withinPerfect": 0.9141361256544502,
+          "withinGood": 0.9643979057591623
+        },
+        "wait": {
+          "correct": 4417,
+          "credited": 1758,
+          "wrongPlayed": 471,
+          "wrongCredited": 2,
+          "wrongCaught": 52,
+          "falseWrong": 30,
+          "falseKinds": {
+            "again": 14,
+            "late": 3,
+            "early": 3,
+            "partial": 10,
+            "beside": 0,
+            "other": 0
+          },
+          "naiveCaught": 163,
+          "naiveFalse": 349,
+          "minutes": 8,
+          "bins": {
+            "up to 3": {
+              "correct": 42,
+              "credited": 26,
+              "falseWrong": 0,
+              "minutes": 0.446666666666667
+            },
+            "3 to 6": {
+              "correct": 435,
+              "credited": 282,
+              "falseWrong": 6,
+              "minutes": 1.7816666666666714
+            },
+            "6 to 10": {
+              "correct": 810,
+              "credited": 472,
+              "falseWrong": 5,
+              "minutes": 1.9066666666666658
+            },
+            "over 10": {
+              "correct": 3130,
+              "credited": 978,
+              "falseWrong": 19,
+              "minutes": 3.865000000000016
+            }
+          },
+          "offsetMedian": null,
+          "offsetP10": null,
+          "offsetP90": null,
+          "withinPerfect": 0,
+          "withinGood": 0
+        },
+        "transcription": {
+          "est": 2029,
+          "refRange": 4888,
+          "matchRange": 1443,
+          "refAll": 5065,
+          "bins": {
+            "up to 3": {
+              "ref": 46,
+              "match": 23
+            },
+            "3 to 6": {
+              "ref": 481,
+              "match": 232
+            },
+            "6 to 10": {
+              "ref": 889,
+              "match": 413
+            },
+            "over 10": {
+              "ref": 3472,
+              "match": 775
+            }
+          },
+          "precision": 0.7111877772301627,
+          "recallRange": 0.29521276595744683,
+          "recallAll": 0.2848963474827246,
+          "f1Range": 0.4172329044383404,
+          "f1All": 0.4068226670425712
+        }
+      },
+      "songs": {
+        "play": {
+          "correct": 1163,
+          "credited": 1078,
+          "wrongPlayed": 136,
+          "wrongCredited": 1,
+          "wrongCaught": 78,
+          "falseWrong": 4,
+          "falseKinds": {
+            "again": 3,
+            "late": 0,
+            "early": 0,
+            "partial": 0,
+            "beside": 0,
+            "other": 1
+          },
+          "naiveCaught": 122,
+          "naiveFalse": 185,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 819,
+              "credited": 776,
+              "falseWrong": 3,
+              "minutes": 10.758333333333345
+            },
+            "3 to 6": {
+              "correct": 344,
+              "credited": 302,
+              "falseWrong": 1,
+              "minutes": 1.5916666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          },
+          "offsetMedian": -3.6987970016992833,
+          "offsetP10": -14.988213101691628,
+          "offsetP90": 7.776167200788109,
+          "withinPerfect": 0.9962894248608535,
+          "withinGood": 0.9981447124304267
+        },
+        "wait": {
+          "correct": 1163,
+          "credited": 1081,
+          "wrongPlayed": 136,
+          "wrongCredited": 3,
+          "wrongCaught": 82,
+          "falseWrong": 6,
+          "falseKinds": {
+            "again": 3,
+            "late": 0,
+            "early": 1,
+            "partial": 1,
+            "beside": 0,
+            "other": 1
+          },
+          "naiveCaught": 121,
+          "naiveFalse": 177,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 818,
+              "credited": 780,
+              "falseWrong": 3,
+              "minutes": 10.758333333333345
+            },
+            "3 to 6": {
+              "correct": 345,
+              "credited": 301,
+              "falseWrong": 3,
+              "minutes": 1.5916666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          },
+          "offsetMedian": null,
+          "offsetP10": null,
+          "offsetP90": null,
+          "withinPerfect": 0,
+          "withinGood": 0
+        },
+        "transcription": {
+          "est": 1319,
+          "refRange": 1299,
+          "matchRange": 1139,
+          "refAll": 1299,
+          "bins": {
+            "up to 3": {
+              "ref": 905,
+              "match": 815
+            },
+            "3 to 6": {
+              "ref": 394,
+              "match": 324
+            },
+            "6 to 10": {
+              "ref": 0,
+              "match": 0
+            },
+            "over 10": {
+              "ref": 0,
+              "match": 0
+            }
+          },
+          "precision": 0.8635329795299469,
+          "recallRange": 0.8768283294842186,
+          "recallAll": 0.8768283294842186,
+          "f1Range": 0.8701298701298702,
+          "f1All": 0.8701298701298702
+        },
+        "late": {
+          "correct": 1163,
+          "credited": 1033,
+          "wrongPlayed": 136,
+          "wrongCredited": 2,
+          "wrongCaught": 78,
+          "falseWrong": 18,
+          "falseKinds": {
+            "again": 2,
+            "late": 1,
+            "early": 0,
+            "partial": 13,
+            "beside": 0,
+            "other": 2
+          },
+          "naiveCaught": 123,
+          "naiveFalse": 189,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 819,
+              "credited": 744,
+              "falseWrong": 10,
+              "minutes": 10.758333333333345
+            },
+            "3 to 6": {
+              "correct": 344,
+              "credited": 289,
+              "falseWrong": 8,
+              "minutes": 1.5916666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          }
+        },
+        "apart": {
+          "correct": 1163,
+          "credited": 1065,
+          "wrongPlayed": 136,
+          "wrongCredited": 2,
+          "wrongCaught": 79,
+          "falseWrong": 8,
+          "falseKinds": {
+            "again": 2,
+            "late": 0,
+            "early": 0,
+            "partial": 4,
+            "beside": 1,
+            "other": 1
+          },
+          "naiveCaught": 123,
+          "naiveFalse": 194,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 818,
+              "credited": 768,
               "falseWrong": 5,
               "minutes": 10.768333333333347
             },
             "3 to 6": {
               "correct": 345,
-              "credited": 299,
-              "falseWrong": 6,
+              "credited": 297,
+              "falseWrong": 3,
               "minutes": 1.5816666666666792
             },
             "6 to 10": {
@@ -835,31 +981,79 @@
         "pp": {
           "heard": 21,
           "notes": 31,
-          "latencyMedian": 122.56235827664396,
-          "latencyP90": 286.64399092970524,
-          "extra": 8,
-          "extraSure": 2,
-          "freeRight": 16,
+          "latencyMedian": 118.77551020408161,
+          "latencyP90": 285.8276643990929,
+          "extra": 12,
+          "extraSure": 1,
+          "freeRight": 17,
           "freeOctave": 0,
+          "named": 20,
+          "misnamed": 6,
           "wrong": {
             "1": {
               "n": 30,
-              "credited": 11,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
               "caught": 13
             },
             "12": {
               "n": 25,
-              "credited": 2,
+              "credited": 5,
+              "answered": 0,
               "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 9,
+              "answered": 2,
+              "caught": 103
             },
             "-12": {
               "n": 25,
-              "credited": 1,
+              "credited": 3,
+              "answered": 2,
               "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
             },
             "-1": {
               "n": 30,
-              "credited": 9,
+              "credited": 1,
+              "answered": 0,
               "caught": 13
             }
           },
@@ -867,44 +1061,92 @@
             62,
             76,
             78,
-            80,
             84,
             86,
             88,
             90,
             92,
-            94
+            94,
+            96
           ]
         },
         "mf": {
           "heard": 26,
           "notes": 31,
           "latencyMedian": 95.37414965986396,
-          "latencyP90": 119.75056689342406,
-          "extra": 16,
+          "latencyP90": 121.22448979591837,
+          "extra": 19,
           "extraSure": 5,
-          "freeRight": 21,
+          "freeRight": 20,
           "freeOctave": 1,
+          "named": 26,
+          "misnamed": 10,
           "wrong": {
             "1": {
               "n": 30,
-              "credited": 9,
-              "caught": 18
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 16
+            },
+            "4": {
+              "n": 29,
+              "credited": 1,
+              "answered": 0,
+              "caught": 16
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
             },
             "12": {
               "n": 25,
-              "credited": 6,
+              "credited": 4,
+              "answered": 2,
               "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 7,
+              "answered": 2,
+              "caught": 126
             },
             "-12": {
               "n": 25,
               "credited": 0,
+              "answered": 0,
               "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
             },
             "-1": {
               "n": 30,
-              "credited": 6,
-              "caught": 17
+              "credited": 1,
+              "answered": 0,
+              "caught": 16
             }
           },
           "missed": [
@@ -918,32 +1160,80 @@
         "ff": {
           "heard": 30,
           "notes": 31,
-          "latencyMedian": 92.40362811791385,
-          "latencyP90": 112.06349206349206,
-          "extra": 30,
-          "extraSure": 6,
-          "freeRight": 22,
-          "freeOctave": 0,
+          "latencyMedian": 92.42630385487521,
+          "latencyP90": 113.80952380952381,
+          "extra": 25,
+          "extraSure": 3,
+          "freeRight": 24,
+          "freeOctave": 1,
+          "named": 30,
+          "misnamed": 11,
           "wrong": {
             "1": {
               "n": 30,
-              "credited": 8,
+              "credited": 1,
+              "answered": 0,
               "caught": 23
+            },
+            "2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
+            },
+            "4": {
+              "n": 29,
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
+            },
+            "7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 0,
+              "caught": 21
             },
             "12": {
               "n": 25,
-              "credited": 11,
+              "credited": 1,
+              "answered": 1,
               "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 8,
+              "answered": 2,
+              "caught": 178
             },
             "-12": {
               "n": 25,
               "credited": 1,
+              "answered": 1,
               "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 20
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 22
+            },
+            "-2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
             },
             "-1": {
               "n": 30,
-              "credited": 7,
-              "caught": 22
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
             }
           },
           "missed": [
@@ -956,95 +1246,95 @@
       "maestro": {
         "play": {
           "correct": 4417,
-          "credited": 1534,
+          "credited": 1649,
           "wrongPlayed": 471,
-          "wrongCredited": 17,
-          "wrongCaught": 19,
-          "falseWrong": 33,
+          "wrongCredited": 5,
+          "wrongCaught": 28,
+          "falseWrong": 13,
           "falseKinds": {
-            "again": 10,
-            "late": 1,
-            "early": 4,
-            "partial": 11,
-            "beside": 2,
-            "other": 5
+            "again": 5,
+            "late": 0,
+            "early": 0,
+            "partial": 8,
+            "beside": 0,
+            "other": 0
           },
-          "naiveCaught": 93,
-          "naiveFalse": 437,
+          "naiveCaught": 112,
+          "naiveFalse": 347,
           "minutes": 8,
           "bins": {
             "up to 3": {
               "correct": 41,
-              "credited": 16,
-              "falseWrong": 1,
+              "credited": 13,
+              "falseWrong": 0,
               "minutes": 0.446666666666667
             },
             "3 to 6": {
               "correct": 436,
-              "credited": 178,
-              "falseWrong": 6,
+              "credited": 181,
+              "falseWrong": 1,
               "minutes": 1.7816666666666714
             },
             "6 to 10": {
               "correct": 808,
-              "credited": 419,
-              "falseWrong": 19,
+              "credited": 434,
+              "falseWrong": 5,
               "minutes": 1.9066666666666658
             },
             "over 10": {
               "correct": 3132,
-              "credited": 921,
+              "credited": 1021,
               "falseWrong": 7,
               "minutes": 3.865000000000016
             }
           },
-          "offsetMedian": -1.9486961452681584,
-          "offsetP10": -39.95833333332399,
-          "offsetP90": 34.24922052140822,
-          "withinPerfect": 0.8956975228161669,
-          "withinGood": 0.954367666232073
+          "offsetMedian": -2.469529478084098,
+          "offsetP10": -32.6666666634452,
+          "offsetP90": 36.33255385487821,
+          "withinPerfect": 0.9193450576106731,
+          "withinGood": 0.9702850212249848
         },
         "wait": {
           "correct": 4417,
-          "credited": 1313,
+          "credited": 1375,
           "wrongPlayed": 471,
-          "wrongCredited": 12,
-          "wrongCaught": 30,
-          "falseWrong": 41,
+          "wrongCredited": 0,
+          "wrongCaught": 49,
+          "falseWrong": 22,
           "falseKinds": {
-            "again": 4,
+            "again": 8,
             "late": 3,
             "early": 3,
-            "partial": 22,
-            "beside": 3,
-            "other": 6
+            "partial": 8,
+            "beside": 0,
+            "other": 0
           },
-          "naiveCaught": 107,
-          "naiveFalse": 300,
+          "naiveCaught": 121,
+          "naiveFalse": 236,
           "minutes": 8,
           "bins": {
             "up to 3": {
               "correct": 42,
-              "credited": 20,
+              "credited": 15,
               "falseWrong": 0,
               "minutes": 0.446666666666667
             },
             "3 to 6": {
               "correct": 435,
-              "credited": 202,
-              "falseWrong": 9,
+              "credited": 184,
+              "falseWrong": 1,
               "minutes": 1.7816666666666714
             },
             "6 to 10": {
               "correct": 810,
-              "credited": 398,
-              "falseWrong": 13,
+              "credited": 407,
+              "falseWrong": 8,
               "minutes": 1.9066666666666658
             },
             "over 10": {
               "correct": 3130,
-              "credited": 693,
-              "falseWrong": 19,
+              "credited": 769,
+              "falseWrong": 13,
               "minutes": 3.865000000000016
             }
           },
@@ -1055,65 +1345,65 @@
           "withinGood": 0
         },
         "transcription": {
-          "est": 1369,
+          "est": 1486,
           "refRange": 4888,
-          "matchRange": 865,
+          "matchRange": 1054,
           "refAll": 5065,
           "bins": {
             "up to 3": {
               "ref": 46,
-              "match": 10
+              "match": 11
             },
             "3 to 6": {
               "ref": 481,
-              "match": 136
+              "match": 149
             },
             "6 to 10": {
               "ref": 889,
-              "match": 281
+              "match": 340
             },
             "over 10": {
               "ref": 3472,
-              "match": 438
+              "match": 554
             }
           },
-          "precision": 0.6318480642804967,
-          "recallRange": 0.17696399345335515,
-          "recallAll": 0.17077986179664364,
-          "f1Range": 0.276490330829471,
-          "f1All": 0.2688840534659621
+          "precision": 0.7092866756393001,
+          "recallRange": 0.21563011456628478,
+          "recallAll": 0.20809476801579466,
+          "f1Range": 0.33071854408534673,
+          "f1All": 0.3217829339032209
         }
       },
       "songs": {
         "play": {
           "correct": 1163,
-          "credited": 1057,
+          "credited": 1070,
           "wrongPlayed": 136,
-          "wrongCredited": 11,
+          "wrongCredited": 1,
           "wrongCaught": 79,
-          "falseWrong": 11,
+          "falseWrong": 7,
           "falseKinds": {
-            "again": 7,
-            "late": 0,
-            "early": 1,
-            "partial": 0,
-            "beside": 2,
-            "other": 1
+            "again": 3,
+            "late": 1,
+            "early": 0,
+            "partial": 1,
+            "beside": 0,
+            "other": 2
           },
-          "naiveCaught": 116,
-          "naiveFalse": 248,
+          "naiveCaught": 119,
+          "naiveFalse": 183,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 819,
-              "credited": 767,
+              "credited": 773,
               "falseWrong": 7,
               "minutes": 10.758333333333345
             },
             "3 to 6": {
               "correct": 344,
-              "credited": 290,
-              "falseWrong": 4,
+              "credited": 297,
+              "falseWrong": 0,
               "minutes": 1.5916666666666792
             },
             "6 to 10": {
@@ -1129,41 +1419,41 @@
               "minutes": 0
             }
           },
-          "offsetMedian": -3.246189813076228,
-          "offsetP10": -15.06922098739949,
-          "offsetP90": 15.33815026191121,
-          "withinPerfect": 0.9943235572374646,
-          "withinGood": 0.9971617786187322
+          "offsetMedian": -3.7598930714057843,
+          "offsetP10": -15.042489202430787,
+          "offsetP90": 9.12198434384992,
+          "withinPerfect": 0.9962616822429906,
+          "withinGood": 0.9990654205607477
         },
         "wait": {
           "correct": 1163,
-          "credited": 1075,
+          "credited": 1073,
           "wrongPlayed": 136,
-          "wrongCredited": 14,
+          "wrongCredited": 2,
           "wrongCaught": 82,
-          "falseWrong": 12,
+          "falseWrong": 8,
           "falseKinds": {
-            "again": 8,
+            "again": 5,
             "late": 0,
             "early": 1,
             "partial": 0,
-            "beside": 1,
+            "beside": 0,
             "other": 2
           },
-          "naiveCaught": 115,
-          "naiveFalse": 228,
+          "naiveCaught": 118,
+          "naiveFalse": 176,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 818,
-              "credited": 778,
-              "falseWrong": 9,
+              "credited": 777,
+              "falseWrong": 6,
               "minutes": 10.758333333333345
             },
             "3 to 6": {
               "correct": 345,
-              "credited": 297,
-              "falseWrong": 3,
+              "credited": 296,
+              "falseWrong": 2,
               "minutes": 1.5916666666666792
             },
             "6 to 10": {
@@ -1186,18 +1476,18 @@
           "withinGood": 0
         },
         "transcription": {
-          "est": 1342,
+          "est": 1299,
           "refRange": 1299,
-          "matchRange": 1054,
+          "matchRange": 1114,
           "refAll": 1299,
           "bins": {
             "up to 3": {
               "ref": 905,
-              "match": 774
+              "match": 806
             },
             "3 to 6": {
               "ref": 394,
-              "match": 280
+              "match": 308
             },
             "6 to 10": {
               "ref": 0,
@@ -1208,41 +1498,41 @@
               "match": 0
             }
           },
-          "precision": 0.7853949329359166,
-          "recallRange": 0.8113933795227097,
-          "recallAll": 0.8113933795227097,
-          "f1Range": 0.798182506626278,
-          "f1All": 0.798182506626278
+          "precision": 0.8575827559661278,
+          "recallRange": 0.8575827559661278,
+          "recallAll": 0.8575827559661278,
+          "f1Range": 0.8575827559661278,
+          "f1All": 0.8575827559661278
         },
         "late": {
           "correct": 1163,
-          "credited": 996,
+          "credited": 1012,
           "wrongPlayed": 136,
-          "wrongCredited": 2,
+          "wrongCredited": 0,
           "wrongCaught": 77,
-          "falseWrong": 31,
+          "falseWrong": 24,
           "falseKinds": {
-            "again": 11,
-            "late": 4,
-            "early": 1,
-            "partial": 12,
-            "beside": 2,
-            "other": 1
+            "again": 3,
+            "late": 5,
+            "early": 0,
+            "partial": 14,
+            "beside": 0,
+            "other": 2
           },
-          "naiveCaught": 118,
-          "naiveFalse": 274,
+          "naiveCaught": 120,
+          "naiveFalse": 192,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 819,
-              "credited": 723,
-              "falseWrong": 20,
+              "credited": 733,
+              "falseWrong": 16,
               "minutes": 10.758333333333345
             },
             "3 to 6": {
               "correct": 344,
-              "credited": 273,
-              "falseWrong": 11,
+              "credited": 279,
+              "falseWrong": 8,
               "minutes": 1.5916666666666792
             },
             "6 to 10": {
@@ -1261,33 +1551,33 @@
         },
         "apart": {
           "correct": 1163,
-          "credited": 1043,
+          "credited": 1055,
           "wrongPlayed": 136,
-          "wrongCredited": 13,
-          "wrongCaught": 73,
-          "falseWrong": 13,
+          "wrongCredited": 1,
+          "wrongCaught": 75,
+          "falseWrong": 12,
           "falseKinds": {
-            "again": 4,
+            "again": 5,
             "late": 0,
-            "early": 1,
-            "partial": 1,
-            "beside": 3,
-            "other": 4
+            "early": 0,
+            "partial": 3,
+            "beside": 1,
+            "other": 3
           },
-          "naiveCaught": 111,
-          "naiveFalse": 248,
+          "naiveCaught": 114,
+          "naiveFalse": 197,
           "minutes": 12.34451738473168,
           "bins": {
             "up to 3": {
               "correct": 818,
-              "credited": 756,
-              "falseWrong": 7,
+              "credited": 765,
+              "falseWrong": 10,
               "minutes": 10.768333333333347
             },
             "3 to 6": {
               "correct": 345,
-              "credited": 287,
-              "falseWrong": 6,
+              "credited": 290,
+              "falseWrong": 2,
               "minutes": 1.5816666666666792
             },
             "6 to 10": {
@@ -1307,34 +1597,82 @@
       },
       "iowa": {
         "pp": {
-          "heard": 20,
+          "heard": 19,
           "notes": 31,
-          "latencyMedian": 118.77551020408161,
+          "latencyMedian": 114.73922902494338,
           "latencyP90": 286.64399092970524,
-          "extra": 13,
-          "extraSure": 3,
-          "freeRight": 16,
+          "extra": 8,
+          "extraSure": 2,
+          "freeRight": 17,
           "freeOctave": 0,
+          "named": 18,
+          "misnamed": 4,
           "wrong": {
             "1": {
               "n": 30,
-              "credited": 10,
-              "caught": 13
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "4": {
+              "n": 29,
+              "credited": 1,
+              "answered": 0,
+              "caught": 12
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
             },
             "12": {
               "n": 25,
-              "credited": 3,
+              "credited": 6,
+              "answered": 1,
               "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 9,
+              "answered": 1,
+              "caught": 95
             },
             "-12": {
               "n": 25,
-              "credited": 2,
+              "credited": 1,
+              "answered": 0,
               "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 11
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
             },
             "-1": {
               "n": 30,
-              "credited": 9,
-              "caught": 13
+              "credited": 1,
+              "answered": 0,
+              "caught": 12
             }
           },
           "missed": [
@@ -1342,482 +1680,7 @@
             68,
             76,
             78,
-            84,
-            86,
-            88,
-            90,
-            92,
-            94,
-            96
-          ]
-        },
-        "mf": {
-          "heard": 25,
-          "notes": 31,
-          "latencyMedian": 94.21768707482991,
-          "latencyP90": 121.22448979591837,
-          "extra": 14,
-          "extraSure": 3,
-          "freeRight": 20,
-          "freeOctave": 1,
-          "wrong": {
-            "1": {
-              "n": 30,
-              "credited": 9,
-              "caught": 14
-            },
-            "12": {
-              "n": 25,
-              "credited": 7,
-              "caught": 0
-            },
-            "-12": {
-              "n": 25,
-              "credited": 0,
-              "caught": 0
-            },
-            "-1": {
-              "n": 30,
-              "credited": 7,
-              "caught": 15
-            }
-          },
-          "missed": [
-            52,
-            80,
-            86,
-            92,
-            94,
-            96
-          ]
-        },
-        "ff": {
-          "heard": 30,
-          "notes": 31,
-          "latencyMedian": 92.40362811791385,
-          "latencyP90": 113.80952380952381,
-          "extra": 19,
-          "extraSure": 2,
-          "freeRight": 23,
-          "freeOctave": 0,
-          "wrong": {
-            "1": {
-              "n": 30,
-              "credited": 8,
-              "caught": 22
-            },
-            "12": {
-              "n": 25,
-              "credited": 11,
-              "caught": 0
-            },
-            "-12": {
-              "n": 25,
-              "credited": 3,
-              "caught": 0
-            },
-            "-1": {
-              "n": 30,
-              "credited": 8,
-              "caught": 20
-            }
-          },
-          "missed": [
-            96
-          ]
-        }
-      }
-    },
-    "far": {
-      "maestro": {
-        "play": {
-          "correct": 4417,
-          "credited": 1782,
-          "wrongPlayed": 471,
-          "wrongCredited": 25,
-          "wrongCaught": 19,
-          "falseWrong": 41,
-          "falseKinds": {
-            "again": 13,
-            "late": 0,
-            "early": 6,
-            "partial": 16,
-            "beside": 2,
-            "other": 4
-          },
-          "naiveCaught": 127,
-          "naiveFalse": 557,
-          "minutes": 8,
-          "bins": {
-            "up to 3": {
-              "correct": 41,
-              "credited": 26,
-              "falseWrong": 0,
-              "minutes": 0.446666666666667
-            },
-            "3 to 6": {
-              "correct": 436,
-              "credited": 249,
-              "falseWrong": 9,
-              "minutes": 1.7816666666666714
-            },
-            "6 to 10": {
-              "correct": 808,
-              "credited": 453,
-              "falseWrong": 20,
-              "minutes": 1.9066666666666658
-            },
-            "over 10": {
-              "correct": 3132,
-              "credited": 1054,
-              "falseWrong": 12,
-              "minutes": 3.865000000000016
-            }
-          },
-          "offsetMedian": -2.990362809242697,
-          "offsetP10": -38.91666666500271,
-          "offsetP90": 34.50963718898592,
-          "withinPerfect": 0.8922558922558923,
-          "withinGood": 0.9483726150392817
-        },
-        "wait": {
-          "correct": 4417,
-          "credited": 1598,
-          "wrongPlayed": 471,
-          "wrongCredited": 12,
-          "wrongCaught": 37,
-          "falseWrong": 55,
-          "falseKinds": {
-            "again": 10,
-            "late": 4,
-            "early": 4,
-            "partial": 30,
-            "beside": 2,
-            "other": 5
-          },
-          "naiveCaught": 139,
-          "naiveFalse": 406,
-          "minutes": 8,
-          "bins": {
-            "up to 3": {
-              "correct": 42,
-              "credited": 30,
-              "falseWrong": 0,
-              "minutes": 0.446666666666667
-            },
-            "3 to 6": {
-              "correct": 435,
-              "credited": 274,
-              "falseWrong": 10,
-              "minutes": 1.7816666666666714
-            },
-            "6 to 10": {
-              "correct": 810,
-              "credited": 451,
-              "falseWrong": 15,
-              "minutes": 1.9066666666666658
-            },
-            "over 10": {
-              "correct": 3130,
-              "credited": 843,
-              "falseWrong": 30,
-              "minutes": 3.865000000000016
-            }
-          },
-          "offsetMedian": null,
-          "offsetP10": null,
-          "offsetP90": null,
-          "withinPerfect": 0,
-          "withinGood": 0
-        },
-        "transcription": {
-          "est": 1842,
-          "refRange": 4888,
-          "matchRange": 1165,
-          "refAll": 5065,
-          "bins": {
-            "up to 3": {
-              "ref": 46,
-              "match": 20
-            },
-            "3 to 6": {
-              "ref": 481,
-              "match": 202
-            },
-            "6 to 10": {
-              "ref": 889,
-              "match": 350
-            },
-            "over 10": {
-              "ref": 3472,
-              "match": 593
-            }
-          },
-          "precision": 0.6324647122692725,
-          "recallRange": 0.23833878887070375,
-          "recallAll": 0.23000987166831194,
-          "f1Range": 0.3462109955423477,
-          "f1All": 0.33733893151874905
-        }
-      },
-      "songs": {
-        "play": {
-          "correct": 1163,
-          "credited": 1072,
-          "wrongPlayed": 136,
-          "wrongCredited": 14,
-          "wrongCaught": 78,
-          "falseWrong": 10,
-          "falseKinds": {
-            "again": 6,
-            "late": 0,
-            "early": 1,
-            "partial": 0,
-            "beside": 2,
-            "other": 1
-          },
-          "naiveCaught": 119,
-          "naiveFalse": 230,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 819,
-              "credited": 774,
-              "falseWrong": 4,
-              "minutes": 10.758333333333345
-            },
-            "3 to 6": {
-              "correct": 344,
-              "credited": 298,
-              "falseWrong": 6,
-              "minutes": 1.5916666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          },
-          "offsetMedian": -3.1102424301039377,
-          "offsetP10": -14.597079091803522,
-          "offsetP90": 11.11774639560359,
-          "withinPerfect": 0.9953358208955224,
-          "withinGood": 1
-        },
-        "wait": {
-          "correct": 1163,
-          "credited": 1089,
-          "wrongPlayed": 136,
-          "wrongCredited": 17,
-          "wrongCaught": 80,
-          "falseWrong": 7,
-          "falseKinds": {
-            "again": 4,
-            "late": 0,
-            "early": 1,
-            "partial": 0,
-            "beside": 1,
-            "other": 1
-          },
-          "naiveCaught": 118,
-          "naiveFalse": 206,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 818,
-              "credited": 786,
-              "falseWrong": 4,
-              "minutes": 10.758333333333345
-            },
-            "3 to 6": {
-              "correct": 345,
-              "credited": 303,
-              "falseWrong": 3,
-              "minutes": 1.5916666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          },
-          "offsetMedian": null,
-          "offsetP10": null,
-          "offsetP90": null,
-          "withinPerfect": 0,
-          "withinGood": 0
-        },
-        "transcription": {
-          "est": 1355,
-          "refRange": 1299,
-          "matchRange": 1102,
-          "refAll": 1299,
-          "bins": {
-            "up to 3": {
-              "ref": 905,
-              "match": 791
-            },
-            "3 to 6": {
-              "ref": 394,
-              "match": 311
-            },
-            "6 to 10": {
-              "ref": 0,
-              "match": 0
-            },
-            "over 10": {
-              "ref": 0,
-              "match": 0
-            }
-          },
-          "precision": 0.8132841328413284,
-          "recallRange": 0.8483448806774442,
-          "recallAll": 0.8483448806774442,
-          "f1Range": 0.8304446119065562,
-          "f1All": 0.8304446119065562
-        },
-        "late": {
-          "correct": 1163,
-          "credited": 1018,
-          "wrongPlayed": 136,
-          "wrongCredited": 6,
-          "wrongCaught": 76,
-          "falseWrong": 27,
-          "falseKinds": {
-            "again": 8,
-            "late": 2,
-            "early": 2,
-            "partial": 12,
-            "beside": 2,
-            "other": 1
-          },
-          "naiveCaught": 119,
-          "naiveFalse": 253,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 819,
-              "credited": 734,
-              "falseWrong": 13,
-              "minutes": 10.758333333333345
-            },
-            "3 to 6": {
-              "correct": 344,
-              "credited": 284,
-              "falseWrong": 14,
-              "minutes": 1.5916666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          }
-        },
-        "apart": {
-          "correct": 1163,
-          "credited": 1060,
-          "wrongPlayed": 136,
-          "wrongCredited": 17,
-          "wrongCaught": 77,
-          "falseWrong": 10,
-          "falseKinds": {
-            "again": 5,
-            "late": 0,
-            "early": 1,
-            "partial": 1,
-            "beside": 3,
-            "other": 0
-          },
-          "naiveCaught": 118,
-          "naiveFalse": 236,
-          "minutes": 12.34451738473168,
-          "bins": {
-            "up to 3": {
-              "correct": 818,
-              "credited": 761,
-              "falseWrong": 4,
-              "minutes": 10.768333333333347
-            },
-            "3 to 6": {
-              "correct": 345,
-              "credited": 299,
-              "falseWrong": 6,
-              "minutes": 1.5816666666666792
-            },
-            "6 to 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            },
-            "over 10": {
-              "correct": 0,
-              "credited": 0,
-              "falseWrong": 0,
-              "minutes": 0
-            }
-          }
-        }
-      },
-      "iowa": {
-        "pp": {
-          "heard": 20,
-          "notes": 31,
-          "latencyMedian": 122.56235827664396,
-          "latencyP90": 286.64399092970524,
-          "extra": 11,
-          "extraSure": 2,
-          "freeRight": 16,
-          "freeOctave": 0,
-          "wrong": {
-            "1": {
-              "n": 30,
-              "credited": 11,
-              "caught": 13
-            },
-            "12": {
-              "n": 25,
-              "credited": 2,
-              "caught": 0
-            },
-            "-12": {
-              "n": 25,
-              "credited": 0,
-              "caught": 0
-            },
-            "-1": {
-              "n": 30,
-              "credited": 9,
-              "caught": 13
-            }
-          },
-          "missed": [
-            62,
-            76,
-            78,
-            80,
+            82,
             84,
             86,
             88,
@@ -1831,31 +1694,697 @@
           "heard": 26,
           "notes": 31,
           "latencyMedian": 95.37414965986396,
-          "latencyP90": 119.75056689342406,
-          "extra": 15,
-          "extraSure": 4,
-          "freeRight": 21,
+          "latencyP90": 121.22448979591837,
+          "extra": 16,
+          "extraSure": 3,
+          "freeRight": 19,
           "freeOctave": 1,
+          "named": 24,
+          "misnamed": 7,
           "wrong": {
             "1": {
               "n": 30,
-              "credited": 9,
-              "caught": 18
+              "credited": 0,
+              "answered": 0,
+              "caught": 14
+            },
+            "2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 14
             },
             "12": {
               "n": 25,
-              "credited": 6,
+              "credited": 4,
+              "answered": 2,
               "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 7,
+              "answered": 4,
+              "caught": 118
+            },
+            "-12": {
+              "n": 25,
+              "credited": 1,
+              "answered": 1,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 1,
+              "caught": 14
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "-1": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 16
+            }
+          },
+          "missed": [
+            52,
+            86,
+            92,
+            94,
+            96
+          ]
+        },
+        "ff": {
+          "heard": 30,
+          "notes": 31,
+          "latencyMedian": 92.42630385487521,
+          "latencyP90": 113.80952380952381,
+          "extra": 15,
+          "extraSure": 2,
+          "freeRight": 23,
+          "freeOctave": 2,
+          "named": 30,
+          "misnamed": 7,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 21
+            },
+            "2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 21
+            },
+            "4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 21
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 20
+            },
+            "12": {
+              "n": 25,
+              "credited": 0,
+              "answered": 0,
+              "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 2,
+              "answered": 1,
+              "caught": 162
+            },
+            "-12": {
+              "n": 25,
+              "credited": 1,
+              "answered": 1,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 17
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 20
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 21
+            },
+            "-1": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 21
+            }
+          },
+          "missed": [
+            96
+          ]
+        }
+      }
+    },
+    "far": {
+      "maestro": {
+        "play": {
+          "correct": 4417,
+          "credited": 1910,
+          "wrongPlayed": 471,
+          "wrongCredited": 13,
+          "wrongCaught": 32,
+          "falseWrong": 18,
+          "falseKinds": {
+            "again": 5,
+            "late": 3,
+            "early": 1,
+            "partial": 8,
+            "beside": 1,
+            "other": 0
+          },
+          "naiveCaught": 151,
+          "naiveFalse": 469,
+          "minutes": 8,
+          "bins": {
+            "up to 3": {
+              "correct": 41,
+              "credited": 27,
+              "falseWrong": 1,
+              "minutes": 0.446666666666667
+            },
+            "3 to 6": {
+              "correct": 436,
+              "credited": 265,
+              "falseWrong": 4,
+              "minutes": 1.7816666666666714
+            },
+            "6 to 10": {
+              "correct": 808,
+              "credited": 472,
+              "falseWrong": 6,
+              "minutes": 1.9066666666666658
+            },
+            "over 10": {
+              "correct": 3132,
+              "credited": 1146,
+              "falseWrong": 7,
+              "minutes": 3.865000000000016
+            }
+          },
+          "offsetMedian": -2.2091128113430614,
+          "offsetP10": -33.45911281182801,
+          "offsetP90": 38.67630385649079,
+          "withinPerfect": 0.9141361256544502,
+          "withinGood": 0.9643979057591623
+        },
+        "wait": {
+          "correct": 4417,
+          "credited": 1758,
+          "wrongPlayed": 471,
+          "wrongCredited": 2,
+          "wrongCaught": 52,
+          "falseWrong": 30,
+          "falseKinds": {
+            "again": 14,
+            "late": 3,
+            "early": 3,
+            "partial": 10,
+            "beside": 0,
+            "other": 0
+          },
+          "naiveCaught": 163,
+          "naiveFalse": 350,
+          "minutes": 8,
+          "bins": {
+            "up to 3": {
+              "correct": 42,
+              "credited": 26,
+              "falseWrong": 0,
+              "minutes": 0.446666666666667
+            },
+            "3 to 6": {
+              "correct": 435,
+              "credited": 282,
+              "falseWrong": 6,
+              "minutes": 1.7816666666666714
+            },
+            "6 to 10": {
+              "correct": 810,
+              "credited": 472,
+              "falseWrong": 5,
+              "minutes": 1.9066666666666658
+            },
+            "over 10": {
+              "correct": 3130,
+              "credited": 978,
+              "falseWrong": 19,
+              "minutes": 3.865000000000016
+            }
+          },
+          "offsetMedian": null,
+          "offsetP10": null,
+          "offsetP90": null,
+          "withinPerfect": 0,
+          "withinGood": 0
+        },
+        "transcription": {
+          "est": 2030,
+          "refRange": 4888,
+          "matchRange": 1443,
+          "refAll": 5065,
+          "bins": {
+            "up to 3": {
+              "ref": 46,
+              "match": 23
+            },
+            "3 to 6": {
+              "ref": 481,
+              "match": 232
+            },
+            "6 to 10": {
+              "ref": 889,
+              "match": 413
+            },
+            "over 10": {
+              "ref": 3472,
+              "match": 775
+            }
+          },
+          "precision": 0.7108374384236453,
+          "recallRange": 0.29521276595744683,
+          "recallAll": 0.2848963474827246,
+          "f1Range": 0.4171725932350391,
+          "f1All": 0.40676532769556023
+        }
+      },
+      "songs": {
+        "play": {
+          "correct": 1163,
+          "credited": 1078,
+          "wrongPlayed": 136,
+          "wrongCredited": 1,
+          "wrongCaught": 78,
+          "falseWrong": 3,
+          "falseKinds": {
+            "again": 3,
+            "late": 0,
+            "early": 0,
+            "partial": 0,
+            "beside": 0,
+            "other": 0
+          },
+          "naiveCaught": 122,
+          "naiveFalse": 184,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 819,
+              "credited": 776,
+              "falseWrong": 2,
+              "minutes": 10.758333333333345
+            },
+            "3 to 6": {
+              "correct": 344,
+              "credited": 302,
+              "falseWrong": 1,
+              "minutes": 1.5916666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          },
+          "offsetMedian": -3.6987970016992833,
+          "offsetP10": -14.988213101691628,
+          "offsetP90": 7.776167200788109,
+          "withinPerfect": 0.9962894248608535,
+          "withinGood": 0.9981447124304267
+        },
+        "wait": {
+          "correct": 1163,
+          "credited": 1081,
+          "wrongPlayed": 136,
+          "wrongCredited": 3,
+          "wrongCaught": 82,
+          "falseWrong": 5,
+          "falseKinds": {
+            "again": 3,
+            "late": 0,
+            "early": 1,
+            "partial": 1,
+            "beside": 0,
+            "other": 0
+          },
+          "naiveCaught": 121,
+          "naiveFalse": 176,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 818,
+              "credited": 780,
+              "falseWrong": 2,
+              "minutes": 10.758333333333345
+            },
+            "3 to 6": {
+              "correct": 345,
+              "credited": 301,
+              "falseWrong": 3,
+              "minutes": 1.5916666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          },
+          "offsetMedian": null,
+          "offsetP10": null,
+          "offsetP90": null,
+          "withinPerfect": 0,
+          "withinGood": 0
+        },
+        "transcription": {
+          "est": 1318,
+          "refRange": 1299,
+          "matchRange": 1139,
+          "refAll": 1299,
+          "bins": {
+            "up to 3": {
+              "ref": 905,
+              "match": 815
+            },
+            "3 to 6": {
+              "ref": 394,
+              "match": 324
+            },
+            "6 to 10": {
+              "ref": 0,
+              "match": 0
+            },
+            "over 10": {
+              "ref": 0,
+              "match": 0
+            }
+          },
+          "precision": 0.8641881638846738,
+          "recallRange": 0.8768283294842186,
+          "recallAll": 0.8768283294842186,
+          "f1Range": 0.8704623614826136,
+          "f1All": 0.8704623614826136
+        },
+        "late": {
+          "correct": 1163,
+          "credited": 1033,
+          "wrongPlayed": 136,
+          "wrongCredited": 2,
+          "wrongCaught": 78,
+          "falseWrong": 17,
+          "falseKinds": {
+            "again": 2,
+            "late": 1,
+            "early": 0,
+            "partial": 13,
+            "beside": 0,
+            "other": 1
+          },
+          "naiveCaught": 123,
+          "naiveFalse": 188,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 819,
+              "credited": 744,
+              "falseWrong": 9,
+              "minutes": 10.758333333333345
+            },
+            "3 to 6": {
+              "correct": 344,
+              "credited": 289,
+              "falseWrong": 8,
+              "minutes": 1.5916666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          }
+        },
+        "apart": {
+          "correct": 1163,
+          "credited": 1065,
+          "wrongPlayed": 136,
+          "wrongCredited": 2,
+          "wrongCaught": 79,
+          "falseWrong": 7,
+          "falseKinds": {
+            "again": 2,
+            "late": 0,
+            "early": 0,
+            "partial": 4,
+            "beside": 1,
+            "other": 0
+          },
+          "naiveCaught": 123,
+          "naiveFalse": 193,
+          "minutes": 12.34451738473168,
+          "bins": {
+            "up to 3": {
+              "correct": 818,
+              "credited": 768,
+              "falseWrong": 4,
+              "minutes": 10.768333333333347
+            },
+            "3 to 6": {
+              "correct": 345,
+              "credited": 297,
+              "falseWrong": 3,
+              "minutes": 1.5816666666666792
+            },
+            "6 to 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            },
+            "over 10": {
+              "correct": 0,
+              "credited": 0,
+              "falseWrong": 0,
+              "minutes": 0
+            }
+          }
+        }
+      },
+      "iowa": {
+        "pp": {
+          "heard": 21,
+          "notes": 31,
+          "latencyMedian": 118.77551020408161,
+          "latencyP90": 285.8276643990929,
+          "extra": 14,
+          "extraSure": 1,
+          "freeRight": 17,
+          "freeOctave": 1,
+          "named": 20,
+          "misnamed": 7,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "12": {
+              "n": 25,
+              "credited": 5,
+              "answered": 0,
+              "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 9,
+              "answered": 2,
+              "caught": 103
+            },
+            "-12": {
+              "n": 25,
+              "credited": 3,
+              "answered": 2,
+              "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 12
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 13
+            },
+            "-1": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 13
+            }
+          },
+          "missed": [
+            62,
+            76,
+            78,
+            84,
+            86,
+            88,
+            90,
+            92,
+            94,
+            96
+          ]
+        },
+        "mf": {
+          "heard": 26,
+          "notes": 31,
+          "latencyMedian": 95.37414965986396,
+          "latencyP90": 121.22448979591837,
+          "extra": 18,
+          "extraSure": 5,
+          "freeRight": 20,
+          "freeOctave": 1,
+          "named": 26,
+          "misnamed": 10,
+          "wrong": {
+            "1": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 16
+            },
+            "4": {
+              "n": 29,
+              "credited": 1,
+              "answered": 0,
+              "caught": 16
+            },
+            "7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "12": {
+              "n": 25,
+              "credited": 4,
+              "answered": 2,
+              "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 7,
+              "answered": 2,
+              "caught": 126
             },
             "-12": {
               "n": 25,
               "credited": 0,
+              "answered": 0,
               "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 15
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
+            },
+            "-2": {
+              "n": 30,
+              "credited": 0,
+              "answered": 0,
+              "caught": 16
             },
             "-1": {
               "n": 30,
-              "credited": 6,
-              "caught": 17
+              "credited": 1,
+              "answered": 0,
+              "caught": 16
             }
           },
           "missed": [
@@ -1869,32 +2398,80 @@
         "ff": {
           "heard": 30,
           "notes": 31,
-          "latencyMedian": 92.40362811791385,
-          "latencyP90": 112.06349206349206,
-          "extra": 29,
-          "extraSure": 5,
-          "freeRight": 22,
-          "freeOctave": 0,
+          "latencyMedian": 92.42630385487521,
+          "latencyP90": 113.80952380952381,
+          "extra": 24,
+          "extraSure": 2,
+          "freeRight": 24,
+          "freeOctave": 1,
+          "named": 30,
+          "misnamed": 11,
           "wrong": {
             "1": {
               "n": 30,
-              "credited": 8,
+              "credited": 1,
+              "answered": 0,
               "caught": 23
+            },
+            "2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
+            },
+            "4": {
+              "n": 29,
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
+            },
+            "7": {
+              "n": 27,
+              "credited": 1,
+              "answered": 0,
+              "caught": 21
             },
             "12": {
               "n": 25,
-              "credited": 11,
+              "credited": 1,
+              "answered": 1,
               "caught": 0
+            },
+            "all": {
+              "n": 282,
+              "credited": 8,
+              "answered": 2,
+              "caught": 178
             },
             "-12": {
               "n": 25,
               "credited": 1,
+              "answered": 1,
               "caught": 0
+            },
+            "-7": {
+              "n": 27,
+              "credited": 0,
+              "answered": 0,
+              "caught": 20
+            },
+            "-4": {
+              "n": 29,
+              "credited": 0,
+              "answered": 0,
+              "caught": 22
+            },
+            "-2": {
+              "n": 30,
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
             },
             "-1": {
               "n": 30,
-              "credited": 7,
-              "caught": 22
+              "credited": 1,
+              "answered": 0,
+              "caught": 23
             }
           },
           "missed": [
@@ -1908,19 +2485,19 @@
         "minutes": 2.5000333333333336,
         "keys": 0,
         "sure": 0,
-        "waited": 1,
+        "waited": 0,
         "keysPerMinute": 0,
         "surePerMinute": 0,
-        "waitedPerMinute": 0.3999946667377768
+        "waitedPerMinute": 0
       },
       "-45": {
         "minutes": 2.5000333333333336,
         "keys": 0,
         "sure": 0,
-        "waited": 1,
+        "waited": 0,
         "keysPerMinute": 0,
         "surePerMinute": 0,
-        "waitedPerMinute": 0.3999946667377768
+        "waitedPerMinute": 0
       }
     }
   }
