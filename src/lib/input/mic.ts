@@ -3,7 +3,7 @@
 // doesn't allow it, the state is 'blocked'.
 import { audio } from '../audio/engine';
 import { Tape } from '../audio/tape';
-import { cutTicks } from '../audio/ticks';
+import { CUT_HZ, CUT_Q } from '../audio/ticks';
 import { input } from './hub';
 import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector } from './pitch';
 import { policyAllows, refusedByFrame } from './policy';
@@ -23,6 +23,19 @@ const ECHO_MS = 400;
 /** The meter's empty and full ends, dB full scale. */
 const METER_FLOOR_DB = -80;
 const METER_TOP_DB = -20;
+
+/** The live signal without the metronome's ticks. */
+function cutTicks(source: AudioNode): AudioNode {
+  return CUT_Q.reduce<AudioNode>((from, q) => {
+    const filter = source.context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = CUT_HZ;
+    // This filter type takes its quality in decibels.
+    filter.Q.value = 20 * Math.log10(q);
+    from.connect(filter);
+    return filter;
+  }, source);
+}
 
 class Microphone {
   state: MicState = startingState();

@@ -9,21 +9,8 @@ export const TICK_HZ = { accent: 10800, plain: 9000 };
 export const LOW_TICK_HZ = { accent: 1760, plain: 1245 };
 /** Everything the listeners use lies below this. */
 export const CUT_HZ = 6300;
-/** Quality factors of a Butterworth filter of the twelfth order, a pair of poles each. */
-const Q = [0.504, 0.541, 0.63, 0.821, 1.307, 3.831];
-
-/** The live signal without the ticks. */
-export function cutTicks(source: AudioNode): AudioNode {
-  return Q.reduce<AudioNode>((from, q) => {
-    const filter = source.context.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = CUT_HZ;
-    // This filter type takes its quality in decibels.
-    filter.Q.value = 20 * Math.log10(q);
-    from.connect(filter);
-    return filter;
-  }, source);
-}
+/** Quality factors of the filter that does the cutting, a Butterworth of the twelfth order: one for each pair of poles. */
+export const CUT_Q = [0.504, 0.541, 0.63, 0.821, 1.307, 3.831];
 
 /** A recording without the ticks, between -1 and 1. */
 export function withoutTicks(samples: Int16Array | Float32Array, rate: number): Float32Array {
@@ -32,7 +19,7 @@ export function withoutTicks(samples: Int16Array | Float32Array, rate: number): 
   for (let i = 0; i < x.length; i++) x[i] = samples[i] * scale;
   const w = 2 * Math.PI * Math.min(CUT_HZ / rate, 0.45);
   const cos = Math.cos(w);
-  for (const q of Q) {
+  for (const q of CUT_Q) {
     const alpha = Math.sin(w) / (2 * q);
     const a0 = 1 + alpha;
     const b0 = (1 - cos) / 2 / a0;

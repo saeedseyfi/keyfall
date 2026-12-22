@@ -57,13 +57,9 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
   };
   const forward = () => (last ? onReady() : go(at + 1));
 
-  // The same object until the stage, the spot or its tempo changes, as a new one starts the screen again.
-  const spot = drill?.bars.join();
-  const tempo = drill?.tempo;
-  const setup = useMemo(() => {
-    const [from, to] = spot ? spot.split(',').map(Number) : [];
-    return setupFor(score, stage, spot && tempo ? { bars: [from, to], tempo } : null, !!bars);
-  }, [score, stage, spot, tempo, bars]);
+  // Compared by value, as a new object starts the practice screen again.
+  const wanted = JSON.stringify(setupFor(score, stage, drill, !!bars));
+  const setup = useMemo(() => JSON.parse(wanted) as Partial<SessionConfig>, [wanted]);
 
   const onPass = useCallback(
     (accuracy: number) => {
