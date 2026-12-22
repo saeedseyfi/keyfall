@@ -399,11 +399,21 @@ export class PitchDetector {
     const { expectedBoost, expectedEase, expectedShare } = this.tuning;
     const tOn = this.threshold;
     let first = Math.max(0, ...selected.values());
+    const asked = (i: number) => expected?.has(this.comb.keys[i].midi) ?? false;
+    /** The least score key i goes down at, or stays down. */
+    const least = (i: number) => (this.active[i] ? 0.4 * tOn : asked(i) ? expectedEase * tOn : tOn) * Math.max(this.floor[i], 1e-9);
+    // Keys the player is expected to play are tried first among similar scores.
+    const rank = (scores: Float32Array, i: number) => scores[i] * (asked(i) ? expectedBoost : 1);
+    if (!selected.size) {
+      // Where the strongest key of all scores no more than it does in the room's noise, so do the others.
+      let top = 0;
+      for (let i = 1; i < this.raw.length; i++) if (rank(this.raw, i) > rank(this.raw, top)) top = i;
+      if (this.raw[top] < least(top)) return;
+    }
     /** 1: take it, 0: skip it and look further down, -1: stop looking. */
     const judge = (i: number, s: number): number => {
-      const isExpected = expected?.has(this.comb.keys[i].midi) ?? false;
-      const threshold = this.active[i] ? tOn * 0.4 : isExpected ? tOn * expectedEase : tOn;
-      if (s < threshold * Math.max(this.floor[i], 1e-9)) return first === 0 ? -1 : 0;
+      const isExpected = asked(i);
+      if (s < least(i)) return first === 0 ? -1 : 0;
       // A key whose fundamental is missing is most likely made of other notes' partials.
       const [fundamental, upper] = this.build(i);
       if (!isExpected && fundamental < 0.1 * upper) return 0;
@@ -418,17 +428,15 @@ export class PitchDetector {
       }
       return 1;
     };
-    // Keys the player is expected to play are tried first among similar scores.
-    const rank = (i: number) => this.sal[i] * (expected?.has(this.comb.keys[i].midi) ? expectedBoost : 1);
     const order: number[] = [];
     while (selected.size < MAX_NOTES) {
       this.comb.salience(this.residual, this.sal, true);
       order.length = 0;
       for (let i = 0; i < this.sal.length; i++) if (!selected.has(i)) order.push(i);
-      order.sort((a, b) => rank(b) - rank(a));
+      order.sort((a, b) => rank(this.sal, b) - rank(this.sal, a));
       let pick = -1;
       for (const i of order) {
-        if (rank(i) < 0.08 * first) break;
+        if (rank(this.sal, i) < 0.08 * first) break;
         const verdict = judge(i, this.sal[i]);
         if (verdict < 0) break;
         if (verdict > 0) {
