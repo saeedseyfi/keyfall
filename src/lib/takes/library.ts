@@ -72,19 +72,22 @@ function database(): Promise<IDBDatabase | null> {
   return opening;
 }
 
-/** Runs one request, or resolves to null when the database can't be used. */
-async function ask<T>(mode: IDBTransactionMode, make: (store: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
+/** Runs one request and waits until it is stored, or resolves to null when the database can't be used. */
+async function ask<T>(mode: IDBTransactionMode, make: (store: IDBObjectStore) => IDBRequest<T>, retry = true): Promise<T | null> {
   const db = await database();
   if (!db) return null;
-  return new Promise((resolve) => {
-    try {
-      const req = make(db.transaction(STORE, mode).objectStore(STORE));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const req = make(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch {
+    // Safari can drop the connection while the app is in the background: try once more on a new one.
+    opening = null;
+    return retry ? ask(mode, make, false) : null;
+  }
 }
 
 /** Every recording, newest first. */
