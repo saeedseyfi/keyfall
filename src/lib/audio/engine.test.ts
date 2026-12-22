@@ -14,9 +14,9 @@ describe('the keys the app sounds', () => {
     for (const when of [0.5, 1, 1.5]) audio.sounds(60, when);
     const heardAt = (ms: number) => {
       now.mockReturnValue(10_000 + ms);
-      return audio.soundedWithin(60, 400);
+      return audio.soundedWithin(400).includes(60);
     };
     expect([400, 600, 1150, 1440, 1700, 2000].map(heardAt)).toEqual([false, true, true, false, true, false]);
-    expect(audio.soundedWithin(61, 400)).toBe(false);
+    expect(audio.soundedWithin(400)).toEqual([]);
   });
 });

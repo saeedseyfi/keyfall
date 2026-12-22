@@ -139,6 +139,23 @@ describe('PitchDetector', () => {
     expect(detect(mix(1, [[62, 0.3]]), new Set([64]))).toMatchObject([{ midi: 62, sure: true }]);
   });
 
+  it('does not take another key for the one it is asked for', () => {
+    const taken: string[] = [];
+    for (const played of [48, 60, 67, 74]) {
+      const signal = mix(0.7, [[played, 0.3]]);
+      for (let asked = played - 12; asked <= played + 12; asked++) {
+        if (asked !== played && detect(signal, new Set([asked])).some((f) => f.midi === asked)) taken.push(`${played} for ${asked}`);
+      }
+    }
+    expect(taken).toEqual([]);
+  }, 30_000);
+
+  it('hears the right notes of a chord with one wrong key in it', () => {
+    // F for E in a C major triad.
+    const heard = keys(detect(mix(1, chord([60, 65, 67])), new Set([60, 64, 67])));
+    expect(heard).toEqual([60, 65, 67]);
+  });
+
   it('is never sure of a key an octave from the one it expects, which may be its partial', () => {
     for (const midi of [48, 72]) {
       const found = detect(mix(1, [[midi, 0.3]]), new Set([60]));

@@ -1,7 +1,7 @@
 // Playing back by ear: hear the key's chord and a short tune, then play the tune.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { playSounds } from '../../lib/audio/sounds';
-import { input } from '../../lib/input/hub';
+import { onAnswer } from '../../lib/input/answer';
 import { mic } from '../../lib/input/mic';
 import { KEYS, degreeMidi, playbackItem, type PlaybackSpec } from '../../lib/music/generate';
 import { rangeFor } from '../geometry';
@@ -40,12 +40,11 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome, once }: { spec:
       window.clearTimeout(timer);
       timer = window.setTimeout(() => setFlash(new Map()), 300);
     };
-    const off = input.subscribe((e) => {
+    const next = (midi: number) => midi === live.current.item.notes[live.current.got];
+    const off = onAnswer(next, (e, isRight) => {
       const s = live.current;
-      if (!e.on || !s.heard || s.done || e.time < busyUntil.current) return;
-      if (e.midi !== s.item.notes[s.got]) {
-        // The microphone can take a partial or the last note for a key: only a sure one is wrong.
-        if (e.source === 'mic' && !e.sure) return;
+      if (!s.heard || s.done || e.time < busyUntil.current) return;
+      if (!isRight) {
         show(e.midi, 'bad');
         setMisses(s.misses + 1);
         setGot(0);

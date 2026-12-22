@@ -84,6 +84,15 @@ export class Comb {
     return p;
   }
 
+  /** Whether partial h's highest point is a peak of its own, and not the slope of one beyond its band, which is another key's. */
+  private ownPeak(spec: Float32Array, c: CombKey, h: number): boolean {
+    const r = c.bins[h - 1];
+    if (!r) return false;
+    let at = r[0];
+    for (let k = r[0]; k <= r[1]; k++) if (spec[k] > spec[at]) at = k;
+    return !(at === r[0] && spec[at - 1] > spec[at]) && !(at === r[1] && spec[at + 1] > spec[at]);
+  }
+
   /** Height of partial h's peak above the lowest point within half a partial spacing of it. */
   contrast(spec: Float32Array, c: CombKey, h: number): number {
     const r = c.bins[h - 1];
@@ -105,6 +114,8 @@ export class Comb {
    * counts for at most twice its larger neighbour: a real note has energy in most
    * partials, while the leftovers of other notes show up in only a few. Neighbours
    * shared with notes already taken still count at half their original height.
+   * There a partial must also have a peak of its own, or a key would be found on the
+   * slopes of its neighbour's.
    */
   salience(spec: Float32Array, out: Float32Array, left = false) {
     this.score(spec, out, false, left);
@@ -118,7 +129,7 @@ export class Comb {
       const count = Math.min(c.harmonics + 1, c.bins.length);
       const base = i * PART_STRIDE;
       a.fill(0);
-      for (let h = 1; h <= count; h++) a[h] = this.contrast(spec, c, h);
+      for (let h = 1; h <= count; h++) a[h] = left && !this.ownPeak(spec, c, h) ? 0 : this.contrast(spec, c, h);
       if (store) this.parts.set(a, base);
       const near = (h: number) => (shared ? Math.max(a[h], 0.5 * shared[base + h]) : a[h]);
       let s = Math.min(a[1], 3 * near(2));

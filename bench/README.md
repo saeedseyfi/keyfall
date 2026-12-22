@@ -16,7 +16,7 @@ Options, after `npm run bench --`:
 | `--set tune` | The recordings the settings were chosen on, in place of the test set |
 | `--only songs,iowa` | Only these sources: `maestro`, `songs`, `iowa`, `silence` |
 | `--conditions clean` | Only these conditions: `clean`, `quiet room`, `noisy room`, `far` |
-| `--preset baseline` | An earlier detector and rules: `baseline`, before the benchmark, or `v1`, as the first benchmark tuned them |
+| `--preset baseline` | The settings and rules of an earlier detector: `baseline`, before the benchmark, or `v1`, as the first benchmark tuned them |
 | `--tuning '{"sureShare":0.5}'` | Detector settings over the defaults (`DetectorTuning` in pitch.ts), `sensitivity`, the session's `inputDelayMs` and the rules' `micReach` |
 | `--label name` | Names the result file |
 
@@ -53,7 +53,12 @@ For the songs and the performances:
 - **Wait mode**: the same in Wait mode. The recording does not wait, so a chord it has moved past is given up, and a later detection of that chord stands for what the app, waiting, would have judged.
 - **Free play**: the detector expecting nothing, scored as note transcription. A reported key matches a played one when their onsets are within 50 ms.
 
-For each single note: waiting for it (heard within a second, and how soon), expecting nothing (the key reported first), and expecting a key a semitone or an octave away (whether that key was credited, and whether the key played was caught as wrong).
+For each single note:
+
+- **Waiting for it**: whether it was heard within a second, and how soon.
+- **Expecting nothing**: the key reported first.
+- **Asked for by name**: whether it would answer the drill that asks for a key by its name, and which of the 11 other names it would answer.
+- **Another key expected**: one 1, 2, 4, 7 or 12 semitones above or below it. Whether that key was credited, whether it would answer a drill, which asks more of a key (`src/lib/input/answer.ts`), and whether the key played was caught as wrong.
 
 For the room noise: the keys reported with nothing expected, and the sure ones among them, which Play mode can count as wrong notes; and middle C reported while it was expected, as Wait mode waiting for it would credit it.
 

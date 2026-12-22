@@ -68,10 +68,10 @@ class AudioEngine {
     this.sounded.set(midi, times);
   }
 
-  /** Whether the app sounded a key within the last `ms`, so that a microphone could be hearing it. */
-  soundedWithin(midi: number, ms: number): boolean {
+  /** The keys the app sounded within the last `ms`, so that a microphone could be hearing them. */
+  soundedWithin(ms: number): number[] {
     const now = performance.now();
-    return (this.sounded.get(midi) ?? []).some((t) => now - t > -50 && now - t < ms);
+    return [...this.sounded].filter(([, times]) => times.some((t) => now - t > -50 && now - t < ms)).map(([midi]) => midi);
   }
 
   setVolume(v: number) {

@@ -121,12 +121,14 @@ class Microphone {
     const db = 10 * Math.log10(sum / 2048 + 1e-12);
     this.level = Math.min(1, Math.max(0, (db - METER_FLOOR_DB) / (METER_TOP_DB - METER_FLOOR_DB)));
     const now = performance.now();
-    const { on, off, sure } = this.detector.process(this.frame, this.expected, now);
+    // The app's own keys are expected too, or the detector would take them for wrong ones of the player's.
+    const own = this.hearsApp ? [] : audio.soundedWithin(ECHO_MS);
+    const { on, off, sure, strong } = this.detector.process(this.frame, own.length ? new Set([...this.expected, ...own]) : this.expected, now);
     const at = now - DETECTION_DELAY_MS;
     for (const midi of off) input.noteOff(midi, 'mic', at);
     for (const midi of on) {
-      if (!this.hearsApp && audio.soundedWithin(midi, ECHO_MS)) continue;
-      input.noteOn(midi, 0.7, 'mic', at, sure.includes(midi));
+      if (own.includes(midi)) continue;
+      input.noteOn(midi, 0.7, 'mic', at, { sure: sure.includes(midi), strong: strong.includes(midi) });
     }
     this.listeners.forEach((fn) => fn());
     this.raf = requestAnimationFrame(this.loop);

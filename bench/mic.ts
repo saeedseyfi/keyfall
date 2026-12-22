@@ -43,7 +43,7 @@ export const PRESETS: Record<string, Tuning> = {
     expectedBoost: 1.5,
     expectedEase: 0.6,
     expectedShare: 0.08,
-    strictNeighbours: false,
+    strangerShare: 0,
     confirmFrames: 2,
     sureMargin: Infinity,
     sureFundamental: 0.1,
@@ -57,6 +57,7 @@ export const PRESETS: Record<string, Tuning> = {
     onsetFloor: 1e-5,
     onsetAbove: 0,
     levelGate: 0.0015,
+    strangerShare: 0,
     inputDelayMs: 0,
     micReach: Infinity,
   },
@@ -145,6 +146,7 @@ interface Heard {
   /** The frame's time. */
   frame: number;
   sure: boolean;
+  strong: boolean;
 }
 
 /** Runs the detector as the app does: the latest FFT_SIZE samples with the metronome's ticks cut away, 60 times a second. */
@@ -164,7 +166,7 @@ export function listen(
     const now = end / rate;
     const r = det.process(x.subarray(end - FFT_SIZE, end), expected(now), now * 1000);
     const sure = new Set(r.sure);
-    for (const midi of r.on) heard({ midi, at: now - DETECTION_DELAY_MS / 1000, frame: now, sure: sure.has(midi) });
+    for (const midi of r.on) heard({ midi, at: now - DETECTION_DELAY_MS / 1000, frame: now, sure: sure.has(midi), strong: r.strong.includes(midi) });
   }
 }
 
@@ -670,11 +672,14 @@ export interface NoteResult {
   extraSure: number;
   /** With nothing expected: the first key reported. */
   freeFirst: number | null;
-  /** Expecting a key `d` semitones away: whether the wrong key was credited, and whether the played one was reported as sure. */
-  wrong: { d: number; credited: boolean; caught: boolean }[];
+  /** With nothing expected, as in the drill that asks for keys by name: whether the key's own name was given as an answer, and how many of the 11 others. */
+  named: boolean;
+  misnamed: number;
+  /** Expecting a key `d` semitones away: whether the wrong key was credited, whether it would answer a drill, and whether the played one was reported as sure. */
+  wrong: { d: number; credited: boolean; answered: boolean; caught: boolean }[];
 }
 
-const WRONG_SHIFTS = [-12, -1, 1, 12];
+const WRONG_SHIFTS = [-12, -7, -4, -2, -1, 1, 2, 4, 7, 12];
 
 function runIowa(dyn: string, condition: Condition, set: Set, tuning: Tuning): NoteResult[] {
   const out: NoteResult[] = [];
@@ -708,23 +713,31 @@ function runIowa(dyn: string, condition: Condition, set: Set, tuning: Tuning): N
 
     // Expecting nothing, as in free play.
     let freeFirst: number | null = null;
+    const names = new Set<number>();
     listen(x, audio.rate, tuning, () => none, (h) => {
-      if (after(h) && freeFirst === null) freeFirst = h.midi;
+      if (!after(h)) return;
+      freeFirst ??= h.midi;
+      if (h.strong && h.frame - onset <= 1) names.add(h.midi % 12);
     });
+    const named = names.delete(midi % 12);
 
     // Expecting a different key: the player struck the wrong one.
+    const start = x.subarray(0, onsetIdx + Math.round(1.1 * audio.rate));
     const wrong = WRONG_SHIFTS.filter((d) => midi + d >= LO && midi + d <= HI).map((d) => {
       const want = new Set([midi + d]);
       let credited = false;
+      let answered = false;
       let caught = false;
-      listen(x, audio.rate, tuning, () => (credited ? none : want), (h) => {
+      listen(start, audio.rate, tuning, () => (credited ? none : want), (h) => {
         if (!after(h)) return;
-        if (h.midi === midi + d) credited = true;
-        else if (h.midi === midi && h.sure) caught = true;
+        if (h.midi === midi + d) {
+          credited = true;
+          if (h.strong) answered = true;
+        } else if (h.midi === midi && h.sure) caught = true;
       });
-      return { d, credited, caught };
+      return { d, credited, answered, caught };
     });
-    out.push({ midi, latency, extra, extraSure, freeFirst, wrong });
+    out.push({ midi, latency, extra, extraSure, freeFirst, named, misnamed: names.size, wrong });
   }
   return out;
 }
@@ -900,11 +913,12 @@ export function summarize(results: { task: Task; result: TaskResult }[]) {
         const free = notes.filter((n) => n.freeFirst === n.midi).length;
         const octave = notes.filter((n) => n.freeFirst !== null && n.freeFirst !== n.midi && Math.abs(n.freeFirst - n.midi) % 12 === 0).length;
         const wrongs = notes.flatMap((n) => n.wrong);
-        const byShift = (d: number) => wrongs.filter((w) => w.d === d);
-        const shiftText = WRONG_SHIFTS.map((d) => {
-          const ws = byShift(d);
-          return `${d > 0 ? '+' : ''}${d}: credited ${pct(ws.filter((w) => w.credited).length, ws.length)}, caught ${pct(ws.filter((w) => w.caught).length, ws.length)}`;
-        }).join(' | ');
+        const tallyOf = (ws: NoteResult['wrong']) => ({ n: ws.length, credited: ws.filter((w) => w.credited).length, answered: ws.filter((w) => w.answered).length, caught: ws.filter((w) => w.caught).length });
+        const all = tallyOf(wrongs);
+        const byShift = Object.fromEntries(WRONG_SHIFTS.map((d) => [d, tallyOf(wrongs.filter((w) => w.d === d))]));
+        const shiftText = WRONG_SHIFTS.map((d) => `${d > 0 ? '+' : ''}${d} ${byShift[d].credited}/${byShift[d].n}`).join(', ');
+        const named = notes.filter((n) => n.named).length;
+        const misnamed = notes.reduce((a, n) => a + n.misnamed, 0);
         const misses = notes.filter((n) => n.latency === null).map((n) => n.midi);
         lines.push(
           `${dyn}: heard ${heard.length}/${notes.length}, latency median ${quantile(lat, 0.5).toFixed(0)} ms p90 ${quantile(lat, 0.9).toFixed(0)}` +
@@ -912,7 +926,10 @@ export function summarize(results: { task: Task; result: TaskResult }[]) {
             ` | expecting nothing: right ${free}/${notes.length}, octave errors ${octave}` +
             (misses.length ? ` | missed ${misses.join(' ')}` : ''),
         );
-        lines.push(`    wrong key expected ${shiftText}`);
+        lines.push(
+          `    another key expected: credited ${pct(all.credited, all.n)}, answers a drill ${pct(all.answered, all.n)}, the one played caught ${pct(all.caught, all.n)} of ${all.n} | credited by semitones off: ${shiftText}`,
+          `    asked for by name: known ${named}/${notes.length}, taken for another name ${pct(misnamed, 11 * notes.length)}`,
+        );
         dyns[dyn] = {
           heard: heard.length,
           notes: notes.length,
@@ -922,7 +939,9 @@ export function summarize(results: { task: Task; result: TaskResult }[]) {
           extraSure: notes.reduce((a, n) => a + n.extraSure, 0),
           freeRight: free,
           freeOctave: octave,
-          wrong: Object.fromEntries(WRONG_SHIFTS.map((d) => [d, { n: byShift(d).length, credited: byShift(d).filter((w) => w.credited).length, caught: byShift(d).filter((w) => w.caught).length }])),
+          named,
+          misnamed,
+          wrong: { all, ...byShift },
           missed: misses,
         };
       }
