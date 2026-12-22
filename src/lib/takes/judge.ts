@@ -216,8 +216,10 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
   }
   // Touch: from the keys themselves, or by ear from how loud each chord was and when it died away.
   const touch = new Map<number, Touch>();
-  const levels = placed.map((p) => p.db).sort((a, b) => a - b);
-  const middle = levels[Math.floor(levels.length / 2)];
+  // Each key of a chord adds its share: two struck alike sound 3 dB louder than one.
+  const heardIn = (p: Placed) => chords[p.chord].notes.filter((n) => best.get(n.id)!.verdict !== 'missed').length;
+  const levels = placed.map((p) => p.db - 10 * Math.log10(Math.max(1, heardIn(p))));
+  const middle = levels.slice().sort((a, b) => a - b)[Math.floor(levels.length / 2)];
   placed.forEach((p, k) => {
     if (source.struck) {
       for (const n of chords[p.chord].notes) {
@@ -240,7 +242,7 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
       // Another note sounding on past this one hides when it stops.
       const hidden = score.notes.some((m) => m !== n && m.start < end - 1e-6 && m.start + m.dur > end + 1e-6);
       const heard = best.get(n.id)!.verdict !== 'missed';
-      if (heard) touch.set(n.id, { velocity: 0.6 + PER_DB * (p.db - middle), down: p.at * 1000, up: hidden ? null : gone * 1000 });
+      if (heard) touch.set(n.id, { velocity: 0.6 + PER_DB * (levels[k] - middle), down: p.at * 1000, up: hidden ? null : gone * 1000 });
     }
   });
   const count = (v: Verdict) => notes.filter((n) => n.verdict === v).length;

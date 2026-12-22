@@ -16,15 +16,15 @@ interface Played {
   velocity?: number;
 }
 
-/** The notes on the synthesised piano as a phone would record them, with half a second before and some room noise. */
-function record(notes: Played[]) {
+/** The notes on the synthesised piano as a phone would record them, with half a second before and some room noise, or none. */
+function record(notes: Played[], noise = 0.002) {
   const take = notes.map((n) => ({ midi: n.midi, velocity: n.velocity ?? 0.6, at: 600 + n.at * 600, end: 600 + (n.at + (n.dur ?? 0.95)) * 600 }));
   const full = renderTake(take);
   const samples = new Int16Array(full.length);
   let seed = 1;
   for (let i = 0; i < full.length; i++) {
     seed = (seed * 48271) % 2147483647;
-    samples[i] = Math.round(Math.max(-1, Math.min(1, full[i] * 0.3 + (seed / 2147483647 - 0.5) * 0.002)) * 32767);
+    samples[i] = Math.round(Math.max(-1, Math.min(1, full[i] * 0.3 + (seed / 2147483647 - 0.5) * noise)) * 32767);
   }
   return new Ear(samples, 32000);
 }
@@ -61,6 +61,16 @@ describe('reading a take', () => {
     expect(r.notes[4]).toMatchObject({ verdict: 'wrong', played: 69 });
     expect(r.notes[9].verdict).toBe('missed');
     expect(r.notes.filter((n) => n.verdict === 'right')).toHaveLength(11);
+  });
+
+  it('does not take a note ringing on for the same one struck again', () => {
+    const tune = scoreOf(def('C4q C4 G4 G4 | A4 A4 G4 G4 | F4 F4 E4 E4 | D4w'));
+    const keys = [60, 60, 67, 67, 69, 69, 67, 67, 65, 65, 64, 64, 62].map((midi, at) => ({ midi, at }));
+    expect(verdicts(read(record(keys, 0), tune, 100))).toBe('r'.repeat(13));
+    for (const k of [1, 3, 5, 7, 9, 11]) {
+      const r = read(record(keys.filter((_, i) => i !== k), 0), tune, 100);
+      expect(verdicts(r)).toBe(`${'r'.repeat(k)}m${'r'.repeat(12 - k)}`);
+    }
   });
 
   it('finds a stop and where it was', () => {
@@ -109,6 +119,21 @@ describe('reading a take', () => {
       ).touch;
     expect(play(0.35, 0.85, 0.35, 1)).toEqual({ dynamics: { right: 1, total: 1 }, staccato: { right: 4, total: 4 }, legato: { right: 3, total: 3 } });
     expect(play(0.6, 0.6, 1, 0.5)).toEqual({ dynamics: { right: 0, total: 1 }, staccato: { right: 0, total: 4 }, legato: { right: 0, total: 3 } });
+  });
+
+  it('does not take a chord for playing louder', () => {
+    const chords = def('!p C4q D4 E4 F4 | !f C4+E4+G4q C4+F4+A4 C4+E4+G4 B3+D4+G4');
+    const play = (soft: number, loud: number) =>
+      read(
+        record([
+          ...[60, 62, 64, 65].map((midi, at) => ({ midi, at, velocity: soft })),
+          ...[[60, 64, 67], [60, 65, 69], [60, 64, 67], [59, 62, 67]].flatMap((c, i) => c.map((midi) => ({ midi, at: 4 + i, velocity: loud }))),
+        ]),
+        scoreOf(chords),
+        100,
+      ).touch.dynamics;
+    expect(play(0.6, 0.6)).toEqual({ right: 0, total: 1 });
+    expect(play(0.45, 0.8)).toEqual({ right: 1, total: 1 });
   });
 
   it('says nothing was played over silence', () => {

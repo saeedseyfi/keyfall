@@ -24,6 +24,12 @@ const STAND_OUT = 0.12;
 const LONG_S = 0.17;
 const SHORT_S = 0.07;
 const MAX_PICKS = 6;
+/** A key that no attack showed counts only when its strongest partial is at least this share of a typical attack's strongest tone. */
+const FAINT = 0.02;
+/** It must also add at least this share of how the key already sounded, as a ringing or fading note is no new one. */
+const STRUCK_AGAIN = 0.15;
+/** Least share of its attack's strongest tone for a key's own to be there. */
+const FAINT_TONE = 0.01;
 /** A tone stands this far over the middle of the spectrum this many bins either side of it. */
 const TONE_OVER = 10;
 const TONE_AROUND = 30;
@@ -55,9 +61,13 @@ export interface Found {
   kept: number;
 }
 
+const strongest = (spec: Float32Array) => spec.reduce((top, v) => Math.max(top, v), 0);
+
 export class Ear {
   readonly rate: number;
   readonly attacks: Attack[] = [];
+  /** The strongest tone of a typical attack. */
+  private typical = 0;
   private x: Float32Array;
   private comb: Comb;
   private fft: SpectrumAnalyzer;
@@ -76,9 +86,11 @@ export class Ear {
     this.noise = this.learnNoise();
     const onsets = this.onsets();
     onsets.forEach((o, i) => {
-      const a = this.look(o.at, onsets[i - 1]?.at, onsets[i + 1]?.at);
+      const { old: _, ...a } = this.look(o.at, onsets[i - 1]?.at, onsets[i + 1]?.at);
       this.attacks.push({ ...a, at: o.at, strength: o.strength, found: this.picks(a) });
     });
+    const tones = this.attacks.map((a) => strongest(a.added)).sort((a, b) => a - b);
+    this.typical = tones[tones.length >> 1] ?? 0;
   }
 
   get seconds(): number {
@@ -208,7 +220,7 @@ export class Ear {
   }
 
   /** What the sound gained at a time: its spectrum just after, less its spectrum just before. */
-  look(at: number, before = -Infinity, after = Infinity): Omit<Attack, 'at' | 'strength' | 'found'> {
+  look(at: number, before = -Infinity, after = Infinity): Omit<Attack, 'at' | 'strength' | 'found'> & { old: Float32Array } {
     const { x, rate, comb } = this;
     const from = Math.round((at + 0.004) * rate);
     const most = Math.min(LONG_S, Math.max(SHORT_S, after - at - 0.012));
@@ -219,8 +231,8 @@ export class Ear {
     const now = new Float32Array(comb.maxBin + 1);
     this.fft.magnitudes(this.frame(from, length), 0, length, now);
     const added = now.slice();
+    const old = new Float32Array(comb.maxBin + 1);
     if (end - start >= 256) {
-      const old = new Float32Array(comb.maxBin + 1);
       this.fft.magnitudes(this.frame(start, end - start), 0, end - start, old);
       // Peaks taken over a shorter stretch are wider: allow for it on both sides.
       for (let k = 0; k <= comb.maxBin; k++) {
@@ -234,7 +246,7 @@ export class Ear {
     let top = 0;
     for (const s of keys) if (s > top) top = s;
     for (let i = 0; i < keys.length; i++) keys[i] = top > 0 ? keys[i] / top : 0;
-    return { db: this.level(at + 0.004, at + 0.004 + Math.min(0.12, length / rate)), keys, added, length };
+    return { db: this.level(at + 0.004, at + 0.004 + Math.min(0.12, length / rate)), keys, added, length, old };
   }
 
   private frame(from: number, length: number): Float32Array {
@@ -272,7 +284,14 @@ export class Ear {
     const around: number[] = [];
     for (let k = Math.max(1, at - TONE_AROUND); k <= Math.min(comb.maxBin, at + TONE_AROUND); k++) around.push(added[k]);
     around.sort((a, b) => a - b);
-    return added[at] > TONE_OVER * around[around.length >> 1] && added[at] > 3 * this.noise[midi - LO] ? 'there' : 'absent';
+    const least = Math.max(TONE_OVER * around[around.length >> 1], 3 * this.noise[midi - LO], FAINT_TONE * strongest(added));
+    return added[at] > least ? 'there' : 'absent';
+  }
+
+  /** The strongest of a key's first partials. */
+  private toneOf(spec: Float32Array, midi: number): number {
+    const c = this.comb.keys[midi - LO];
+    return Math.max(...[1, 2, 3, 4].map((h) => this.comb.peak(spec, c, h)));
   }
 
   /** Looks around a time for expected keys whose attack did not stand out: the moment that added most of them. */
@@ -282,7 +301,8 @@ export class Ear {
       const t = at + d;
       if (t < 0.1 || t > this.seconds - 0.1) continue;
       const a = this.look(t);
-      const found = this.picks(a, expected);
+      const struck = (midi: number) => this.toneOf(a.added, midi) >= Math.max(FAINT * this.typical, STRUCK_AGAIN * this.toneOf(a.old, midi));
+      const found = this.picks(a, expected).filter((f) => !expected.has(f.midi) || struck(f.midi));
       const share = found.filter((f) => expected.has(f.midi)).reduce((sum, f) => sum + f.share, 0);
       if (share > 0 && (!best || share > best.share)) best = { at: t, db: a.db, found, keys: a.keys, share };
     }
