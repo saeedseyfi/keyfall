@@ -284,7 +284,7 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
     else setDue(calls.current.auto && session.config.mode !== 'wait');
   }, [setup, guide, apply, play, session]);
   const covered = !!card;
-  // Music to hear waits until its first note would be heard: a phone that is opening its microphone cuts out for a moment.
+  // Music to hear waits until its first note will be heard: opening the microphone can interrupt a phone's sound.
   const micState = useMicState();
   const ready = config.mode === 'listen' ? loaded && micState !== 'starting' : listens;
   useEffect(() => {
