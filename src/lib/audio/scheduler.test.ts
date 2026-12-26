@@ -73,6 +73,14 @@ describe('what the app plays', () => {
     }
   });
 
+  it('has the notes of a loop, and no others, each time round', () => {
+    const { s, run } = player(test(), { mode: 'listen', loop: { start: 4, end: 6 } });
+    s.seek(4);
+    s.play(clock);
+    run(5000);
+    expect(sounded.map(([midi]) => midi)).toEqual([55, 67, 55, 67, 55, 67]);
+  });
+
   it('plays the other hand with each note it waited for', () => {
     const { s, run } = player(test(), { mode: 'wait', hands: 'R', accompany: true });
     for (const key of [60, 62, 64, 65, 67]) {
