@@ -15,7 +15,6 @@ import { review, type Review } from '../lib/practice/review';
 import {
   PracticeSession,
   WINDOWS,
-  clickUnit,
   rightShare,
   type Goal,
   type Guide,
@@ -36,7 +35,7 @@ import { useGoOn } from './GoOn';
 import { BackIcon, LoopIcon, MetronomeIcon, MoreIcon, PauseIcon, PlayIcon, RestartIcon } from './Icons';
 import { InputButton } from './InputPanel';
 import { Keyboard } from './Keyboard';
-import { Listening, useAutoListen, useListens } from './Listening';
+import { Listening, useAutoListen, useListens, useMicState } from './Listening';
 import { PageView } from './PageView';
 import { Segmented } from './Segmented';
 import { SheetView } from './SheetView';
@@ -75,6 +74,8 @@ const VIEW: Record<Guide, View> = { notes: 'both', lights: 'sheet', sheet: 'page
 
 /** The end of a recording takes this long to come in, in ms, and the last note may still be on its way. */
 const TAPE_MS = 280;
+/** The longest the app waits for a piece's recordings before it plays by itself, in ms. */
+const LOAD_MS = 3000;
 
 /** Nobody is playing along once this many notes were due and nothing was heard for this long, in ms. */
 const AWAY = { notes: 8, ms: 12_000 };
@@ -175,7 +176,8 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
   const [ended, setEnded] = useState<{ result: RunResult | null } | null>(null);
   const [expected, setExpected] = useState<{ keys: Map<number, Hand>; fingers: Map<number, number> }>({ keys: new Map(), fingers: new Map() });
   const [flash, setFlash] = useState<Map<number, 'good' | 'bad'>>(new Map());
-  const [countIn, setCountIn] = useState(0);
+  /** The beat being counted in, or in a rest while the music waits for the player. */
+  const [beat, setBeat] = useState(0);
   /** To start by itself as soon as it can. */
   const [due, setDue] = useState(false);
   /** The last run was stopped, as nobody was heard. */
@@ -194,8 +196,15 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
     session.setConfig({ guide: shown });
   }, [session, shown]);
 
+  /** The piece's recordings are in, or have had their time: until then the app plays in a faint tone. */
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    piano.prepare(score.notes.map((n) => n.midi));
+    let here = true;
+    setLoaded(false);
+    void piano.load(score.notes.map((n) => n.midi), LOAD_MS).then(() => here && setLoaded(true));
+    return () => {
+      here = false;
+    };
   }, [score]);
 
   const stopTape = useCallback(() => {
@@ -275,9 +284,12 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
     else setDue(calls.current.auto && session.config.mode !== 'wait');
   }, [setup, guide, apply, play, session]);
   const covered = !!card;
+  // Music to hear waits until its first note would be heard: a phone that is opening its microphone cuts out for a moment.
+  const micState = useMicState();
+  const ready = config.mode === 'listen' ? loaded && micState !== 'starting' : listens;
   useEffect(() => {
-    if (due && !covered && soundOn && (listens || session.config.mode === 'listen')) play();
-  }, [due, covered, soundOn, listens, play, session]);
+    if (due && !covered && soundOn && ready) play();
+  }, [due, covered, soundOn, ready, play]);
 
   const toggle = useCallback(() => {
     if (!session.playing) return play();
@@ -423,7 +435,7 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
           keys.set(n.midi, n.hand);
           if (n.finger) fingers.set(n.midi, n.finger);
         }
-      } else if (session.playing) {
+      } else if (session.playing && session.config.mode !== 'wait') {
         const listen = session.config.mode === 'listen';
         for (const n of session.notesAt(session.pos + 0.04)) {
           if (!listen && !session.isUser[n.id]) continue;
@@ -458,11 +470,10 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
         wasAtStart = start;
         setAtStart(start);
       }
-      const unit = clickUnit(score.time);
-      const count = session.countingIn ? Math.floor((session.countInTotal - session.countInLeft) / unit + 1e-6) + 1 : 0;
+      const count = session.countedBeat;
       if (count !== shownCount) {
         shownCount = count;
-        setCountIn(count);
+        setBeat(count);
       }
       raf = requestAnimationFrame(tick);
     };
@@ -505,7 +516,7 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
   };
   const setTempo = (tempo: number) => apply({ tempo: Math.max(0.3, Math.min(1.5, Math.round(tempo * 20) / 20)) });
 
-  const waiting = atStart && !playing && !ended && !card && countIn === 0;
+  const waiting = atStart && !playing && !ended && !card && beat === 0;
   useGoOn(play, { on: waiting && !due && config.mode === 'play' && listens });
   const hint =
     config.mode === 'wait'
@@ -547,9 +558,10 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
             />
           )}
           {view === 'both' && <FallingNotes session={session} lo={lo} hi={hi} labels={settings.labels} />}
-          {countIn > 0 && (
-            <div className="count-in" aria-live="assertive">
-              {countIn}
+          {beat > 0 && (
+            <div className={`count-in ${config.mode === 'wait' ? 'rest' : ''}`} aria-live="assertive">
+              {beat}
+              {config.mode === 'wait' && <small>Rest</small>}
             </div>
           )}
           {waiting && <div className="start-hint">{hint}</div>}

@@ -30,6 +30,19 @@ describe('microphone rules', () => {
     expect(micExpected(s)).toEqual([48]);
   });
 
+  it('in a rest in wait mode, takes no key, and listens for the next one shortly before its time', () => {
+    const { score } = buildScore({ ...def, rh: 'C4q rh. | C4w', lh: undefined });
+    const s = new PracticeSession(score, { mode: 'wait' });
+    s.noteOn(60, 0);
+    for (let t = 0; t <= 2000; t += 10) s.update(t);
+    expect(micExpected(s)).toEqual([]);
+    expect(micAccepts(s, 60, false, 2000)).toBe(false); // the C still ringing isn't the next one
+    for (let t = 2010; t <= 3500; t += 10) s.update(t);
+    expect(micExpected(s)).toEqual([60]);
+    for (let t = 3510; t <= 3900; t += 10) s.update(t);
+    expect(micAccepts(s, 60, false, 3900)).toBe(true);
+  });
+
   it('in play mode, listens for the player’s notes due in the next beat', () => {
     const s = session({ mode: 'play', hands: 'R', countIn: false });
     s.play(0);

@@ -50,7 +50,7 @@ For the songs and the performances:
 - **Play mode**: a practice session in Play mode follows the recording, and every key the detector reports goes through the practice screen's rule. About one note in ten is changed in the score to a key a semitone or a tone from the one played, so that the recording plays it wrong.
 - **Play mode, late**: the songs again, with every note played 150 ms after it is written, inside the widest timing window.
 - **Play mode, hands apart**: the songs again, with each key struck 25 ms or so before or after its chord (the standard deviation), as a learner's hands do. In the other runs it is 5 ms.
-- **Wait mode**: the same in Wait mode. The recording does not wait, so a chord it has moved past is given up, and a later detection of that chord stands for what the app, waiting, would have judged.
+- **Wait mode**: the same in Wait mode. The recording does not wait, so a chord it has moved past is given up, and a later detection of that chord stands for what the app, waiting, would have judged. The transport follows the recording a detection delay behind, as in the app, so a key heard before a rest is over isn't judged.
 - **Free play**: the detector expecting nothing, scored as note transcription. A reported key matches a played one when their onsets are within 50 ms.
 
 For each single note:

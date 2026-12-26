@@ -1,7 +1,7 @@
 // Feeds the synth and metronome slightly ahead of the transport so accompaniment
 // and clicks land on time regardless of frame jitter.
 import type { PracticeSession } from '../practice/session';
-import { clickUnit } from '../practice/session';
+import { MAX_FRAME_MS, clickUnit } from '../practice/session';
 import { audio } from './engine';
 import { piano } from './piano';
 import { LOW_TICK_HZ, TICK_HZ } from './ticks';
@@ -96,8 +96,9 @@ export class Scheduler {
     }
     this.countInNext = 0;
 
-    // Jumped forward (wait mode catching up): skip what was passed.
-    if (s.pos > this.until + EPS) this.until = s.pos;
+    // What a key played early jumped over is left out, but not what the last frame came by: the
+    // first note, or the other hand's with a note that was waited for.
+    this.until = Math.max(this.until, s.pos - MAX_FRAME_MS / 1000 / spb);
 
     const loopEnd = s.config.loop?.end ?? Infinity;
     const horizon = Math.min(s.pos + look, s.holdPoint(), loopEnd, s.score.length + EPS);

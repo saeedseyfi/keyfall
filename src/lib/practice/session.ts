@@ -160,10 +160,15 @@ export interface NoteTiming {
 export interface Step {
   time: number;
   ids: number[];
+  /** Where the silence in the player's part before it begins, if there is one. */
+  rest?: number;
 }
 
 const EPS = 1e-6;
-const MAX_FRAME_MS = 100;
+/** The most the transport moves in one update. */
+export const MAX_FRAME_MS = 100;
+/** A breath before the app plays by itself, in seconds, so that its first note is in time. */
+const LEAD_S = 0.3;
 
 export function emptyStats(): Stats {
   return { hit: 0, missed: 0, wrong: 0, perfect: 0, good: 0, ok: 0, offsetSum: 0 };
@@ -230,7 +235,7 @@ export class PracticeSession {
   pos = 0;
   playing = false;
   finished = false;
-  /** Beats of count-in still to go before the transport moves. */
+  /** Beats of count-in, or of the breath before the app plays, still to go before the transport moves. */
   countInLeft = 0;
   countInTotal = 0;
 
@@ -238,6 +243,7 @@ export class PracticeSession {
   isUser: boolean[] = [];
   /** Lowest and highest key of the player's notes; null when they have none. */
   userRange: [number, number] | null = null;
+  /** What wait mode waits for: the player's notes, chord by chord, in the loop if there is one. */
   steps: Step[] = [];
   stepIdx = 0;
   readonly stepHit = new Set<number>();
@@ -260,6 +266,8 @@ export class PracticeSession {
   private passListeners = new Set<PassListener>();
 
   private readonly maxDur: number;
+  /** Where the last of the steps ends. */
+  private stepsEnd = 0;
 
   constructor(score: Score, config: Partial<SessionConfig> = {}, goal: Goal | null = null) {
     this.score = score;
@@ -324,18 +332,21 @@ export class PracticeSession {
   }
 
   private classify() {
-    const { mode, hands } = this.config;
+    const { mode, hands, loop } = this.config;
     this.isUser = this.score.notes.map((n) => mode !== 'listen' && (hands === 'both' || n.hand === hands));
     const keys = this.score.notes.filter((n) => this.isUser[n.id]).map((n) => n.midi);
     this.userRange = keys.length ? [Math.min(...keys), Math.max(...keys)] : null;
     const steps: Step[] = [];
+    let end = loop ? loop.start : 0;
     for (const n of this.score.notes) {
-      if (!this.isUser[n.id]) continue;
+      if (!this.isUser[n.id] || (loop && (n.start < loop.start - EPS || n.start >= loop.end - EPS))) continue;
       const last = steps[steps.length - 1];
       if (last && Math.abs(last.time - n.start) < EPS) last.ids.push(n.id);
-      else steps.push({ time: n.start, ids: [n.id] });
+      else steps.push({ time: n.start, ids: [n.id], ...(end < n.start - EPS && { rest: end }) });
+      end = Math.max(end, n.start + n.dur);
     }
     this.steps = steps;
+    this.stepsEnd = end;
   }
 
   private barStart(beat: number): number {
@@ -371,11 +382,11 @@ export class PracticeSession {
   play(now?: number) {
     if (this.finished) this.restart();
     if (now !== undefined) this.clock = now;
+    const going = this.playing;
     this.playing = true;
-    if (this.config.mode === 'play' && this.config.countIn) {
-      this.countInTotal = this.score.measureBeats;
-      this.countInLeft = this.countInTotal;
-    }
+    const { mode, countIn } = this.config;
+    this.countInTotal = mode === 'play' && countIn ? this.score.measureBeats : 0;
+    this.countInLeft = mode === 'listen' && !going ? LEAD_S * this.beatsPerSecond : this.countInTotal;
   }
 
   pause() {
@@ -537,25 +548,29 @@ export class PracticeSession {
 
   /**
    * Judges a key press at clock time `now`. Returns null when the press is not judged (listen
-   * mode, paused, count-in).
+   * mode, paused, a silence in wait mode, or the count-in but for a first note a little early).
    */
   noteOn(midi: number, now?: number): Judgement | null {
     const mode = this.config.mode;
     if (mode === 'listen' || this.finished) return null;
-    if (mode !== 'wait' && (!this.playing || this.countingIn)) return null;
-    return mode === 'wait' ? this.waitNoteOn(midi) : this.playNoteOn(midi, this.posAt(now) - this.latencyBeats());
+    if (mode === 'wait') return this.waitNoteOn(midi);
+    if (!this.playing || (this.countingIn && !this.wouldCredit(midi, now))) return null;
+    return this.playNoteOn(midi, this.posAt(now) - this.latencyBeats());
   }
 
-  /** Transport position at clock time `now`, which may lie a little in the past (a detector's delay). */
+  /** Transport position at clock time `now`, which may lie a little in the past (a detector's delay); before the start in the count-in. */
   private posAt(now?: number): number {
-    if (now === undefined || !this.playing) return this.pos;
+    const pos = this.pos - this.countInLeft;
+    if (now === undefined || !this.playing) return pos;
     const dt = Math.min(MAX_FRAME_MS, Math.max(-500, now - this.clock));
-    return this.pos + (dt / 1000) * this.beatsPerSecond;
+    return pos + (dt / 1000) * this.beatsPerSecond;
   }
 
   private waitNoteOn(midi: number): Judgement | null {
-    const step = this.steps[this.stepIdx];
+    const step = this.currentStep();
     if (!step) return null;
+    const { loop } = this.config;
+    if (loop && this.stepIdx >= this.steps.length) this.completePass(loop);
     const matches = step.ids.filter((id) => this.score.notes[id].midi === midi && !this.stepHit.has(id));
     if (matches.length === 0) {
       if (step.ids.some((id) => this.score.notes[id].midi === midi)) return null;
@@ -586,10 +601,10 @@ export class PracticeSession {
     const mode = this.config.mode;
     if (mode === 'listen' || this.finished) return false;
     if (mode === 'wait') {
-      const step = this.steps[this.stepIdx];
+      const step = this.currentStep();
       return !!step && step.ids.some((id) => this.score.notes[id].midi === midi && !this.stepHit.has(id));
     }
-    if (!this.playing || this.countingIn) return false;
+    if (!this.playing) return false;
     return this.pendingMatch(midi, this.posAt(now) - this.latencyBeats()) !== null;
   }
 
@@ -642,8 +657,37 @@ export class PracticeSession {
 
   // Queries for views and audio ------------------------------------------------------
 
+  /** The step to come in wait mode. After the last in a loop that is its first, as due on the next time round. */
+  private coming(): (Step & { step: Step }) | null {
+    const { mode, loop } = this.config;
+    if (mode !== 'wait') return null;
+    const step = this.steps[this.stepIdx];
+    if (step) return { ...step, step };
+    const first = this.steps[0];
+    if (!loop || !first || !this.playing) return null;
+    const time = loop.end + first.time - loop.start;
+    return { step: first, ids: first.ids, time, ...(this.stepsEnd < time - EPS && { rest: this.stepsEnd }) };
+  }
+
+  /**
+   * What to play now in wait mode. Null while a silence before the next step has still to pass,
+   * but for as early as a note may come in play mode: the rests are part of the music.
+   */
   currentStep(): Step | null {
-    return this.config.mode === 'wait' ? (this.steps[this.stepIdx] ?? null) : null;
+    const next = this.coming();
+    if (!next) return null;
+    const early = this.playing && next.rest !== undefined && this.pos < next.time - this.windowBeats(this.config.windows.ok) - EPS;
+    return early ? null : next.step;
+  }
+
+  /** The beat to count, from 1: of the count-in, or of the bar in a silence of a beat or more in wait mode. 0 when there is none. */
+  get countedBeat(): number {
+    const unit = clickUnit(this.score.time);
+    if (this.countInTotal && this.countingIn) return Math.floor((this.countInTotal - this.countInLeft) / unit + EPS) + 1;
+    const next = this.coming();
+    if (!next || next.rest === undefined || !this.playing || next.time - next.rest < unit - EPS) return 0;
+    if (this.pos < next.rest - EPS || this.pos > next.time - EPS) return 0;
+    return Math.floor((this.pos - this.barStart(this.pos)) / unit + EPS) + 1;
   }
 
   /** Index of the first note starting at or after `beat`. */

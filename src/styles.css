@@ -2279,6 +2279,22 @@ textarea.text-input {
 .count-in:empty {
   display: none;
 }
+/* The beats of a rest, small enough to leave the music in view. */
+.count-in.rest {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 16px 8px;
+  border-radius: 14px;
+  font-size: 30px;
+}
+.count-in small {
+  color: var(--ink);
+  font: 600 15px/1 var(--font-ui);
+}
 .start-hint {
   position: absolute;
   left: 50%;
@@ -2298,7 +2314,8 @@ textarea.text-input {
 }
 @media (max-height: 480px) {
   /* Beside the buttons, off the music. */
-  .start-hint {
+  .start-hint,
+  .count-in.rest {
     position: fixed;
     right: calc(12px + env(safe-area-inset-right));
     bottom: calc(14px + env(safe-area-inset-bottom));
