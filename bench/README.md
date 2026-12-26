@@ -74,7 +74,7 @@ The settings were chosen on the tune set: the MAESTRO validation split (8 perfor
 
 ## Results
 
-`baseline` is `--preset baseline`, from before the benchmark; `v1` is `--preset v1`, as the first benchmark tuned the detector; `now` is the defaults. A preset sets the detector's tuning and the rules; the rest of its code, such as the filter for the ticks and the handling of silence, is today's in all three. The first two were measured before each partial needed a peak of its own ([wrong keys](#wrong-keys)), so those presets give other figures now. Each cell gives clean, quiet room, noisy room and far. In the single-note rows, three figures are pp, mf and ff. The room-noise rows give the quiet room and the noisy one.
+`baseline` is `--preset baseline`, from before the benchmark; `v1` is `--preset v1`, as the first benchmark tuned the detector; `now` is the defaults. A preset sets the detector's tuning and the rules; the rest of its code, such as the filter for the ticks and the handling of silence, is today's in all three. The first two were measured before each partial needed a peak of its own ([wrong keys](#wrong-keys)) and before Wait mode counted the rests, so those presets give other figures now. Each cell gives clean, quiet room, noisy room and far. In the single-note rows, three figures are pp, mf and ff. The room-noise rows give the quiet room and the noisy one.
 
 | Test set | `baseline` | `v1` | `now` |
 | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ The settings were chosen on the tune set: the MAESTRO validation split (8 perfor
 | Songs, Play mode: false wrong notes a minute | 1.86, 1.52, 1.60, 0.25 | 0.42, 0.93, 1.18, 0.00 | 0.68, 0.84, 1.01, 0.68 |
 | Songs, Play mode, hands apart: false wrong notes a minute | 1.10, 1.18, 1.01, 0.08 | 0.25, 0.42, 1.10, 0.17 | 0.42, 0.51, 0.68, 0.51 |
 | Songs, Play mode, 150 ms late: false wrong notes a minute | 6.84, 6.67, 6.50, 0.93 | 47.64, 46.80, 47.39, 10.98 | 1.18, 1.35, 1.52, 1.18 |
-| Songs, Wait mode: false wrong notes a minute | 0.00, 0.00, 0.00, 0.00 | 0.68, 1.18, 1.44, 0.00 | 0.68, 0.84, 1.01, 0.76 |
+| Songs, Wait mode: false wrong notes a minute | 0.00, 0.00, 0.00, 0.00 | 0.68, 1.18, 1.44, 0.00 | 0.34, 0.51, 0.59, 0.42 |
 | Songs, free play: transcription F1 | 86.0, 86.3, 85.6, 19.8 | 87.3, 87.9, 86.2, 36.2 | 91.3, 91.4, 89.9, 91.5 |
 | MAESTRO, Play mode: right notes credited | 45.5%, 44.4%, 39.7%, 26.5% | 44.4%, 43.8%, 40.3%, 37.4% | 50.8%, 49.5%, 42.5%, 49.5% |
 | MAESTRO, Play mode: false wrong notes a minute | 24.00, 21.50, 16.19, 13.75 | 5.81, 5.44, 4.62, 4.69 | 5.06, 4.38, 3.12, 4.38 |
