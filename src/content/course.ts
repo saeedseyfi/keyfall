@@ -265,7 +265,7 @@ export const UNITS: Unit[] = [
         'Learn a new piece slowly enough to play it right. Speed comes later, and comes more easily from a slow, right start.',
         'This piece starts slowly before it goes up to speed.',
       ]),
-      wait('Long notes', 'Hold each half note for two counts.', LONG),
+      wait('Long notes', 'Hold each half note for two counts. Then the next key lights up.', LONG),
       inTime('Slowly in time', 'Slowly, in time, counting aloud.', LONG, { tempo: 0.6 }),
       inTime('Up to speed', 'Now nearly up to speed.', LONG, { tempo: 0.9 }),
     ]),

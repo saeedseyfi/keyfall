@@ -146,6 +146,29 @@ describe('wait mode', () => {
     expect(s.stats).toMatchObject({ hit: 3, wrong: 0 });
   });
 
+  it('lights the notes after a long one once they are due, and takes them before', () => {
+    const { score } = buildScore({ ...def, rh: 'C4h F4+A4q E4', lh: undefined });
+    const begun = () => {
+      const s = new PracticeSession(score, { mode: 'wait' });
+      expect(s.litStep()?.time).toBe(0);
+      s.noteOn(60, 0);
+      expect([s.litStep(), s.currentStep()?.time]).toEqual([null, 2]);
+      return s;
+    };
+    const s = begun();
+    run(s, 0, 1700);
+    expect(s.litStep()).toBeNull();
+    run(s, 1710, 1800);
+    expect(s.litStep()?.time).toBe(2);
+
+    const ahead = begun();
+    expect(ahead.noteOn(65, 0)?.kind).toBe('hit');
+    expect(ahead.litStep()?.time).toBe(2); // with one of its keys still to play
+    ahead.noteOn(69, 0);
+    // After a quarter note at once, for time to find the key.
+    expect(ahead.litStep()?.time).toBe(3);
+  });
+
   it('starts with any first note, whatever rests come before it', () => {
     const { score } = buildScore({ ...def, rh: 'rh E4h | C4w', lh: undefined });
     const s = new PracticeSession(score, { mode: 'wait' });

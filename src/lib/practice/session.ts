@@ -657,27 +657,42 @@ export class PracticeSession {
 
   // Queries for views and audio ------------------------------------------------------
 
-  /** The step to come in wait mode. After the last in a loop that is its first, as due on the next time round. */
-  private coming(): (Step & { step: Step }) | null {
+  /**
+   * The step to come in wait mode, with its time, where a silence before it begins and the time
+   * of the step before. After the last in a loop that is its first, as due the next time round.
+   */
+  private coming(): { step: Step; time: number; rest?: number; since: number } | null {
     const { mode, loop } = this.config;
     if (mode !== 'wait') return null;
+    const since = this.steps[this.stepIdx - 1]?.time ?? Infinity;
     const step = this.steps[this.stepIdx];
-    if (step) return { ...step, step };
+    if (step) return { step, time: step.time, rest: step.rest, since };
     const first = this.steps[0];
     if (!loop || !first || !this.playing) return null;
     const time = loop.end + first.time - loop.start;
-    return { step: first, ids: first.ids, time, ...(this.stepsEnd < time - EPS && { rest: this.stepsEnd }) };
+    return { step: first, time, rest: this.stepsEnd < time - EPS ? this.stepsEnd : undefined, since };
+  }
+
+  /** Whether a step at `time` has come, or is as near as a note may be early in play mode. Any has while the music stands still. */
+  private isDue(time: number): boolean {
+    return !this.playing || this.pos >= time - this.windowBeats(this.config.windows.ok) - EPS;
+  }
+
+  /** What to play now in wait mode. Null while a silence before the next step has still to pass: the rests are part of the music. */
+  currentStep(): Step | null {
+    const next = this.coming();
+    return next && (next.rest === undefined || this.isDue(next.time)) ? next.step : null;
   }
 
   /**
-   * What to play now in wait mode. Null while a silence before the next step has still to pass,
-   * but for as early as a note may come in play mode: the rests are part of the music.
+   * The step to show as the one to play. What lights up is played at once, so after a note longer
+   * than a beat it waits for its time, though a key played before then counts.
    */
-  currentStep(): Step | null {
+  litStep(): Step | null {
     const next = this.coming();
     if (!next) return null;
-    const early = this.playing && next.rest !== undefined && this.pos < next.time - this.windowBeats(this.config.windows.ok) - EPS;
-    return early ? null : next.step;
+    const soon = next.rest === undefined && next.time - next.since < clickUnit(this.score.time) + EPS;
+    return soon || this.stepHit.size > 0 || this.isDue(next.time) ? next.step : null;
   }
 
   /** The beat to count, from 1: of the count-in, or of the bar in a silence of a beat or more in wait mode. 0 when there is none. */

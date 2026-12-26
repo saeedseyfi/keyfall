@@ -427,7 +427,7 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
 
       const keys = new Map<number, Hand>();
       const fingers = new Map<number, number>();
-      const step = session.currentStep();
+      const step = session.litStep();
       if (step) {
         for (const id of step.ids) {
           if (session.stepHit.has(id)) continue;
