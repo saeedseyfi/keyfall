@@ -85,7 +85,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
   const [count, setCount] = useState(0);
   const [take, setTake] = useState<Take | null>(null);
   const timers = useRef<number[]>([]);
-  const heard = useRef({ notes: [] as number[], last: 0, from: 0, presses: [] as TakeNote[], down: new Map<number, TakeNote>() });
+  const heard = useRef({ any: false, last: 0, from: 0, presses: [] as TakeNote[], down: new Map<number, TakeNote>() });
   const place = useRef(new Place(chords));
   const placed = useCallback(() => (phaseNow.current === 'playing' ? place.current.beat : phaseNow.current === 'ready' ? 0 : null), []);
   const onRunRef = useRef(onRun);
@@ -125,7 +125,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
           }
         }
         if (e.on) {
-          h.notes.push(e.midi);
+          h.any = true;
           place.current.hear(e.midi, e.time);
           h.last = performance.now();
         }
@@ -173,9 +173,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
   useEffect(() => {
     if (phase !== 'playing') return;
     const ms = 60000 / bpm;
-    const end = chords[chords.length - 1];
-    const last = new Set(end?.notes.map((n) => n.midi));
-    const ring = 1.4 * (score.length - (end?.beat ?? 0)) * ms + 1200;
+    const ring = 1.4 * (score.length - (chords.at(-1)?.beat ?? 0)) * ms + 1200;
     let gap = 0;
     for (let i = 1; i < chords.length; i++) gap = Math.max(gap, chords[i].beat - chords[i - 1].beat);
     const given = Math.max(GIVEN_UP_MS, 3 * gap * ms);
@@ -183,8 +181,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
       const h = heard.current;
       const quiet = performance.now() - h.last;
       markActivity();
-      const through = h.notes.length >= 0.75 * chords.length && h.notes.slice(-Math.max(2, last.size)).some((m) => last.has(m));
-      if ((through && quiet > ring) || (h.notes.length > 0 && quiet > given) || quiet > 2 * given) finish();
+      if ((place.current.ended && quiet > ring) || (h.any && quiet > given) || quiet > 2 * given) finish();
     }, 200);
     return () => window.clearInterval(timer);
   }, [phase, bpm, chords, score, finish]);
@@ -204,7 +201,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
       mic.setExpected(score.notes.map((n) => n.midi));
       mic.tape.start(true);
       const t = performance.now();
-      heard.current = { notes: [], last: t, from: t, presses: [], down: new Map() };
+      heard.current = { any: false, last: t, from: t, presses: [], down: new Map() };
       place.current = new Place(chords);
       setPhase('playing');
     });

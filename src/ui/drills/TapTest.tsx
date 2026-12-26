@@ -41,6 +41,8 @@ const PAUSE = { read: 1.5, echo: 0.7, right: 1.5, wrong: 3 };
 const RIGHT = 0.75;
 /** With nothing played for this long after a rhythm to play back, in ms, nobody is there. */
 const NOBODY_MS = 8000;
+/** Playing one back can begin this long before its last note is over, in ms: the first note falls on the next beat, or a little before. */
+const EARLY_MS = 150;
 
 function verdict(r: TapResult, echo: boolean): string {
   const n = r.offsets.length;
@@ -140,7 +142,7 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = fals
           setPhase('tap');
           timer.current = window.setTimeout(() => live.current.judge(), NOBODY_MS);
         },
-        p.end - performance.now() + 150,
+        p.end - performance.now() - EARLY_MS,
       );
     } else {
       const p = playSounds([], level.bpm, { countIn: bar, pulse: length, bar });

@@ -1,5 +1,6 @@
 // Where in the music the player is while they play, from the keys heard so far, to turn the
-// page for them. It only has to be right to a line or so: the recording is read in full after.
+// page for them and to tell when they have come to the end. It only has to be right to a line
+// or so: the recording is read in full after.
 import type { Chord } from './follow';
 
 /** What a key adds to a place: the next chord's, or one or two chords further on. */
@@ -17,6 +18,8 @@ export class Place {
   private fit: Float64Array;
   private at = 0;
   private last = -Infinity;
+  /** The latest keys heard, as many as the last chord has and two at least. */
+  private latest: number[] = [];
 
   constructor(private readonly chords: Chord[]) {
     this.fit = new Float64Array(chords.length + 1).fill(-Infinity);
@@ -28,7 +31,17 @@ export class Place {
     return this.chords[Math.max(0, this.at - 1)]?.beat ?? 0;
   }
 
+  /**
+   * Whether the player has come to the end: by the place, to the last chord or the one before
+   * it, and a key of the last one was just heard. The key alone could be from a line before.
+   */
+  get ended(): boolean {
+    const [before, last] = [this.chords.at(-2), this.chords.at(-1)];
+    return !!last && this.beat >= (before ?? last).beat - 1e-6 && last.notes.some((n) => this.latest.includes(n.midi));
+  }
+
   hear(midi: number, time: number) {
+    this.latest = [...this.latest, midi].slice(-Math.max(2, this.chords.at(-1)?.notes.length ?? 0));
     const together = time - this.last < TOGETHER_MS;
     this.last = time;
     const old = this.fit;

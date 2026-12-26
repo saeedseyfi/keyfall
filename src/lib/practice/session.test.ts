@@ -118,6 +118,64 @@ describe('wait mode', () => {
     expect(s.pos).toBe(1);
   });
 
+  it('counts through a rest before it takes the next note', () => {
+    const { score } = buildScore({ ...def, rh: 'C4q D4 rh | E4q F4 G4h', lh: undefined });
+    const s = new PracticeSession(score, { mode: 'wait' });
+    s.noteOn(60, 0);
+    s.noteOn(62, 0); // early is fine where no rest comes between
+    expect(s.pos).toBe(1);
+    const counted: number[] = [];
+    let now = 0;
+    const until = (beat: number) => {
+      while (s.pos < beat - 1e-9) {
+        s.update((now += 10));
+        if (s.countedBeat !== (counted.at(-1) ?? 0)) counted.push(s.countedBeat);
+      }
+    };
+    until(3.5);
+    // Neither right nor wrong: the rest goes on.
+    expect([s.currentStep(), s.wouldCredit(64, now), s.noteOn(64, now), s.noteOn(65, now)]).toEqual([null, false, null, null]);
+    expect(s.pos).toBeCloseTo(3.5);
+    // As early as a note may come in time.
+    until(4 - WINDOWS.ok / 1000);
+    expect(s.currentStep()?.time).toBe(4);
+    until(4);
+    expect(counted).toEqual([3, 4, 0]);
+    expect(s.waiting).toBe(true);
+    expect(s.noteOn(64, now)?.kind).toBe('hit');
+    expect(s.stats).toMatchObject({ hit: 3, wrong: 0 });
+  });
+
+  it('lights the notes after a long one once they are due, and takes them before', () => {
+    const { score } = buildScore({ ...def, rh: 'C4h F4+A4q E4', lh: undefined });
+    const begun = () => {
+      const s = new PracticeSession(score, { mode: 'wait' });
+      expect(s.litStep()?.time).toBe(0);
+      s.noteOn(60, 0);
+      expect([s.litStep(), s.currentStep()?.time]).toEqual([null, 2]);
+      return s;
+    };
+    const s = begun();
+    run(s, 0, 1700);
+    expect(s.litStep()).toBeNull();
+    run(s, 1710, 1800);
+    expect(s.litStep()?.time).toBe(2);
+
+    const ahead = begun();
+    expect(ahead.noteOn(65, 0)?.kind).toBe('hit');
+    expect(ahead.litStep()?.time).toBe(2); // with one of its keys still to play
+    ahead.noteOn(69, 0);
+    // After a quarter note at once, for time to find the key.
+    expect(ahead.litStep()?.time).toBe(3);
+  });
+
+  it('starts with any first note, whatever rests come before it', () => {
+    const { score } = buildScore({ ...def, rh: 'rh E4h | C4w', lh: undefined });
+    const s = new PracticeSession(score, { mode: 'wait' });
+    expect(s.noteOn(64)?.kind).toBe('hit');
+    expect(s.pos).toBe(2);
+  });
+
   it('finishes with a result once the last note is played', () => {
     const { s, finished } = setup({ mode: 'wait', hands: 'R' });
     s.play(0);
@@ -159,6 +217,20 @@ describe('play mode', () => {
     expect(late?.kind).toBe('good');
     expect(late?.offsetMs).toBeCloseTo(100, 0);
     expect(s.noteOn(70, t)?.kind).toBe('wrong');
+  });
+
+  it('counts a first note struck a little before the count-in is over, and no other key', () => {
+    const { s, judged } = setup({ mode: 'play', hands: 'R' });
+    s.play(0);
+    run(s, 0, 3700);
+    expect(s.countingIn).toBe(true);
+    expect(s.noteOn(60, 3700)).toBeNull(); // 300 ms early
+    run(s, 3710, 3900);
+    expect(s.noteOn(62, 3900)).toBeNull();
+    expect(s.noteOn(60, 3900)?.kind).toBe('good');
+    expect(judged[0].offsetMs).toBeCloseTo(-100);
+    run(s, 3910, 4500);
+    expect(s.stats).toMatchObject({ hit: 1, missed: 0, wrong: 0 });
   });
 
   it('marks notes you skip as missed and finishes after the end', () => {
@@ -358,6 +430,32 @@ describe('loops and seeking', () => {
     expect(passes).toEqual([0]);
     expect(s.pos).toBeLessThan(0.5);
     expect(s.status[0]).toBe(PENDING);
+  });
+
+  it('goes round a loop in wait mode with its first note, once a rest at its end has passed', () => {
+    const passes: number[] = [];
+    const begin = (rh: string) => {
+      const { score } = buildScore({ ...def, rh, lh: undefined });
+      const s = new PracticeSession(score, { mode: 'wait', loop: { start: 4, end: 8 } });
+      s.onPass((share) => passes.push(share));
+      s.seek(4);
+      for (const key of [60, 62, 64]) s.noteOn(key, 0);
+      return s;
+    };
+    // The last note is long, but the player goes on when they like; the bar after the loop isn't asked for.
+    const s = begin('G4w | C4q D4 E4h | F4w');
+    expect(s.currentStep()?.time).toBe(4);
+    expect(s.noteOn(60, 0)?.kind).toBe('hit');
+    expect(passes).toEqual([1]);
+    expect([s.pos, s.stepIdx, s.stats.hit]).toEqual([4, 1, 1]);
+    // With a rest at the end, that comes first.
+    const r = begin('G4w | C4q D4 E4 rq | F4w');
+    expect([r.currentStep(), r.noteOn(60, 0)]).toEqual([null, null]);
+    run(r, 0, 1500);
+    expect([r.countedBeat, r.currentStep()]).toEqual([4, null]);
+    run(r, 1510, 1900);
+    expect(r.noteOn(60, 1900)?.kind).toBe('hit');
+    expect(passes).toEqual([1, 1]);
   });
 
   it('counts in each pass, and counts notes in time as right however closely', () => {

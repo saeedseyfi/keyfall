@@ -265,7 +265,7 @@ export const UNITS: Unit[] = [
         'Learn a new piece slowly enough to play it right. Speed comes later, and comes more easily from a slow, right start.',
         'This piece starts slowly before it goes up to speed.',
       ]),
-      wait('Long notes', 'Hold each half note for two counts.', LONG),
+      wait('Long notes', 'Hold each half note for two counts. Then the next key lights up.', LONG),
       inTime('Slowly in time', 'Slowly, in time, counting aloud.', LONG, { tempo: 0.6 }),
       inTime('Up to speed', 'Now nearly up to speed.', LONG, { tempo: 0.9 }),
     ]),
@@ -275,7 +275,7 @@ export const UNITS: Unit[] = [
         'Keep counting through a rest and come back in on time.',
       ]),
       tap('Tap with rests', 2, { body: 'After a bar of clicks, play the rhythm on middle C, and stay silent through the rests.' }),
-      wait('Rest and go', 'Lift your hand on the rests.', RESTS),
+      wait('Rest and go', 'Lift your hand on each rest and count it. Then the next key lights up.', RESTS),
       inTime('Rest and go in time', 'Keep counting through the rests.', RESTS, { tempo: 0.8 }),
       read('A little most days', [
         'Ten minutes most days beats an hour once a week: your hands learn between sessions.',

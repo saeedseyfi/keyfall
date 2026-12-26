@@ -109,10 +109,10 @@ export function SheetView({ session, height, showFingers, userHands, loop, onSee
       headShown.current = opacity;
       head.current.style.opacity = String(opacity);
     }
-    const step = s.currentStep();
+    const step = s.litStep();
     const current = new Set(step ? step.ids : []);
     if (!step && s.playing) {
-      for (const n of s.notesAt(s.pos)) if (!s.isAuto(n.id)) current.add(n.id);
+      for (const n of s.notesAt(s.pos)) if (s.isUser[n.id]) current.add(n.id);
     }
     const st = s.status;
     for (let id = 0; id < st.length; id++) {

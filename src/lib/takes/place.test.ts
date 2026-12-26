@@ -41,4 +41,17 @@ describe('the place in the music', () => {
   it('stays put through noise', () => {
     expect(after(...keys(0, 6), 41, 97, 41, 97, 41, 97, 41)).toBe(chords[5].beat);
   });
+
+  it('tells the end from the same notes before it', () => {
+    for (const id of PATH.flatMap((u) => u.pieces)) {
+      const all = chordsOf(scoreOf(songById(id)!));
+      const p = new Place(all);
+      const ends = all.map((c) => {
+        c.notes.forEach((n, k) => p.hear(n.midi, c.beat * 500 + k * 15));
+        return p.ended;
+      });
+      expect(ends.at(-1), id).toBe(true);
+      expect(ends.indexOf(true), id).toBeGreaterThanOrEqual(all.length - 2);
+    }
+  });
 });

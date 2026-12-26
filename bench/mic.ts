@@ -402,6 +402,8 @@ function waitMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number): 
         session.stepIdx++;
         session.stepHit.clear();
       }
+      // The app hears each note a little late and goes on from there, so its transport runs that far behind.
+      session.pos = Math.max(session.pos, Math.min(session.holdPoint(), (now - DETECTION_DELAY_MS / 1000) * 2));
       return new Set(micExpected(session));
     },
     (h) => {
