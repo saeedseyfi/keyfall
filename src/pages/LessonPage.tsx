@@ -239,6 +239,7 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
       subtitle={`${inUnit} · ${at + 1} of ${steps.length}`}
       onBack={onBack}
       done={at / steps.length}
+      step={at}
       foot={
         <>
           {(reads || (stepDone && !drills)) && (

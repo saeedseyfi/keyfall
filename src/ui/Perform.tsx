@@ -242,7 +242,8 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
         <Listening>
           {phase === 'done' && take ? (
             <>
-              <div className="perform-page">
+              {/* A page of its own: the music's may be scrolled to its end. */}
+              <div className="perform-page" key="report">
                 <TakeReport take={take} outcome={outcome?.(take.run)} once={once} />
               </div>
               <footer className="perform-foot done">{ways(take.run, begin, once ? null : adviceFor(score, take.reading, bpm, sort))}</footer>

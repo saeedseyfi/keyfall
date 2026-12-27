@@ -186,10 +186,12 @@ interface ScreenProps {
   foot?: ReactNode;
   /** The share of a longer task that is done, from 0 to 1. */
   done?: number;
+  /** Which of its steps is on it: each starts at its top, however far the one before was scrolled. */
+  step?: number;
 }
 
 /** A full-screen page for one task at a time. */
-export function Screen({ title, subtitle, onBack, children, foot, done }: ScreenProps) {
+export function Screen({ title, subtitle, onBack, children, foot, done, step }: ScreenProps) {
   useAwake();
   return (
     <div className="screen">
@@ -203,7 +205,9 @@ export function Screen({ title, subtitle, onBack, children, foot, done }: Screen
         </div>
         {done !== undefined && <i className="screen-done" style={{ width: `${100 * done}%` }} />}
       </header>
-      <main className="screen-body">{children}</main>
+      <main className="screen-body" key={step}>
+        {children}
+      </main>
       {foot && <footer className="screen-foot">{foot}</footer>}
     </div>
   );

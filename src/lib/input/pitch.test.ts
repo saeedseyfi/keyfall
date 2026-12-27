@@ -226,6 +226,20 @@ describe('PitchDetector', () => {
     }
   });
 
+  it('hears a key struck just as the microphone starts', () => {
+    // Its first frames still begin with digital silence.
+    const missed: string[] = [];
+    for (const midi of [43, 55, 64, 71, 79]) {
+      for (const after of [0.01, 0.04, 0.07, 0.1, 0.13, 0.16, 0.19, 0.25]) {
+        const signal = mix(1.1, [[midi, 0.2 + after, 0.2]]);
+        signal.fill(0, 0, Math.floor(0.2 * RATE));
+        const heard = keys(detect(signal));
+        if (heard.join() !== `${midi}`) missed.push(`${midi} after ${after} s: ${heard}`);
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
   it('hears soft keys over the rumble of a room', () => {
     const missed: number[] = [];
     for (let midi = 54; midi <= 84; midi += 3) {

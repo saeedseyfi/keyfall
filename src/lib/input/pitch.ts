@@ -375,9 +375,12 @@ export class PitchDetector {
     for (let b = start / BLOCK; b < this.energy.length; b++) energy += this.energy[b];
     const level = Math.sqrt((energy * BLOCK) / length);
 
-    // A key's floor starts at its first score. Out of digital silence that may be a note's own,
-    // which would hide it, so until there is sound before it, and for as long as it sounds or
-    // waits with its chord, its floor is what the keys that aren't played score.
+    const grew = (i: number, before: Float32Array) => this.raw[i] > RISE * Math.max(before[i], 1e-9);
+    // A key's floor starts at its first score. When the microphone starts, or out of digital
+    // silence, that may be a note's own, which would hide it. So until there is sound before it,
+    // and where a key has just been struck, sounds or waits with its chord, its floor is what
+    // the keys that aren't played score.
+    const played = (i: number) => this.active[i] || this.waited[i] || (fromRest && grew(i, this.beforeRaw));
     const opening = this.energy[0] === 0;
     const starts = opening || this.opened;
     this.opened = opening;
@@ -385,7 +388,7 @@ export class PitchDetector {
     for (let i = 0; i < n; i++) {
       const s = this.raw[i];
       const f = this.floor[i];
-      if (starts || f === 0) this.floor[i] = opening || this.active[i] || this.waited[i] ? Math.min(s, idle) : s;
+      if (starts || f === 0) this.floor[i] = opening || played(i) ? Math.min(s, idle) : s;
       else if (s < f) this.floor[i] = f * 0.85 + s * 0.15;
       else this.floor[i] = Math.min(s, f * 1.002);
     }
@@ -395,7 +398,6 @@ export class PitchDetector {
       if (asked && !this.asked[i]) this.since[i] = this.answered;
       this.asked[i] = asked;
     }
-    const grew = (i: number, before: Float32Array) => this.raw[i] > RISE * Math.max(before[i], 1e-9);
     /** Whether a key grew at the attack: from rest when it wasn't sounding, else at the latest one. */
     const rose = (i: number): boolean => (this.active[i] ? again && grew(i, this.latestRaw) : fromRest && grew(i, this.beforeRaw));
     /** Whether an attack may be key i's own: it is later than the key's last strike, and than what was answered before the key was asked for. */
