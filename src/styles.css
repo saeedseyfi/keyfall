@@ -1443,6 +1443,16 @@ a.lesson-row:hover {
   position: static;
   display: block;
 }
+.take-sheet .one-line {
+  position: relative;
+  overflow: hidden;
+}
+.take-sheet .sheet-music.smooth {
+  transition: transform 0.3s linear;
+}
+.take-sheet .one-line .cursor {
+  left: auto;
+}
 .take-sheet .cursor {
   top: 0;
   left: 0;

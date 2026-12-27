@@ -95,7 +95,9 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
   const timers = useRef<number[]>([]);
   const heard = useRef({ any: false, last: 0, from: 0, presses: [] as TakeNote[], down: new Map<number, TakeNote>() });
   const place = useRef<Place | Paced>(new Place(chords));
-  const placed = useCallback(() => (phaseNow.current === 'playing' ? place.current.beat : phaseNow.current === 'ready' ? 0 : null), []);
+  /** Follows in time with the count-in, which moves a sliding line more evenly than key by key. */
+  const pace = useRef<Paced | null>(null);
+  const placed = useCallback(() => (phaseNow.current === 'playing' ? (pace.current ?? place.current).beat : phaseNow.current === 'ready' ? 0 : null), []);
   const onRunRef = useRef(onRun);
   onRunRef.current = onRun;
   // Names are written by the staff until reading it is taught.
@@ -135,6 +137,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
         if (e.on) {
           h.any = true;
           place.current.hear(e.midi, e.time);
+          pace.current?.hear(e.midi, e.time);
           h.last = performance.now();
         }
       }),
@@ -194,6 +197,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
       const p = place.current;
       markActivity();
       if (p instanceof Paced) p.pass(now);
+      pace.current?.pass(now);
       // Somebody counting aloud counts on after the last note.
       const over = p instanceof Paced ? p.ended(now) > ring : p.ended && quiet > ring;
       if (over || (h.any && quiet > given) || quiet > 2 * given) finish();
@@ -218,6 +222,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
       const t = performance.now();
       heard.current = { any: false, last: t, from: t, presses: [], down: new Map() };
       place.current = aloud ? new Paced(chords, score.length, msPerBeat, at) : new Place(chords);
+      pace.current = aloud ? null : new Paced(chords, score.length, msPerBeat, at);
       setPhase('playing');
     });
   }, [score, chords, bpm, aloud, setPhase]);

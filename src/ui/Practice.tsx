@@ -39,6 +39,7 @@ import { Listening, useAutoListen, useListens, useMicState } from './Listening';
 import { PageView } from './PageView';
 import { Segmented } from './Segmented';
 import { SheetView } from './SheetView';
+import { oneLine, systemsFor } from './systems';
 import { useSoundOn } from './sound';
 import { useAwake } from './wake';
 
@@ -494,17 +495,22 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
   // Size the sheet from the space available.
   const stage = useRef<HTMLDivElement>(null);
   const [stageH, setStageH] = useState(400);
+  const [stageW, setStageW] = useState(0);
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setStageH(Math.floor(el.clientHeight / 4) * 4));
+    const ro = new ResizeObserver(() => {
+      setStageH(Math.floor(el.clientHeight / 4) * 4);
+      setStageW(el.clientWidth);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
   const view = VIEW[shown];
   /** On a phone on its side there is no height for the falling notes under the sheet, so while they help they take its place. */
   const alone = view === 'both' && stageH < LOW;
-  const sheetH = view === 'sheet' ? Math.max(120, Math.min(340, stageH - 2)) : Math.max(130, Math.min(230, Math.round(stageH * 0.42)));
+  const slides = useMemo(() => view === 'page' && oneLine(systemsFor(score, stageW, stageH, settings.fingers), stageH), [view, score, stageW, stageH, settings.fingers]);
+  const sheetH = view === 'sheet' || slides ? Math.max(120, Math.min(340, stageH - 2)) : Math.max(130, Math.min(230, Math.round(stageH * 0.42)));
 
   const bars = score.measures.filter((m) => m.number > 0);
   const loopBars = config.loop
@@ -549,8 +555,8 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
         {task}
 
         <div className="stage" ref={stage}>
-          {view === 'page' && <PageView session={session} showFingers={settings.fingers} userHands={userHands} loop={config.loop} onSeek={seek} />}
-          {view !== 'page' && !alone && (
+          {view === 'page' && !slides && <PageView session={session} showFingers={settings.fingers} userHands={userHands} loop={config.loop} onSeek={seek} />}
+          {(view !== 'page' || slides) && !alone && (
             <SheetView
               session={session}
               height={sheetH}

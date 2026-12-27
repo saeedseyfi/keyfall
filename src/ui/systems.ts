@@ -73,6 +73,14 @@ export function useSize<T extends HTMLElement>(): [RefObject<T | null>, { width:
   return [ref, size];
 }
 
+/**
+ * Whether a page `height` high shows one system and not the next, so that the player couldn't
+ * read ahead: the music then slides past as one line instead.
+ */
+export function oneLine(systems: System[], height: number): boolean {
+  return systems.length > 1 && systems[1].top + systems[1].room > height;
+}
+
 /** Scrolls a page so that the system being played and the one after it are in view, and only when they aren't. */
 export function keepInView(page: HTMLElement, systems: System[], playing: number, offset = 0) {
   const sys = systems[playing];
