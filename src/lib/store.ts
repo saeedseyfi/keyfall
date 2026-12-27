@@ -21,6 +21,8 @@ export interface Settings {
   /** Play the app's piano sound for MIDI input (off when the instrument makes its own). */
   midiSound: boolean;
   micSensitivity: number;
+  /** Keys that need a lower bar to be heard on this piano, in steps, by MIDI number. */
+  keyEase: Record<string, number>;
   /** The player has let the microphone listen, so it starts by itself when it's needed. */
   listen: boolean;
   /** The sound check has been done, or skipped. */
@@ -117,6 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   metronomeVolume: 0.6,
   midiSound: true,
   micSensitivity: 0.5,
+  keyEase: {},
   listen: false,
   soundChecked: false,
   latencyMs: 0,

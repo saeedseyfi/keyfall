@@ -198,6 +198,8 @@ export class PitchDetector {
   private answered = -Infinity;
   /** When last picked: score over the threshold for unexpected keys, fundamental over upper partials, and score over the frame's strongest. */
   private margin: Float32Array;
+  /** A share of the threshold for each key, below 1 where the player's piano needs it (the tuning in Options). */
+  private factor: Float32Array;
   private fund: Float32Array;
   private share: Float32Array;
   private frames = 0;
@@ -243,8 +245,15 @@ export class PitchDetector {
     this.asked = new Uint8Array(n);
     this.since = new Float64Array(n).fill(-1e9);
     this.margin = new Float32Array(n);
+    this.factor = new Float32Array(n).fill(1);
     this.fund = new Float32Array(n);
     this.share = new Float32Array(n);
+  }
+
+  /** Eases the keys in `steps` (by MIDI number), one step taking a fifth off their threshold. */
+  setEase(steps: Readonly<Record<string, number>>) {
+    this.factor.fill(1);
+    for (const [midi, n] of Object.entries(steps)) if (Number(midi) - this.lo >= 0 && Number(midi) - this.lo < this.factor.length) this.factor[Number(midi) - this.lo] = 0.8 ** n;
   }
 
   reset() {
@@ -546,7 +555,7 @@ export class PitchDetector {
   /** Notes how clearly key i was picked, with its score and that of the strongest key of the frame. */
   private mark(i: number, s: number, first: number) {
     const [fundamental, upper] = this.build(i);
-    this.margin[i] = s / (this.threshold * Math.max(this.floor[i], 1e-9));
+    this.margin[i] = s / (this.threshold * this.factor[i] * Math.max(this.floor[i], 1e-9));
     this.fund[i] = fundamental / Math.max(upper, 1e-12);
     this.share[i] = s / first;
   }
@@ -569,7 +578,7 @@ export class PitchDetector {
     let first = Math.max(0, ...selected.values());
     const asked = (i: number) => expected?.has(this.comb.keys[i].midi) ?? false;
     /** The least score key i goes down at, or stays down. */
-    const least = (i: number) => (this.active[i] ? 0.4 * tOn : asked(i) ? expectedEase * tOn : tOn) * Math.max(this.floor[i], 1e-9);
+    const least = (i: number) => (this.active[i] ? 0.4 * tOn : asked(i) ? expectedEase * tOn : tOn) * this.factor[i] * Math.max(this.floor[i], 1e-9);
     // Keys the player is expected to play are tried first among similar scores.
     const rank = (scores: Float32Array, i: number) => scores[i] * (asked(i) ? expectedBoost : 1);
     if (!selected.size) {
@@ -639,7 +648,7 @@ export class PitchDetector {
         if (expected!.has(this.comb.keys[i].midi) || out.some(([j]) => j === i)) continue;
         if (this.sal[i] > most && (best < 0 || this.sal[i] > this.sal[best])) best = i;
       }
-      if (best < 0 || !struck(best) || this.sal[best] < this.threshold * Math.max(this.floor[best], 1e-9)) break;
+      if (best < 0 || !struck(best) || this.sal[best] < this.threshold * this.factor[best] * Math.max(this.floor[best], 1e-9)) break;
       const [fundamental, upper] = this.build(best);
       if (fundamental < 0.1 * upper) break;
       out.push([best, this.sal[best]]);

@@ -24,7 +24,7 @@ A piano course for the browser, played on the piano you have. It goes from the f
 
 | Input | How |
 | --- | --- |
-| Microphone | For an acoustic piano, or a digital one through its speakers. The sound check, before the first playing or from Options, makes sure that Keyfall hears the piano and measures how late sound arrives. The metronome ticks above the notes Keyfall listens for, so it can play through the speaker. `bench/README.md` has the accuracy on real recordings. |
+| Microphone | If a key is missed, Options > Tune note recognition asks for each key of the middle octave and makes the faint ones easier to hear. For an acoustic piano, or a digital one through its speakers. The sound check, before the first playing or from Options, makes sure that Keyfall hears the piano and measures how late sound arrives. The metronome ticks above the notes Keyfall listens for, so it can play through the speaker. `bench/README.md` has the accuracy on real recordings. |
 | MIDI keyboard | Connect by USB or Bluetooth and press Connect MIDI. Needs a browser with Web MIDI, such as Chrome or Edge. |
 
 On a computer, Space plays and pauses while practising, the left and right arrows move a bar, and Home goes back to the start.
