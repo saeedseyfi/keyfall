@@ -3,9 +3,11 @@
 import { useState } from 'react';
 import { activityById } from '../content/activities';
 import { lessonById } from '../content/course';
+import { ownById } from '../content/own';
 import { pathOf } from '../content/path';
 import { askedOf, learnedOn, provenOn, withMore, type Block } from '../lib/journey';
 import { named } from '../lib/names';
+import { allRight } from '../lib/practice/rounds';
 import { back } from '../lib/router';
 import { dayKey, finishBlock, saveLook, savePlan, store, useProgress, useSettings } from '../lib/store';
 import { PieceCoach, isCoached } from '../ui/Coach';
@@ -14,6 +16,7 @@ import { GoOn, type Onward } from '../ui/GoOn';
 import { CheckIcon } from '../ui/Icons';
 import { blockText, usePlan } from '../ui/plan';
 import { Gone, Prove } from '../ui/Prove';
+import { Rounds } from '../ui/Rounds';
 import { VideoCheck } from '../ui/VideoCheck';
 import { LessonRunner } from './LessonPage';
 import { TestRunner } from './TestPage';
@@ -66,8 +69,15 @@ function BlockScreen({ block, then }: { block: Block; then: Onward }) {
   }
 }
 
-/** Learning a piece with the coach, or playing it for real once it is learned. */
+/** The day's rounds of a teacher's piece, then up to its tempo; or learning a piece with the coach, and playing it for real once it is learned. */
 function PieceBlock({ id, then }: { id: string; then: Onward }) {
+  const own = ownById(id);
+  const [rounds] = useState(() => !!own && !allRight(store.progress.rounds[id], dayKey()));
+  if (own && rounds) return <Rounds piece={own} onBack={leave} then={then} />;
+  return <Learn id={id} then={then} />;
+}
+
+function Learn({ id, then }: { id: string; then: Onward }) {
   const activity = activityById(id)!;
   const song = activity.kind === 'play' ? activity.song : null;
   const [real, setReal] = useState(() => !!song && isCoached(id, song));

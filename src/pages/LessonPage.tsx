@@ -213,7 +213,7 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
         def={step.song}
         title={title}
         subtitle={`${inUnit} · ${at + 1} of ${steps.length}`}
-        stages={[{ id: 'step', title: named(step.title), tip: named(step.body), config, guide }]}
+        stages={[{ id: 'step', title: named(step.title), tip: named(step.body), config, guide, aloud: step.aloud }]}
         at={0}
         onStage={() => undefined}
         goal={{ mode: config.mode, hands: config.hands, tempo: config.tempo, guide }}

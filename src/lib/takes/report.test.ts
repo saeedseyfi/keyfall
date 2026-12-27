@@ -23,7 +23,7 @@ describe('a take from a MIDI keyboard', () => {
     expect(r.accuracy).toBe(1);
     expect(r.bpm).toBeCloseTo(100, 0);
     expect(runOf(r, 100, 'exercise')).toEqual({ score: 1, good: true });
-    expect(adviceFor(TUNE, r, 100, 'exercise')!.text).toMatch(/^Nothing to mend/);
+    expect(adviceFor(TUNE, r, 100, 'exercise')).toBeNull();
   });
 
   it('counts a note in the wrong octave against the player', () => {

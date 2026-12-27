@@ -16,6 +16,8 @@ export interface Take {
   /** The activity played. */
   activity: string;
   title: string;
+  /** Which part of it, or how it was played, where it wasn't the whole. */
+  part?: string;
   sort: Sort;
   /** What was played, as sight-reading pieces are made up on the spot. */
   def: SongDef;

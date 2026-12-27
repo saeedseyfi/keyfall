@@ -21,8 +21,17 @@ function idOf(title: string): string {
 }
 
 const FIFTHS: Record<string, number> = { F: -1, C: 0, G: 1, D: 2, A: 3, E: 4, B: 5 };
-const TIME = /(\d+)\s*\/\s*(\d+)/;
+const TIME = /(\d+)\s*\/\s*(\d+)/g;
 const DEFAULT_BPM = 80;
+/** How a line of notes begins: with a bar line, a mark, a rest or a note. */
+const NOTES = /^(?:[|!<>()]|r[whqest.~]?(?:\s|$)|[A-G](?:#|b|n)*-?\d)/;
+
+/** A hand's notes, without the words a message goes on with after them. */
+function notesOf(part: string): string {
+  const lines = part.split('\n').map((l) => l.trim()).filter(Boolean);
+  const last = lines.findLastIndex((l) => NOTES.test(l));
+  return lines.slice(0, Math.max(1, last + 1)).join(' ').replace(/\s+/g, ' ');
+}
 
 /** Whether something is a piece that can be played: from a file it could be anything. */
 export function isPiece(p: unknown): p is SongDef {
@@ -39,7 +48,7 @@ export function isPiece(p: unknown): p is SongDef {
 /**
  * A piece from its text: the title, then the time signature and the tempo, with the key and
  * the length of an upbeat if it has them, then each hand's notes (lib/music/parse.ts) after R:
- * or L:. Line breaks don't matter, as a message can lose them.
+ * or L:. Line breaks don't matter, as a message can lose them, and words around it are left out.
  *
  *     Au clair de la lune
  *     4/4, 90, key C
@@ -50,11 +59,12 @@ export function readPiece(text: string): { piece: SongDef } | { problem: string 
   const clean = text.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[^\S\n]+/g, ' ');
   const [head, ...parts] = clean.trim().split(/(?:^|\s)([RL]) ?: ?/);
   const hands: Record<string, string[]> = { R: [], L: [] };
-  for (let i = 0; i < parts.length; i += 2) hands[parts[i]].push(parts[i + 1].trim().replace(/\s+/g, ' '));
+  for (let i = 0; i < parts.length; i += 2) hands[parts[i]].push(notesOf(parts[i + 1]));
   if (!parts.length) return { problem: 'No notes found. Put R: before the right hand’s notes, and L: before the left’s.' };
 
-  const time = TIME.exec(head);
-  const title = head.slice(0, Math.min(...[head.indexOf('\n'), time ? time.index : -1].filter((i) => i >= 0), head.length)).replace(/[\s,;:|]+$/, '');
+  const time = [...head.matchAll(TIME)].at(-1);
+  const before = (time ? head.slice(0, time.index) : head).trim().split('\n');
+  const title = (time ? before[before.length - 1] : before[0]).replace(/[\s,;:|]+$/, '');
   if (!title) return { problem: 'It needs a title first.' };
   const rest = time ? head.slice(time.index + time[0].length) : '';
   const key = /\bkey ([A-G])([#b]?) ?(m\b|minor)?/i.exec(rest);

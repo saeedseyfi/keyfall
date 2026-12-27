@@ -66,6 +66,8 @@ export interface PracticeProps {
   results: (r: RunResult | null) => ReactNode;
   /** Shown over the music, which waits for it to go. */
   card?: ReactNode;
+  /** The player says the names or counts over their playing: keys that aren't asked for may be the voice's, and don't count through the microphone. */
+  aloud?: boolean;
 }
 
 /** How each guide shows the music: falling notes over a line of music, that line with the keys to play lit up, or a page to read. */
@@ -142,13 +144,13 @@ function ProgressBar({ session, loop, onSeek }: { session: PracticeSession; loop
   );
 }
 
-export function Practice({ def, title, subtitle, onBack, setup, auto = false, guide, goal, windows, task, onResult, onPass, results, card }: PracticeProps) {
+export function Practice({ def, title, subtitle, onBack, setup, auto = false, guide, goal, windows, task, onResult, onPass, results, card, aloud = false }: PracticeProps) {
   useAwake();
   const settings = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const calls = useRef({ onResult, onPass, auto });
-  calls.current = { onResult, onPass, auto };
+  const calls = useRef({ onResult, onPass, auto, aloud });
+  calls.current = { onResult, onPass, auto, aloud };
   // Through the microphone, a run in time is recorded, to be looked at again when it ends.
   const taping = useRef<{ from: number; startMs: number; tempo: number } | null>(null);
   const firstSetup = useRef(setup);
@@ -242,7 +244,7 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
         taping.current = null;
         if (session.playing) startTape();
         const { from, startMs } = tape;
-        then(recording && review(recording, { score, isUser: (id) => isUser[id], from, to, msPerBeat, windows: session.config.windows, live, startMs }));
+        then(recording && review(recording, { score, isUser: (id) => isUser[id], from, to, msPerBeat, windows: session.config.windows, live, startMs, aloud: calls.current.aloud }));
       }, TAPE_MS);
     },
     [session, score, startTape, stopTape],
@@ -386,7 +388,7 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
   useEffect(() => {
     return input.subscribe((e) => {
       if (e.on && (e.source === 'midi' || e.strong)) heard.current = { any: true, at: performance.now(), missed: 0 };
-      if (!e.on || (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time))) return;
+      if (!e.on || (e.source === 'mic' && !micAccepts(session, e.midi, e.sure ?? false, e.time, calls.current.aloud ? null : undefined))) return;
       const before = session.playing;
       session.noteOn(e.midi, e.time);
       if (!before && session.playing) {

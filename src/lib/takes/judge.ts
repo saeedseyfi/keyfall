@@ -61,6 +61,20 @@ export interface Reading {
   rhythm?: Rhythm;
 }
 
+/** Right notes over those judged. Keys that belong nowhere count half; where every note is unsure, nothing speaks against it. */
+function accuracyOf(notes: readonly HeardNote[], extra: number): number {
+  const count = (v: Verdict) => notes.filter((n) => n.verdict === v).length;
+  const right = count('right');
+  const judged = right + count('missed') + count('wrong') + 0.5 * extra;
+  return judged > 0 ? right / judged : count('unsure') ? 1 : 0;
+}
+
+/**
+ * A reading of a take the player spoke over, saying the names or counting: keys that belong
+ * nowhere may be the voice's, so they are left out. A wrong key still shows as the note it missed.
+ */
+export const spokenOver = (r: Reading): Reading => ({ ...r, extra: [], accuracy: accuracyOf(r.notes, 0) });
+
 /** Least share of the attack's strongest key for an expected key to be there. */
 const THERE = 0.1;
 /** Least raw score of a key that shares its partials with others for it to be left open. */
@@ -263,14 +277,11 @@ export function read(source: Source, score: Score, bpm: number, hand: 'both' | '
       if (heard) touch.set(n.id, { velocity: 0.6 + PER_DB * (levels[k] - middle), down: p.at * 1000, up: hidden ? null : gone * 1000 });
     }
   });
-  const count = (v: Verdict) => notes.filter((n) => n.verdict === v).length;
-  const right = count('right');
-  const judged = right + count('missed') + count('wrong') + 0.5 * extra.length;
   return {
     notes,
     extra,
     chords: placed.map((p) => ({ beat: chords[p.chord].beat, at: p.at, db: p.db })),
-    accuracy: judged > 0 ? right / judged : count('unsure') ? 1 : 0,
+    accuracy: accuracyOf(notes, extra.length),
     bpm: placed.length > 1 ? 60 / (beat ?? typical) : null,
     stops,
     restarts,

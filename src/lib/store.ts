@@ -4,6 +4,7 @@ import { isPiece, setOwn } from '../content/own';
 import { withPiece, withRun, withVisit, withoutPiece, type Block, type Check, type DayPlan, type Evidence, type Run, type Visit } from './journey';
 import type { SongDef } from './music/score';
 import type { Naming } from './music/theory';
+import { withGo, type RoundLog } from './practice/rounds';
 import type { Look } from './video/views';
 
 export interface Settings {
@@ -34,6 +35,8 @@ export interface Settings {
   film: boolean;
   /** Today offers to install Keyfall as an app until the player says not now. */
   installCard: boolean;
+  /** Today asks for the piece a teacher set until there is one or the player says not now. */
+  teacherCard: boolean;
 }
 
 export interface LessonProgress {
@@ -89,6 +92,8 @@ export interface Progress {
   plan: DayPlan | null;
   /** The stage of learning (practice/coach.ts) each piece has come to, by its id. */
   stages: Record<string, number>;
+  /** How the rounds of each of the teacher's pieces (practice/rounds.ts) went, by its id. */
+  rounds: Record<string, RoundLog>;
   /** Video checks of the hands and posture, oldest first. */
   looks: Look[];
   /** What is being played: a good run counts again once something else was played. */
@@ -119,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
   goOn: true,
   film: true,
   installCard: true,
+  teacherCard: true,
 };
 
 export const EMPTY_PROGRESS: Progress = {
@@ -130,6 +136,7 @@ export const EMPTY_PROGRESS: Progress = {
   checks: {},
   plan: null,
   stages: {},
+  rounds: {},
   looks: [],
   visit: null,
   learned: {},
@@ -241,7 +248,7 @@ export function importState(text: string): boolean {
   }
   if (!isRecord(data) || data.app !== FILE_TAG || !isRecord(data.settings) || !isRecord(data.progress)) return false;
   const p = data.progress;
-  const records = ['lessons', 'days', 'teacher', 'runs', 'signed', 'checks', 'stages', 'learned'];
+  const records = ['lessons', 'days', 'teacher', 'runs', 'signed', 'checks', 'stages', 'rounds', 'learned'];
   if (records.some((k) => k in p && !isRecord(p[k]))) return false;
   commit(fromSaved({ settings: data.settings as Partial<Settings>, progress: p as Partial<Progress> }));
   return true;
@@ -363,6 +370,11 @@ export function saveStage(id: string, stage: number) {
   store.updateProgress((p) => ({ ...p, stages: { ...p.stages, [id]: stage } }));
 }
 
+/** Keeps a go at round `i` of a piece's `of`. */
+export function saveRound(id: string, i: number, of: number, go: { good: boolean; cold: boolean }, on = dayKey()) {
+  store.updateProgress((p) => ({ ...p, rounds: { ...p.rounds, [id]: withGo(p.rounds[id] ?? {}, on, i, of, go) } }));
+}
+
 /** Keeps what a film showed, and ticks it off today's plan if it was due. */
 export function saveLook(look: Look) {
   store.updateProgress((p) => ({
@@ -378,6 +390,11 @@ const ticked = (plan: DayPlan | null, is: (b: Block) => boolean, skipped?: boole
 /** Ticks a block of today's plan off. */
 export function finishBlock(id: string) {
   store.updateProgress((p) => ({ ...p, plan: ticked(p.plan, (b) => b.id === id) }));
+}
+
+/** Ticks a piece off today's plan, where it was played from elsewhere. */
+export function finishPiece(id: string) {
+  store.updateProgress((p) => ({ ...p, plan: ticked(p.plan, (b) => b.kind === 'piece' && b.piece === id) }));
 }
 
 export function updateTeacher(fn: (t: Teacher) => Teacher) {

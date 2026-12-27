@@ -38,6 +38,9 @@ export function TakeReport({ take, outcome, once = false, onPractise, actions }:
   const uneven = take.reading.rhythm?.off.length ?? 0;
   const marked = [slips && `${slips} ${slips === 1 ? 'slip' : 'slips'}`, uneven && `${uneven} ${uneven === 1 ? 'note' : 'notes'} early or late`].filter(Boolean).join(' and ');
 
+  /** What the advice is for: slips come first where they are to be mended before going on. */
+  const first = !once && (!take.run.good || !!advice?.mend);
+
   return (
     <div className="report">
       <header className="report-head">
@@ -46,7 +49,7 @@ export function TakeReport({ take, outcome, once = false, onPractise, actions }:
       </header>
       {advice && (
         <section className="advice">
-          <h3>{once ? 'To work on' : slips || uneven || !take.run.good ? 'Work on this first' : 'Next'}</h3>
+          <h3>{first ? 'Work on this first' : once || slips || uneven ? 'To work on' : 'Next'}</h3>
           <p>{named(advice.text)}</p>
           {onPractise && (advice.bars || !take.run.good) && (
             <button className="btn small" onClick={() => onPractise(advice.bars)}>

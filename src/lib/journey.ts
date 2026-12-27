@@ -5,6 +5,7 @@
 import { activityById, partOf, type Activity, type Part } from '../content/activities';
 import type { Lesson } from '../content/course';
 import { PATH, type Proof, type UnitPath } from '../content/path';
+import { allRight, type RoundLog } from './practice/rounds';
 import type { TouchResult } from './practice/touch';
 import type { Rhythm } from './takes/rhythm';
 import type { Look, View } from './video/views';
@@ -65,8 +66,9 @@ export interface JourneyState {
   visit?: Visit | null;
   /** The day each proof and piece was learned. */
   learned?: Record<string, string>;
-  /** The pieces the player's teacher set (content/own.ts). */
+  /** The pieces the player's teacher set (content/own.ts), and how their rounds went. */
   teacher?: { pieces: { id: string; title: string }[] };
+  rounds?: Record<string, RoundLog>;
 }
 
 /** Good days kept of an activity: the first, which proved it, and the latest. */
@@ -508,8 +510,8 @@ export function planDay(s: JourneyState, { today, minutes, film = true, set = 1 
   const reviews = kept.filter((r) => r.status.due! <= today);
   const review = (r: (typeof kept)[number], n: number) => prove(`review-${r.id}`, r.title, r.items, n, true);
   const toLearn = (id: string): Block => ({ id: `piece-${id}`, kind: 'piece', piece: id, minutes: s.runs[id] ? 3 : 8 });
-  // One of the teacher's pieces comes in every set, each in its turn, and the others where there is time.
-  const toDo = homework.filter((h) => !isLearned(h.status)).map((h) => toLearn(h.id));
+  // One of the teacher's pieces comes in every set, each in its turn, and the others where there is time. The day's rounds of it take longest.
+  const toDo = homework.filter((h) => !isLearned(h.status)).map((h) => ({ ...toLearn(h.id), ...(allRight(s.rounds?.[h.id], today) ? {} : { minutes: 8 }) }));
   const turn = toDo.length && (daysBetween('2026-01-01', today) + set) % toDo.length;
   const setPieces = [...toDo.slice(turn), ...toDo.slice(0, turn)];
 

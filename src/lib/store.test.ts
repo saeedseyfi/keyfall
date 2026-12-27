@@ -8,6 +8,7 @@ import {
   dayKey,
   exportState,
   finishBlock,
+  finishPiece,
   finishTeacherLesson,
   importState,
   lessonsDone,
@@ -17,6 +18,7 @@ import {
   removePiece,
   saveCheck,
   savePlan,
+  saveRound,
   signOff,
   store,
   streakOf,
@@ -214,6 +216,22 @@ describe('teacher', () => {
     removePiece(PIECE.id);
     expect(store.progress.teacher.pieces).toEqual([]);
     expect(plan()).toEqual(['video', 'lesson-beat']);
+  });
+
+  it('keeps how the rounds of a piece went, and ticks it off the plan', () => {
+    store.reset();
+    savePlan({ on: '2026-12-16', blocks: [{ id: 'lesson-beat', kind: 'lesson', lesson: 'beat', minutes: 8 }] });
+    addPiece(PIECE);
+    saveRound(PIECE.id, 0, 3, { good: true, cold: true }, '2026-12-16');
+    saveRound(PIECE.id, 1, 3, { good: false, cold: true }, '2026-12-16');
+    saveRound(PIECE.id, 1, 3, { good: true, cold: false }, '2026-12-16');
+    expect(store.progress.rounds).toEqual({ [PIECE.id]: { '2026-12-16': ['first', 'later', null] } });
+    finishPiece(PIECE.id);
+    expect(store.progress.plan!.blocks.map((b) => !!b.done)).toEqual([true, false]);
+    const copy = exportState();
+    store.reset();
+    importState(copy);
+    expect(store.progress.rounds[PIECE.id]['2026-12-16']).toEqual(['first', 'later', null]);
   });
 
   it('sets and clears a mark', () => {

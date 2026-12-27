@@ -240,6 +240,7 @@ export function Coach({ def, title, subtitle, stages, at, onStage, bars, goal, w
       onResult={tally}
       results={results}
       card={card}
+      aloud={stage.aloud}
     />
   );
 }

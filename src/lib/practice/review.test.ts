@@ -28,8 +28,8 @@ function record(notes: { midi: number; at: number }[]) {
 }
 
 const plain = () => score.notes.map((n) => ({ midi: n.midi, at: n.start }));
-const look = (notes: { midi: number; at: number }[], live: NoteTiming[] = [], startMs = START, from = 0, to = score.length) =>
-  review(record(notes), { score, isUser: () => true, from, to, msPerBeat: BEAT, windows: WINDOWS, live, startMs })!;
+const look = (notes: { midi: number; at: number }[], live: NoteTiming[] = [], startMs = START, from = 0, to = score.length, aloud = false) =>
+  review(record(notes), { score, isUser: () => true, from, to, msPerBeat: BEAT, windows: WINDOWS, live, startMs, aloud })!;
 
 describe('a second look at a run', () => {
   it('counts every note of a faultless one, though the live listener heard none', () => {
@@ -55,6 +55,16 @@ describe('a second look at a run', () => {
     expect(r.stats).toMatchObject({ hit: 10, missed: 3 });
     expect(r.stats.wrong).toBeGreaterThan(0);
     expect(r.slips.slice(0, 3).sort((a, b) => a - b)).toEqual([4, 6, 10]);
+  });
+
+  it('leaves out what a voice may have added, but not the notes missed', () => {
+    // A key that isn't in the tune sounds between two notes, as a word can, and one note is wrong.
+    const notes = [...plain(), { midi: 73, at: 5.5 }].sort((a, b) => a.at - b.at);
+    notes[2] = { ...notes[2], midi: 57 };
+    expect(look(notes).stats).toMatchObject({ hit: 12, missed: 1, wrong: 2 });
+    const r = look(notes, [], START, 0, score.length, true);
+    expect(r.stats).toMatchObject({ hit: 12, missed: 1, wrong: 0 });
+    expect(r.slips).toEqual([2]);
   });
 
   it('reads one pass of a loop', () => {

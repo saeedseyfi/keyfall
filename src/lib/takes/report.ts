@@ -159,7 +159,7 @@ function rhythmAdvice(score: Score, r: Rhythm, once: boolean): Advice | null {
  * went wrong exactly, and mend that before playing the whole piece again. A length misread
  * goes before slips, as it would be practised in, and so does an uneven rhythm where the rest
  * was good enough. Music played `once`, in a test or at sight, isn't practised afterwards, so
- * there it only says what to work on, or nothing.
+ * there it only says what to work on. Null where there is nothing to mend.
  */
 export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, once = false): Advice | null {
   const heard = r.notes.filter((n) => n.verdict !== 'missed').length;
@@ -234,7 +234,7 @@ export function adviceFor(score: Score, r: Reading, bpm: number, sort: Sort, onc
   if (missing && missing.t!.right / missing.t!.total < 0.7) {
     return { text: `Only ${missing.t!.right} of ${missing.t!.total} ${MARKS[missing.k]} could be heard. ${MARK_TIPS[missing.k]}` };
   }
-  return rhythm ?? (once ? null : { text: 'Nothing to mend. Play something else, then come back to it.' });
+  return rhythm;
 }
 
 /** How the marks came out, one line each, for those the piece has. */

@@ -40,6 +40,16 @@ describe('a piece pasted as text', () => {
     expect(read(TEXT.replace('D4@2 |', 'D4@2’ |'))).toEqual(read(TEXT.replace('D4@2 |', "D4@2' |")));
   });
 
+  it('is found in a whole message', () => {
+    const p = read(TEXT);
+    const about = 'Here is this week’s piece, in 4/4 and 16 bars:';
+    expect(read(`${about}\n\n${TEXT}\n\nCopy it, then open Today. Count 1 2 3 4 aloud.`)).toEqual(p);
+    expect(read(`${about}\n\`\`\`\n${TEXT}\n\`\`\`\nThen tap Start.`)).toEqual(p);
+    expect(read(TEXT.replace(/\n/g, '\n\n'))).toEqual(p);
+    // A line that is wrong in the middle of the notes isn't taken for words after them.
+    expect(problem(TEXT.replace('| C4q@1 E4@3', '|\nH4q E4@3\n|').replace('| C4w@1\n', '\n| C4w@1\n'))).toContain('H4');
+  });
+
   it('can leave out all but the title and the notes', () => {
     expect(read('Three notes\nR: C4q D4 E4h')).toMatchObject({ title: 'Three notes', bpm: 80, time: [4, 4] });
     expect(read('Three notes R: C4q D4 E4h').title).toBe('Three notes');

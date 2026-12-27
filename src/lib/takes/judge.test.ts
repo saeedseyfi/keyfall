@@ -3,7 +3,7 @@ import { renderTake } from '../audio/render';
 import { scoreOf } from '../music/parse';
 import type { SongDef } from '../music/score';
 import { Ear } from './hear';
-import { read } from './judge';
+import { read, spokenOver } from './judge';
 
 let made = 0;
 const def = (rh: string, lh?: string): SongDef => ({ id: `take-${made++}`, title: 'T', composer: '', level: 1, bpm: 100, time: [4, 4], rh, lh });
@@ -52,6 +52,16 @@ describe('reading a take', () => {
     expect(r.accuracy).toBe(1);
     expect(r.bpm).toBeGreaterThan(60);
     expect(r.bpm).toBeLessThan(65);
+  });
+
+  it('leaves keys that belong nowhere out where the player spoke, but not the notes missed', () => {
+    const r = read(record([...plain().filter((_, i) => i !== 9), { midi: 73, at: 5.5 }]), scoreOf(TUNE), 100);
+    expect(r.extra.map((x) => x.midi)).toEqual([73]);
+    expect(r.accuracy).toBeCloseTo(12 / 13.5);
+    const said = spokenOver(r);
+    expect(said.extra).toEqual([]);
+    expect(said.accuracy).toBeCloseTo(12 / 13);
+    expect(verdicts(said)).toBe(verdicts(r));
   });
 
   it('names a wrong key and finds a note left out', () => {

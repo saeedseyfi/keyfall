@@ -39,6 +39,8 @@ export type Step =
       guide?: Guide;
       /** Played for real: recorded, read and reported on. */
       real?: boolean;
+      /** The player counts or says names over it. */
+      aloud?: boolean;
     }
   | { kind: 'ear'; title: string; drill: EarDrill; count?: number }
   /** A rhythm level from RHYTHM_LEVELS, read and tapped with the clicks, or heard and tapped back. */
@@ -109,13 +111,14 @@ interface PlayOptions {
   hands?: SessionConfig['hands'];
   guide?: Guide;
   real?: boolean;
+  aloud?: boolean;
 }
 
-function play(mode: 'wait' | 'play', title: string, body: string, song: SongDef, { tempo, hands, guide = 'notes', real }: PlayOptions): Step {
+function play(mode: 'wait' | 'play', title: string, body: string, song: SongDef, { tempo, hands, guide = 'notes', real, aloud }: PlayOptions): Step {
   const config: Partial<SessionConfig> = { mode };
   if (tempo) config.tempo = tempo;
   if (hands) config.hands = hands;
-  return { kind: 'play', title, body, song, config, guide, ...(real && { real }) };
+  return { kind: 'play', title, body, song, config, guide, ...(real && { real }), ...(aloud && { aloud }) };
 }
 /** The music waits for each note. */
 const wait = (title: string, body: string, song: SongDef, o: PlayOptions = {}) => play('wait', title, body, song, o);
@@ -266,7 +269,7 @@ export const UNITS: Unit[] = [
         'This piece starts slowly before it goes up to speed.',
       ]),
       wait('Long notes', 'Hold each half note for two counts. Then the next key lights up.', LONG),
-      inTime('Slowly in time', 'Slowly, in time, counting aloud.', LONG, { tempo: 0.6 }),
+      inTime('Slowly in time', 'Slowly, in time, counting aloud.', LONG, { tempo: 0.6, aloud: true }),
       inTime('Up to speed', 'Now nearly up to speed.', LONG, { tempo: 0.9 }),
     ]),
     lesson('rests', 'Rests', 'Count through the silences.', ['rhythm.rests', 'practice.daily'], [
