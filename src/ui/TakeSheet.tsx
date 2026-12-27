@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { noteName } from '../lib/names';
 import type { Score, ScoreNote } from '../lib/music/score';
 import type { Reading } from '../lib/takes/judge';
-import { BAR_GAP, type StaffLayout } from '../lib/notation/layout';
+import { BAR_GAP, layoutSheet, type StaffLayout } from '../lib/notation/layout';
 import { renderItems } from './SheetView';
-import { keepInView, systemsFor, useSize, type System } from './systems';
+import { keepInView, oneLine, systemsFor, useSize, type System } from './systems';
 
 interface Props {
   score: Score;
@@ -45,11 +45,12 @@ export function TakeSheet({ score, showFingers, letters = false, upTo = Infinity
     return () => ro.disconnect();
   }, [place, wrap]);
   const systems = useMemo(() => (page ? systemsFor(score, width, page, showFingers, lane) : []), [score, width, page, showFingers, lane]);
+  const slides = !!place && oneLine(systems, page);
   const verdicts = useMemo(() => new Map(reading?.notes.map((n) => [n.id, n])), [reading]);
 
   // The page turns itself as the player moves on.
   useEffect(() => {
-    if (!place) return;
+    if (!place || slides) return;
     let shown = -1;
     const timer = window.setInterval(() => {
       const b = place();
@@ -61,12 +62,12 @@ export function TakeSheet({ score, showFingers, letters = false, upTo = Infinity
       keepInView(on, systems, i, PADDING / 2);
     }, 100);
     return () => window.clearInterval(timer);
-  }, [place, systems, wrap]);
+  }, [place, slides, systems, wrap]);
 
   // The cursor follows the recording from one system to the next.
   const at = useRef(beat);
   at.current = beat;
-  const following = !!beat;
+  const following = !!beat && !slides;
   useEffect(() => {
     if (!following) return;
     let raf = 0;
@@ -97,7 +98,8 @@ export function TakeSheet({ score, showFingers, letters = false, upTo = Infinity
 
   return (
     <div ref={wrap} className="take-sheet sheet" role="img" aria-label={label} style={{ ['--sp' as string]: systems[0]?.layout.sp ?? 8 }}>
-      {systems.map((sys) => {
+      {slides && <Line score={score} showFingers={showFingers} letters={letters} upTo={upTo} page={page} lane={lane} beat={beat} place={place} />}
+      {(slides ? [] : systems).map((sys) => {
         const { sp, height } = sys.layout;
         const pad = lane * sp;
         const music = renderItems(sys.items, sp, () => false, (id) => score.notes[id].hand);
@@ -109,7 +111,61 @@ export function TakeSheet({ score, showFingers, letters = false, upTo = Infinity
           </svg>
         );
       })}
-      {beat && <div ref={cursor} className="cursor" />}
+      {beat && !slides && <div ref={cursor} className="cursor" />}
+    </div>
+  );
+}
+
+type LineProps = Pick<Props, 'score' | 'showFingers' | 'upTo' | 'beat' | 'place'> & { letters: boolean; page: number; lane: number };
+
+/** The piece as one line that slides past, so that the bars to come are always in view. */
+function Line({ score, showFingers, letters, upTo = Infinity, page, lane, beat, place }: LineProps) {
+  const [wrap, { width }] = useSize<HTMLDivElement>();
+  const music = useRef<SVGSVGElement>(null);
+  const head = useRef<SVGSVGElement>(null);
+  const cursor = useRef<HTMLDivElement>(null);
+  const layout = useMemo(() => layoutSheet(score, { height: Math.min(260, page - 2 * lane * 13), showFingers }), [score, page, lane, showFingers]);
+  const { sp, height, staves } = layout;
+  const pad = lane * sp;
+  const cursorX = Math.round(Math.max(layout.headerWidth + 3 * sp, Math.min(width * 0.3, layout.headerWidth + 160)));
+  const at = useRef({ beat, place });
+  at.current = { beat, place };
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const b = at.current.beat?.() ?? null;
+      const x = cursorX - layout.xOf(Math.min(b ?? at.current.place?.() ?? 0, score.length));
+      if (music.current) music.current.style.transform = `translateX(${x.toFixed(1)}px)`;
+      // The clef stays once the piece's own has slid under it.
+      if (head.current) head.current.style.opacity = String(Math.max(0, Math.min(1, 1 - x / sp)));
+      if (cursor.current) cursor.current.style.visibility = b === null ? 'hidden' : 'visible';
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [layout, score, cursorX, sp]);
+
+  const sys: System = { from: 0, to: score.length, layout, items: layout.items, top: 0, room: height + 2 * pad };
+  const top = pad + staves[0].top - 1.5 * sp;
+  return (
+    <div ref={wrap} className="one-line" style={{ ['--sp' as string]: sp }}>
+      {/* Without a cursor the place moves in steps, which are smoothed. */}
+      <svg ref={music} className={`sheet-music ${beat ? '' : 'smooth'}`} width={layout.width} height={height + 2 * pad} viewBox={`0 ${-pad} ${layout.width} ${height + 2 * pad}`}>
+        {renderItems(layout.items, sp, () => false, (id) => score.notes[id].hand)}
+        {letters && <Names sys={sys} score={score} upTo={upTo} />}
+      </svg>
+      <svg ref={head} className="sheet-head" width={layout.headerWidth + 24} height={height + 2 * pad} viewBox={`0 ${-pad} ${layout.headerWidth + 24} ${height + 2 * pad}`}>
+        <defs>
+          <linearGradient id="line-fade" x1="0" x2="1">
+            <stop offset="0" className="fade-a" />
+            <stop offset="1" className="fade-b" />
+          </linearGradient>
+        </defs>
+        <rect className="head-bg" y={-pad} width={layout.headerWidth} height={height + 2 * pad} />
+        <rect x={layout.headerWidth} y={-pad} width={24} height={height + 2 * pad} fill="url(#line-fade)" />
+        {renderItems(layout.header, sp, () => false, () => 'R')}
+      </svg>
+      {beat && <div ref={cursor} className="cursor" style={{ left: cursorX, top, height: staves[staves.length - 1].bottom + pad + 1.5 * sp - top }} />}
     </div>
   );
 }
