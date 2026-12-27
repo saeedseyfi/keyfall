@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { activityById } from '../content/activities';
 import { BEYOND, PATH } from '../content/path';
 import { currentUnit, pieceStatus, toMend, unitStatus, withMore } from '../lib/journey';
+import { named } from '../lib/names';
 import { go } from '../lib/router';
 import { dayKey, savePlan, streakOf, updateTeacher, useProgress, useSettings, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
@@ -10,6 +11,7 @@ import { InstallCard } from '../ui/Install';
 import { Mind } from '../ui/Mind';
 import { minutesText, usePlan } from '../ui/plan';
 import { PlanList } from '../ui/PlanList';
+import { SetPieces } from '../ui/SetPieces';
 
 export function Today() {
   const progress = useProgress();
@@ -104,7 +106,7 @@ function Where({ progress }: { progress: Progress }) {
       <span className="stat-label">
         Unit {PATH.indexOf(u) + 1} of {PATH.length}
       </span>
-      <span className="stat-value small">{u.unit.title}</span>
+      <span className="stat-value small">{named(u.unit.title)}</span>
       <span className="muted">{s.state === 'ready' ? next : `${s.learned} of ${s.asked} learned`}</span>
     </a>
   );
@@ -123,7 +125,7 @@ function ForPleasure({ progress }: { progress: Progress }) {
       <div className="row">
         {ids.map((id) => (
           <a key={id} className="btn" href={`#play-${id}`}>
-            {activityById(id)!.title}
+            {named(activityById(id)!.title)}
           </a>
         ))}
       </div>
@@ -131,10 +133,10 @@ function ForPleasure({ progress }: { progress: Progress }) {
   );
 }
 
-/** This week's tasks from the teacher, to tick off between lessons. */
+/** This week's tasks from the teacher, to tick off between lessons, and the pieces they set. */
 function TeacherTasks({ progress }: { progress: Progress }) {
-  const { tasks, next } = progress.teacher;
-  if (tasks.length === 0 && !next) return null;
+  const { tasks, pieces, next } = progress.teacher;
+  if (!tasks.length && !pieces.length && !next) return null;
   return (
     <section className="card teacher-card">
       <div className="section-head">
@@ -158,6 +160,7 @@ function TeacherTasks({ progress }: { progress: Progress }) {
           ))}
         </ul>
       )}
+      {pieces.length > 0 && <SetPieces progress={progress} />}
     </section>
   );
 }

@@ -7,7 +7,7 @@ import { playSounds } from '../lib/audio/sounds';
 import { input } from '../lib/input/hub';
 import { mic } from '../lib/input/mic';
 import { MOST, roundTrip } from '../lib/input/roundtrip';
-import { keyName } from '../lib/music/theory';
+import { named, noteName } from '../lib/names';
 import { store, useSettings } from '../lib/store';
 import { CheckIcon } from './Icons';
 import { Keyboard } from './Keyboard';
@@ -130,11 +130,11 @@ export function SoundCheck({ onDone }: { onDone: () => void }) {
       {phase === 'piano' && (
         <>
           <h2>Now play this key on your piano</h2>
-          <Keyboard lo={48} hi={71} expected={ANSWER} labels="none" className="lesson-keys" />
+          <Keyboard lo={48} hi={71} expected={ANSWER} className="lesson-keys" />
           <p>
             {other === null
-              ? 'Middle C: the white key just left of the two black keys nearest the middle.'
-              : `Keyfall heard ${keyName(other, 'letters')}, ${other > MIDDLE_C ? 'to the right' : 'to the left'} of middle C. Middle C is just left of the two black keys nearest the middle.`}
+              ? named('Middle C: the white key just left of the two black keys nearest the middle.')
+              : `Keyfall heard ${noteName(other)}, ${other > MIDDLE_C ? 'to the right' : 'to the left'} ${named('of middle C. Middle C is just left of the two black keys nearest the middle.')}`}
           </p>
           {slow && (
             <>

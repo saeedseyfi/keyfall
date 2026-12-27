@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { importState, store, useSettings, type LabelStyle } from '../lib/store';
+import type { Naming } from '../lib/music/theory';
+import { importState, store, useSettings } from '../lib/store';
 import { clearRecordings } from '../lib/takes/library';
 import { saveCopy } from '../ui/copy';
 import { InputPanel } from '../ui/InputPanel';
@@ -143,16 +144,19 @@ export function Options() {
       <section className="panel">
         <h2>Display</h2>
         <span className="field-label">Note names</span>
-        <Segmented<LabelStyle>
+        <Segmented<Naming>
           label="Note names"
-          value={s.labels}
-          onChange={(v) => set({ labels: v })}
+          value={s.names}
+          onChange={(v) => set({ names: v })}
           options={[
             { value: 'letters', label: 'C D E' },
             { value: 'solfege', label: 'Do Re Mi' },
-            { value: 'none', label: 'Off' },
           ]}
         />
+        <label className="check">
+          <input type="checkbox" checked={s.labels} onChange={(e) => set({ labels: e.target.checked })} />
+          Names on the keys
+        </label>
         <label className="check">
           <input type="checkbox" checked={s.fingers} onChange={(e) => set({ fingers: e.target.checked })} />
           Fingering numbers

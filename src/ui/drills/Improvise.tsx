@@ -7,6 +7,7 @@ import { playSounds } from '../../lib/audio/sounds';
 import { input } from '../../lib/input/hub';
 import { mic } from '../../lib/input/mic';
 import { KEYS, degreeMidi, rng, type KeyName, type Sound } from '../../lib/music/generate';
+import { named } from '../../lib/names';
 import { heardByMic, judgeImprovisation, type Improvised } from '../../lib/practice/improvise';
 import { store } from '../../lib/store';
 import { rangeFor } from '../geometry';
@@ -114,7 +115,7 @@ export function Improvise({ keyName, bars, answer = false, auto = false, onDone 
 
   useGoOn(start, { on: sound && phase === 'ready', after: auto && !away ? PAUSE : undefined });
 
-  const label = KEYS[keyName].label;
+  const label = named(KEYS[keyName].label);
   const [lo, hi] = rangeFor(position[0] - 5, position[0] + 12);
   const lit = new Map(position.map((m) => [m, 'R' as const]));
   return (
@@ -145,7 +146,7 @@ export function Improvise({ keyName, bars, answer = false, auto = false, onDone 
           )}
         </div>
       )}
-      <Keyboard lo={lo} hi={hi} expected={lit} labels="letters" className="lesson-keys" />
+      <Keyboard lo={lo} hi={hi} expected={lit} labels className="lesson-keys" />
     </div>
   );
 }

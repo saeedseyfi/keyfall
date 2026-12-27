@@ -1,11 +1,15 @@
 // What practice has shown: time, skills, recordings, and the part a teacher fills in.
 import { useState } from 'react';
+import { readPiece } from '../content/own';
 import { SKILLS, STRANDS, type Skill, type Strand } from '../content/skills';
-import { ASKED, FILMED, GOOD_DAYS, GOOD_TIMES, lastLook, provenOn, rightOnFilm, skillState, unitStatus, viewsTaught, type SkillState } from '../lib/journey';
+import { FILMED, GOOD_DAYS, GOOD_TIMES, askedOf, lastLook, provenOn, rightOnFilm, skillState, unitStatus, viewsTaught, type SkillState } from '../lib/journey';
+import { named } from '../lib/names';
 import {
+  addPiece,
   dayKey,
   finishTeacherLesson,
   markSkill,
+  removePiece,
   signOff,
   streakOf,
   updateTeacher,
@@ -20,6 +24,7 @@ import { faultOf } from '../lib/video/checks';
 import { VIEW_NAME, VIEW_TITLE, type Look } from '../lib/video/views';
 import { CameraIcon, CloseIcon, Dots, FreezeIcon, PlayIcon } from '../ui/Icons';
 import { Segmented } from '../ui/Segmented';
+import { SetPieces } from '../ui/SetPieces';
 import { PracticeWeek } from '../ui/WeekChart';
 
 export function Progress({ teacher }: { teacher?: boolean }) {
@@ -131,8 +136,8 @@ function SkillRow({ skill, state }: { skill: Skill; state: SkillState }) {
   return (
     <li className={state}>
       <div>
-        <b>{skill.title}</b>
-        <p className="muted">{skill.test}</p>
+        <b>{named(skill.title)}</b>
+        <p className="muted">{named(skill.test)}</p>
       </div>
       <span className="muted">{STATE_TEXT[state]}</span>
     </li>
@@ -200,7 +205,7 @@ function Recordings() {
                     {r.kind === 'film' ? <CameraIcon /> : r.audio ? <PlayIcon /> : null}
                   </span>
                   <span className="lesson-text">
-                    <span className="lesson-title">{r.kind === 'film' ? VIEW_TITLE[r.view] : r.title}</span>
+                    <span className="lesson-title">{r.kind === 'film' ? VIEW_TITLE[r.view] : named(r.title)}</span>
                     <span className="muted">{shortDate(dayKey(new Date(r.id)))}</span>
                   </span>
                   <span className={good ? 'verdict good' : 'verdict muted'}>{r.kind === 'film' ? (good ? 'All right' : 'To change') : good ? 'Good run' : 'Not yet'}</span>
@@ -217,6 +222,7 @@ function Recordings() {
 // For the teacher -------------------------------------------------------------------------
 
 const TEACHER_SKILLS = SKILLS.filter((s) => s.judge === 'teacher');
+const NOTATION = 'https://github.com/saeedseyfi/keyfall#writing-songs';
 
 function ForTeacher() {
   const progress = useProgress();
@@ -228,13 +234,19 @@ function ForTeacher() {
 
   return (
     <>
-      <p className="muted lead">Open this at your lesson. Your teacher sees what you practised, sets this week’s tasks, and signs off what they have heard you do.</p>
+      <p className="muted lead">Open this at your lesson. Your teacher sees what you practised, sets this week’s tasks and pieces, and signs off what they have heard you do.</p>
       <Since progress={progress} />
 
       <section className="panel">
         <h2>Tasks</h2>
         <p className="muted">What to practise until the next lesson. They show on Today.</p>
         <Tasks tasks={t.tasks} />
+      </section>
+
+      <section className="panel">
+        <h2>Pieces</h2>
+        <p className="muted">Music your teacher sets. It comes first in each day’s practice until it is learned.</p>
+        <Pieces progress={progress} />
       </section>
 
       <SignOffs progress={progress} />
@@ -351,7 +363,7 @@ function Since({ progress }: { progress: State }) {
           <ul className="plain-list">
             {since.played.map((x) => (
               <li key={x.id}>
-                {x.title} <span className="muted">{rightText(x)}</span>
+                {named(x.title)} <span className="muted">{rightText(x)}</span>
               </li>
             ))}
           </ul>
@@ -362,14 +374,14 @@ function Since({ progress }: { progress: State }) {
           <h3 className="list-head">Lessons finished</h3>
           <ul className="plain-list">
             {since.lessons.map((l) => (
-              <li key={l.id}>{l.title}</li>
+              <li key={l.id}>{named(l.title)}</li>
             ))}
           </ul>
         </>
       )}
       {since.tests.map((x) => (
         <p key={x.unit}>
-          Test on {x.title}: {x.marks} of 150, {x.passed ? 'passed' : 'not passed yet'}.
+          Test on {named(x.title)}: {x.marks} of 150, {x.passed ? 'passed' : 'not passed yet'}.
         </p>
       ))}
       <div className="row summary-actions">
@@ -431,11 +443,86 @@ function Tasks({ tasks }: { tasks: TeacherTask[] }) {
   );
 }
 
+const EXAMPLE = `Hot Cross Buns
+4/4, 80
+R: E4h@3 D4h@2 | C4w@1 | …
+L: C3w@5 | C3w | …`;
+
+/** The music the teacher set, and where more is pasted in as text. */
+function Pieces({ progress }: { progress: State }) {
+  const [text, setText] = useState('');
+  const [added, setAdded] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  /** The piece about to be taken out. */
+  const [sure, setSure] = useState<string | null>(null);
+  const add = () => {
+    const read = readPiece(text);
+    setProblem('problem' in read ? read.problem : null);
+    if ('problem' in read) return;
+    addPiece(read.piece);
+    setAdded(read.piece.title);
+    setText('');
+  };
+  return (
+    <>
+      {progress.teacher.pieces.length > 0 && (
+        <SetPieces
+          progress={progress}
+          beside={(id, title) =>
+            sure === id ? (
+              <button className="btn danger small" onClick={() => removePiece(id)} onBlur={() => setSure(null)} autoFocus>
+                Remove
+              </button>
+            ) : (
+              <button className="icon-btn" aria-label={`Remove ${title}`} onClick={() => setSure(id)}>
+                <CloseIcon />
+              </button>
+            )
+          }
+        />
+      )}
+      <form
+        className="piece-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <label htmlFor="piece-text">Paste a piece’s notes, written as text</label>
+        <textarea
+          id="piece-text"
+          className="text-input"
+          rows={4}
+          value={text}
+          placeholder={EXAMPLE}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          onChange={(e) => {
+            setText(e.target.value);
+            setAdded(null);
+            setProblem(null);
+          }}
+        />
+        <div className="row">
+          <button className="btn" type="submit" disabled={!text.trim()}>
+            Add
+          </button>
+          <a href={NOTATION}>How to write them</a>
+        </div>
+        <p aria-live="polite" className={problem ? 'problem' : undefined}>
+          {problem ?? (added && `${added} is in, and comes next in today’s practice.`)}
+        </p>
+      </form>
+    </>
+  );
+}
+
 /** What the open units ask for and a teacher can vouch for instead of the app. */
 function SignOffs({ progress }: { progress: State }) {
-  const open = ASKED.filter(({ unit, id, items }) => {
-    const { state } = unitStatus(progress, unit);
-    return progress.signed[id] || ((state === 'open' || state === 'ready') && !provenOn(progress, id, items));
+  const open = askedOf(progress).filter(({ unit, id, items }) => {
+    const opened = !unit || ['open', 'ready'].includes(unitStatus(progress, unit).state);
+    return progress.signed[id] || (opened && !provenOn(progress, id, items));
   });
   if (!open.length) return null;
   return (
@@ -445,7 +532,7 @@ function SignOffs({ progress }: { progress: State }) {
       <ul className="marks">
         {open.map(({ id, title }) => (
           <li key={id}>
-            <b>{title}</b>
+            <b>{named(title)}</b>
             <label className="check">
               <input type="checkbox" checked={!!progress.signed[id]} onChange={(e) => signOff(id, e.target.checked)} />
               {progress.signed[id] ? `Signed off ${shortDate(progress.signed[id])}` : 'Sign off'}
@@ -465,8 +552,8 @@ function Marks({ skills, marks, looks }: { skills: Skill[]; marks: Record<string
         return (
           <li key={s.id}>
             <div>
-              <b>{s.title}</b>
-              <p className="muted">{s.test}</p>
+              <b>{named(s.title)}</b>
+              <p className="muted">{named(s.test)}</p>
               {(FILMED[s.id] ?? []).map((view) => {
                 const look = lastLook(looks, view);
                 return (
@@ -479,7 +566,7 @@ function Marks({ skills, marks, looks }: { skills: Skill[]; marks: Record<string
               })}
             </div>
             <Segmented<MarkLevel | 'none'>
-              label={s.title}
+              label={named(s.title)}
               value={mark?.level ?? 'none'}
               onChange={(v) => markSkill(s.id, v === 'none' ? null : v)}
               options={[

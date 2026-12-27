@@ -1,4 +1,4 @@
-import type { Score, ScoreNote } from '../music/score';
+import { clickUnit, type Score, type ScoreNote } from '../music/score';
 import { slipsByBar, type Slips } from './coach';
 import type { Review } from './review';
 
@@ -212,13 +212,6 @@ export function accuracyOf(mode: Mode, s: Stats): number {
 export function rightShare(mode: Mode, s: Stats): number {
   const n = s.hit + (mode === 'wait' ? s.wrong : s.missed + 0.5 * s.wrong);
   return n === 0 ? 0 : s.hit / n;
-}
-
-/** Beat length of a metronome click for a time signature. */
-export function clickUnit(time: [number, number]): number {
-  const [num, den] = time;
-  if (den === 8) return num % 3 === 0 && num > 3 ? 1.5 : 0.5;
-  return 4 / den;
 }
 
 type Listener = (j: Judgement) => void;

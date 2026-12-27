@@ -12,9 +12,12 @@ describe('stages', () => {
   it('start by listening and end at full tempo with everything', () => {
     for (const score of [one, two]) {
       for (const reads of [false, true]) {
-        const s = stagesFor(score, reads);
-        expect(s[0].config.mode).toBe('listen');
-        expect(s.at(-1)!.config).toEqual({ mode: 'play', hands: 'both', tempo: 1, accompany: false });
+        for (const aloud of [false, true]) {
+          const s = stagesFor(score, reads, aloud);
+          expect(s[0].config.mode).toBe('listen');
+          expect(s.at(-1)!.config).toEqual({ mode: 'play', hands: 'both', tempo: 1, accompany: false });
+          expect(new Set(s.map((x) => x.id)).size).toBe(s.length);
+        }
       }
     }
   });
@@ -24,10 +27,20 @@ describe('stages', () => {
     expect(stagesFor(one, true).some((s) => s.config.hands !== 'both')).toBe(false);
   });
 
+  it('take a teacher’s piece as teachers do: say the notes, say and play, count and play, then both hands', () => {
+    const steps = (score: typeof two) => stagesFor(score, true, true).map((s) => `${s.config.mode} ${s.config.hands} ${s.config.tempo}`);
+    expect(steps(two)).toEqual(['listen both 0.6', 'wait R 1', 'play R 0.6', 'wait both 1', 'play both 0.6', 'play both 0.8', 'play both 1']);
+    expect(steps(one)).toEqual(['listen both 0.6', 'wait both 1', 'play both 0.6', 'play both 1']);
+    const count = (time: [number, number], rh: string) => stagesFor(buildScore({ id: `count-${time}`, title: 't', composer: 't', level: 1, bpm: 60, time, rh }).score, true, true)[2].tip;
+    expect(count([4, 4], 'C4w')).toContain('Count 1 2 3 4 aloud');
+    expect(count([3, 4], 'C4h.')).toContain('Count 1 2 3 aloud');
+    expect(count([6, 8], 'C4h.')).toContain('Count 1 2 aloud');
+  });
+
   it('give less help and more speed as they go', () => {
     const help = { notes: 2, lights: 1, sheet: 0 };
-    for (const reads of [false, true]) {
-      const s = stagesFor(two, reads);
+    for (const [reads, aloud] of [[false, false], [true, false], [false, true], [true, true]]) {
+      const s = stagesFor(two, reads, aloud);
       for (let i = 1; i < s.length; i++) expect(help[s[i].guide]).toBeLessThanOrEqual(help[s[i - 1].guide]);
       const tempi = s.filter((x) => x.config.mode === 'play').map((x) => x.config.tempo);
       expect(tempi).toEqual([...tempi].sort((a, b) => a - b));

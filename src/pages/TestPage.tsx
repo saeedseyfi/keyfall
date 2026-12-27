@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { activityById } from '../content/activities';
 import { PATH, pathOf, type UnitPath } from '../content/path';
 import { MARKS, endsStage, gradeOf, marksFor, sitTest, testOf, toMend, unitStatus, type Check, type CheckItem } from '../lib/journey';
+import { named } from '../lib/names';
 import { back, go } from '../lib/router';
 import { dayKey, saveCheck, store, useProgress } from '../lib/store';
 import { Do, Screen } from '../ui/Do';
@@ -78,7 +79,7 @@ export function TestRunner({ u, onBack, then, more }: RunnerProps) {
     return (
       <Screen
         title={name}
-        subtitle={u.unit.title}
+        subtitle={named(u.unit.title)}
         onBack={onBack}
         foot={mend.length ? <GoOn onGo={practise.go}>{practise.label}</GoOn> : <GoOn onGo={() => setAt(0)}>Start the test</GoOn>}
       >
@@ -88,7 +89,7 @@ export function TestRunner({ u, onBack, then, more }: RunnerProps) {
           {mend.length ? (
             <ul className="done-list">
               {mend.map((id) => (
-                <li key={id}>{activityById(id)?.title ?? id}</li>
+                <li key={id}>{named(activityById(id)?.title ?? id)}</li>
               ))}
             </ul>
           ) : (
@@ -107,7 +108,7 @@ export function TestRunner({ u, onBack, then, more }: RunnerProps) {
     const following = PATH[n];
     const works = !passed && ready && mend.length > 0;
     return (
-      <Screen title={name} subtitle={u.unit.title} onBack={onBack} foot={<Ways way={works ? 'practise' : 'next'} after={STAY.report} practise={works ? practise : undefined} next={then} more={more} />}>
+      <Screen title={name} subtitle={named(u.unit.title)} onBack={onBack} foot={<Ways way={works ? 'practise' : 'next'} after={STAY.report} practise={works ? practise : undefined} next={then} more={more} />}>
         <div className="between">
           <h2>{passed ? (gradeOf(total) ?? 'Passed before') : ready ? 'Not passed yet' : 'Not enough to skip ahead'}</h2>
           <p className="big">
@@ -116,7 +117,7 @@ export function TestRunner({ u, onBack, then, more }: RunnerProps) {
           <p>
             {passed
               ? following
-                ? `The next unit is open: ${following.unit.title}.`
+                ? `The next unit is open: ${named(following.unit.title)}.`
                 : 'That was the last unit. You have come to the end of the path.'
               : ready
                 ? 'Get what lost the most marks right, then sit the test again.'
@@ -148,7 +149,7 @@ export function TestRunner({ u, onBack, then, more }: RunnerProps) {
           <b>{marksFor(item, run.score)}</b> of {item.max} marks
         </p>
       )}
-      next={{ label: last ? 'See your marks' : `Next: ${activityById(items[at + 1].activity)!.title}`, go: forward }}
+      next={{ label: last ? 'See your marks' : `Next: ${named(activityById(items[at + 1].activity)!.title)}`, go: forward }}
     />
   );
 }
@@ -161,7 +162,7 @@ function Marks({ items, marks }: { items: CheckItem[]; marks: number[] }) {
         {items.map((item, i) => (
           <tr key={i}>
             <th scope="row">
-              {activityById(item.activity)!.title} <small className="muted">{PART[item.part]}</small>
+              {named(activityById(item.activity)!.title)} <small className="muted">{PART[item.part]}</small>
             </th>
             <td>
               {marks[i] !== undefined && <b>{marks[i]} of </b>}

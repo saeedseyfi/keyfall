@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildScore } from '../music/parse';
-import type { SongDef } from '../music/score';
+import { clickUnit, type SongDef } from '../music/score';
 import {
   HIT,
   MISSED,
@@ -9,7 +9,6 @@ import {
   SKIPPED,
   SONG_GOAL,
   WINDOWS,
-  clickUnit,
   starCap,
   starsFor,
   windowsFor,

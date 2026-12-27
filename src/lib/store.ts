@@ -1,12 +1,16 @@
 // Settings and progress, kept in localStorage when the page is allowed to use it.
 import { useSyncExternalStore } from 'react';
-import { withRun, withVisit, type Block, type Check, type DayPlan, type Evidence, type Run, type Visit } from './journey';
+import { isPiece, setOwn } from '../content/own';
+import { withPiece, withRun, withVisit, withoutPiece, type Block, type Check, type DayPlan, type Evidence, type Run, type Visit } from './journey';
+import type { SongDef } from './music/score';
+import type { Naming } from './music/theory';
 import type { Look } from './video/views';
 
-export type LabelStyle = 'none' | 'letters' | 'solfege';
-
 export interface Settings {
-  labels: LabelStyle;
+  /** What notes are called, everywhere (names.ts). */
+  names: Naming;
+  /** Names on the keys and the falling notes. */
+  labels: boolean;
   fingers: boolean;
   volume: number;
   reverb: boolean;
@@ -60,6 +64,8 @@ export interface Teacher {
   next: string;
   /** What to practise until the next lesson. */
   tasks: TeacherTask[];
+  /** The music they set (content/own.ts), the latest last. */
+  pieces: SongDef[];
   /** Notes from the lesson going on now. */
   notes: string;
   /** Earlier lessons, oldest first. */
@@ -97,7 +103,8 @@ interface State {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  labels: 'letters',
+  names: 'letters',
+  labels: true,
   fingers: true,
   volume: 0.8,
   reverb: true,
@@ -117,7 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
 export const EMPTY_PROGRESS: Progress = {
   lessons: {},
   days: {},
-  teacher: { next: '', tasks: [], notes: '', lessons: [], marks: {} },
+  teacher: { next: '', tasks: [], pieces: [], notes: '', lessons: [], marks: {} },
   runs: {},
   signed: {},
   checks: {},
@@ -135,11 +142,21 @@ interface Saved {
   progress?: Partial<Progress>;
 }
 
+/** Settings over the defaults. The names of the notes and whether they show were one setting once. */
+function settingsFrom(saved: Partial<Settings> = {}): Settings {
+  const labels: unknown = saved.labels;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    ...(typeof labels === 'string' && { names: labels === 'solfege' ? 'solfege' : 'letters', labels: labels !== 'none' }),
+  };
+}
+
 /** Saved state over the defaults, so fields added since it was saved get theirs. */
 function fromSaved(data: Saved): State {
   const teacher = { ...EMPTY_PROGRESS.teacher, ...data.progress?.teacher };
   return {
-    settings: { ...DEFAULT_SETTINGS, ...data.settings },
+    settings: settingsFrom(data.settings),
     progress: {
       ...EMPTY_PROGRESS,
       ...data.progress,
@@ -147,6 +164,7 @@ function fromSaved(data: Saved): State {
       teacher: {
         ...teacher,
         tasks: Array.isArray(teacher.tasks) ? teacher.tasks : [],
+        pieces: Array.isArray(teacher.pieces) ? teacher.pieces.filter(isPiece) : [],
         lessons: Array.isArray(teacher.lessons) ? teacher.lessons : [],
       },
     },
@@ -164,10 +182,12 @@ function load(): State {
 }
 
 let state = load();
+setOwn(state.progress.teacher.pieces);
 const listeners = new Set<() => void>();
 
 function commit(next: State) {
   state = next;
+  setOwn(state.progress.teacher.pieces);
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
@@ -362,6 +382,20 @@ export function finishBlock(id: string) {
 
 export function updateTeacher(fn: (t: Teacher) => Teacher) {
   store.updateProgress((p) => ({ ...p, teacher: fn(p.teacher) }));
+}
+
+/** Keeps a piece the teacher set, in place of one with its title, and puts it next in today's practice. */
+export function addPiece(piece: SongDef) {
+  store.updateProgress((p) => ({
+    ...p,
+    teacher: { ...p.teacher, pieces: [...p.teacher.pieces.filter((x) => x.id !== piece.id), piece] },
+    plan: p.plan && withPiece(p.plan, piece.id),
+  }));
+}
+
+/** Takes a piece out. What practice has shown of it stays, for when it is set again. */
+export function removePiece(id: string) {
+  store.updateProgress((p) => ({ ...p, teacher: { ...p.teacher, pieces: p.teacher.pieces.filter((x) => x.id !== id) }, plan: p.plan && withoutPiece(p.plan, id) }));
 }
 
 /** Sets or clears the teacher's mark on a skill. */

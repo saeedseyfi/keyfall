@@ -3,7 +3,7 @@
 // wrong is taken out, slowed down and repeated until it is right three times running, as good
 // pianists practise (Duke, Simmons & Cash 2009).
 import { measureAt } from '../music/parse';
-import type { Hand, Score } from '../music/score';
+import { clickUnit, type Hand, type Score } from '../music/score';
 import type { Guide, Loop, RunResult, SessionConfig } from './session';
 
 export interface Stage {
@@ -16,8 +16,12 @@ export interface Stage {
 
 const HAND = { R: 'Right hand', L: 'Left hand' } as const;
 
-/** `reads` is whether the player can read the staff yet; until then the falling notes help. */
-export function stagesFor(score: Score, reads: boolean): Stage[] {
+/**
+ * `reads` is whether the player can read the staff yet; until then the falling notes help. With
+ * `aloud`, for the pieces a teacher sets, the first steps are said aloud, as in lessons: the
+ * names of the notes, then the beats.
+ */
+export function stagesFor(score: Score, reads: boolean, aloud = false): Stage[] {
   const first: Guide = reads ? 'lights' : 'notes';
   const then: Guide = reads ? 'sheet' : 'lights';
   const stage = (id: string, title: string, tip: string, config: Partial<Stage['config']>, guide: Guide): Stage => ({
@@ -29,12 +33,28 @@ export function stagesFor(score: Score, reads: boolean): Stage[] {
   });
   const two = score.hands.length > 1;
   const wait = (hands: 'both' | Hand, title: string) => stage(`wait-${hands}`, title, 'The music waits for each note. Take your time and use the fingers shown.', { mode: 'wait', hands }, first);
+  const slow = stage('slow', 'In time, slowly', 'After a bar of clicks the music keeps going. Keep up with it, even past a wrong note.', { tempo: 0.6 }, first);
+  const up = [
+    ...(two ? [stage('nearly', 'A little faster', 'From the sheet now. Look ahead to the next bar.', { tempo: 0.8 }, then)] : []),
+    stage('whole', 'At its own tempo', 'From the sheet, as you will play it for real.', {}, then),
+  ];
+  if (aloud) {
+    const hands = two ? 'R' : 'both';
+    const play = two ? HAND.R : 'Play it';
+    const beats = Array.from({ length: Math.round(score.measureBeats / clickUnit(score.time)) }, (_, i) => i + 1).join(' ');
+    return [
+      stage('say', 'Say the notes', `Listen, and say the name of each ${two ? 'right-hand ' : ''}note aloud as it comes.`, { mode: 'listen', tempo: 0.6 }, first),
+      stage(`say-${hands}`, `${play}, saying the notes`, 'Say each name aloud as you play it. The music waits for you.', { mode: 'wait', hands }, first),
+      stage(`count-${hands}`, `${play}, counting`, `Count ${beats} aloud with the clicks, and play along.`, { hands, tempo: 0.6 }, first),
+      ...(two ? [wait('both', 'Hands together, note by note'), slow] : []),
+      ...up,
+    ];
+  }
   return [
     stage('listen', 'Listen', 'Hear how it goes, and follow the notes with your eyes.', { mode: 'listen' }, first),
     ...(two ? [wait('R', `${HAND.R} alone`), wait('L', `${HAND.L} alone`), wait('both', 'Hands together, note by note')] : [wait('both', 'Note by note')]),
-    stage('slow', 'In time, slowly', 'After a bar of clicks the music keeps going. Keep up with it, even past a wrong note.', { tempo: 0.6 }, first),
-    ...(two ? [stage('nearly', 'A little faster', 'From the sheet now. Look ahead to the next bar.', { tempo: 0.8 }, then)] : []),
-    stage('whole', 'At its own tempo', 'From the sheet, as you will play it for real.', {}, then),
+    slow,
+    ...up,
   ];
 }
 

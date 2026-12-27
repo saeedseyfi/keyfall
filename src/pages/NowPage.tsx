@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { activityById } from '../content/activities';
 import { lessonById } from '../content/course';
 import { pathOf } from '../content/path';
-import { ASKED, learnedOn, provenOn, withMore, type Block } from '../lib/journey';
+import { askedOf, learnedOn, provenOn, withMore, type Block } from '../lib/journey';
+import { named } from '../lib/names';
 import { back } from '../lib/router';
 import { dayKey, finishBlock, saveLook, savePlan, store, useProgress, useSettings } from '../lib/store';
 import { PieceCoach, isCoached } from '../ui/Coach';
@@ -48,7 +49,7 @@ function BlockScreen({ block, then }: { block: Block; then: Onward }) {
       return found ? <LessonRunner lesson={found.lesson} unit={found.unit} onBack={leave} then={then} /> : gone;
     }
     case 'prove':
-      return <Prove items={block.items} title={block.title} onBack={leave} onDone={then.go} then={then.label} />;
+      return <Prove items={block.items} title={named(block.title)} onBack={leave} onDone={then.go} then={then.label} />;
     case 'piece':
       return activityById(block.piece)?.kind === 'play' ? <PieceBlock id={block.piece} then={then} /> : gone;
     case 'test': {
@@ -81,12 +82,13 @@ function DayDone() {
   const today = dayKey();
   const played = Math.floor((progress.days[today] ?? 0) / 60);
   const right = Object.entries(progress.runs).filter(([id, r]) => r.good.at(-1) === today && activityById(id));
-  const proven = ASKED.filter((a) => provenOn(progress, a.id, a.items) === today);
-  const learned = ASKED.filter((a) => learnedOn(progress, a.id, a.items) === today && !proven.includes(a));
+  const asked = askedOf(progress);
+  const proven = asked.filter((a) => provenOn(progress, a.id, a.items) === today);
+  const learned = asked.filter((a) => learnedOn(progress, a.id, a.items) === today && !proven.includes(a));
   const lines = [
-    ...proven.map((a) => ({ text: `Proven today: ${a.title}`, proven: true })),
-    ...learned.map((a) => ({ text: `Learned today: ${a.title}`, proven: true })),
-    ...(right.length ? [{ text: `Played right: ${right.map(([id]) => activityById(id)!.title).join(', ')}`, proven: false }] : []),
+    ...proven.map((a) => ({ text: `Proven today: ${named(a.title)}`, proven: true })),
+    ...learned.map((a) => ({ text: `Learned today: ${named(a.title)}`, proven: true })),
+    ...(right.length ? [{ text: `Played right: ${right.map(([id]) => named(activityById(id)!.title)).join(', ')}`, proven: false }] : []),
   ];
   const plan = progress.plan;
   const more = plan && withMore(plan, progress, { today, minutes, film });

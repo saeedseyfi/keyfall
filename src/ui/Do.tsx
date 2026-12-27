@@ -7,6 +7,7 @@ import { PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS, sightSpec } from '../cont
 import { unitAsking } from '../content/path';
 import { countFor, runOfDrill, type Run } from '../lib/journey';
 import { sightPiece } from '../lib/music/generate';
+import { named } from '../lib/names';
 import { barsText, wayOn } from '../lib/practice/coach';
 import { windowsFor } from '../lib/practice/session';
 import { recordRun, saveStage } from '../lib/store';
@@ -154,7 +155,7 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, mor
     outcome: run && shown(run),
   };
   return (
-    <Screen title={activity.title} subtitle={subtitle} onBack={onBack} foot={run && ways(run, { label: 'Another set', go: again }, STAY.result)}>
+    <Screen title={named(activity.title)} subtitle={subtitle} onBack={onBack} foot={run && ways(run, { label: 'Another set', go: again }, STAY.result)}>
       {activity.kind === 'ear' ? (
         <EarTest key={round} drill={activity.drill} {...drill} />
       ) : (

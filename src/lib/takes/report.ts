@@ -2,9 +2,8 @@
 // thing to work on first, and where the music was at each moment of the recording.
 import { GOOD, GOOD_SIGHT, breaksAllowed, heldRhythm, runOfTake, touchShare, unevenAllowed, type Run } from '../journey';
 import { measureAt } from '../music/parse';
-import type { Score } from '../music/score';
+import { clickUnit, type Score } from '../music/score';
 import { keyName } from '../music/theory';
-import { clickUnit } from '../practice/session';
 import type { Reading } from './judge';
 import type { Misread, Rhythm } from './rhythm';
 

@@ -2,6 +2,7 @@
 // the slips on the music, and the recording to listen back to.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { scoreOf } from '../lib/music/parse';
+import { named } from '../lib/names';
 import { barsText } from '../lib/practice/coach';
 import { useSettings } from '../lib/store';
 import { fileOf } from '../lib/takes/file';
@@ -46,7 +47,7 @@ export function TakeReport({ take, outcome, once = false, onPractise, actions }:
       {advice && (
         <section className="advice">
           <h3>{once ? 'To work on' : slips || uneven || !take.run.good ? 'Work on this first' : 'Next'}</h3>
-          <p>{advice.text}</p>
+          <p>{named(advice.text)}</p>
           {onPractise && (advice.bars || !take.run.good) && (
             <button className="btn small" onClick={() => onPractise(advice.bars)}>
               Practise {advice.bars ? barsText(advice.bars) : 'it'}

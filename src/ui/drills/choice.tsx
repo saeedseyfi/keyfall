@@ -1,6 +1,7 @@
 // Answers to choose from, with a tap or with a key on the piano.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { keysFor, onChoice } from '../../lib/input/choice';
+import { named } from '../../lib/names';
 import { useAutoListen, useHears } from '../Listening';
 
 /** Answers no longer than this stand side by side, left to right like their keys, and four or more longer ones two by two. */
@@ -24,7 +25,10 @@ interface Props {
 export function Choices({ options, right, wrong, open, since, onChoose, said }: Props) {
   useAutoListen();
   const hears = useHears();
-  const { keys, names } = useMemo(() => keysFor(options), [options]);
+  const { shown, keys, names } = useMemo(() => {
+    const shown = options.map(named);
+    return { shown, ...keysFor(shown) };
+  }, [options]);
   const latest = useRef({ since, onChoose, wrong });
   latest.current = { since, onChoose, wrong };
   useEffect(() => {
@@ -37,15 +41,15 @@ export function Choices({ options, right, wrong, open, since, onChoose, said }: 
   }, [open, hears, keys]);
   return (
     <>
-      <div className={`options ${options.every((o) => o.length <= SHORT) ? 'across' : options.length > 3 ? 'pairs' : ''}`}>
-        {options.map((o, k) => (
+      <div className={`options ${shown.every((o) => o.length <= SHORT) ? 'across' : options.length > 3 ? 'pairs' : ''}`}>
+        {shown.map((o, k) => (
           <button
             key={k}
             className={`btn option ${k === right ? 'right' : ''} ${wrong.includes(k) ? 'wrong' : ''}`}
             disabled={!open || wrong.includes(k)}
             onClick={() => onChoose(k)}
           >
-            {hears && names && <kbd>{names[k]}</kbd>}
+            {hears && names && <kbd>{named(names[k])}</kbd>}
             {o}
           </button>
         ))}

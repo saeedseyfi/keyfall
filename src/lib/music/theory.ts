@@ -6,7 +6,11 @@ export const MIDDLE_C = 60;
 
 const STEP_PC = [0, 2, 4, 5, 7, 9, 11] as const;
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
-const SOLFEGE = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'] as const;
+
+/** What the notes are called: C D E, or Do Re Mi with Do always C. */
+export type Naming = 'letters' | 'solfege';
+export const SYLLABLES: Record<string, string> = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+
 const BLACK = new Set([1, 3, 6, 8, 10]);
 
 export type Letter = (typeof LETTERS)[number];
@@ -89,11 +93,11 @@ export function midiLabel(midi: number, keyFifths = 0, withOctave = true): strin
   return spellingLabel(spellMidi(midi, keyFifths), withOctave);
 }
 
-/** Letter name or solfège syllable for a key label. */
-export function keyName(midi: number, style: 'letters' | 'solfege', keyFifths = 0): string {
+/** A key's name, without its octave. */
+export function keyName(midi: number, names: Naming, keyFifths = 0): string {
   const s = spellMidi(midi, keyFifths);
-  const base = style === 'solfege' ? SOLFEGE[s.step] : LETTERS[s.step];
-  return base + accidentalSymbol(s.alter);
+  const letter = LETTERS[s.step];
+  return (names === 'solfege' ? SYLLABLES[letter] : letter) + accidentalSymbol(s.alter);
 }
 
 export function letterOf(step: number): Letter {

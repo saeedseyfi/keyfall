@@ -2,9 +2,8 @@
 // as it lasts. Drawn on a canvas once per frame. The notes can be drawn faintly, so that
 // the player reads the sheet above them instead.
 import { useRef } from 'react';
-import { keyName } from '../lib/music/theory';
+import { noteName } from '../lib/names';
 import { HIT, MISSED, type PracticeSession } from '../lib/practice/session';
-import type { LabelStyle } from '../lib/store';
 import { useFrame } from './frame';
 import { keyLayout, type KeyLayout } from './geometry';
 
@@ -24,7 +23,8 @@ interface Props {
   session: PracticeSession;
   lo: number;
   hi: number;
-  labels: LabelStyle;
+  /** Names on the notes. */
+  labels: boolean;
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -156,11 +156,11 @@ export function FallingNotes({ session, lo, hi, labels }: Props) {
         g.globalAlpha = 1;
         g.lineWidth = 1;
       }
-      if (labels !== 'none' && h >= 18 && w >= 13 && !auto) {
+      if (labels && h >= 18 && w >= 13 && !auto) {
         g.fillStyle = '#ffffff';
         g.globalAlpha = 1;
         g.font = `700 ${w >= 20 ? 12 : 10}px "Figtree Variable", system-ui, sans-serif`;
-        g.fillText(keyName(n.midi, labels, score.keyFifths), x + w / 2, y1 - 4);
+        g.fillText(noteName(n.midi, score.keyFifths), x + w / 2, y1 - 4);
         g.globalAlpha = 1;
       }
     }

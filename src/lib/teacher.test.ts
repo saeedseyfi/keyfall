@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readPiece, setOwn } from '../content/own';
 import { EMPTY_PROGRESS, type Progress } from './store';
 import { sinceLastLesson, summaryText } from './teacher';
 
@@ -53,6 +54,21 @@ describe('since the last lesson', () => {
     expect(text).toContain('Lightly Row (right once)');
     expect(text).toContain('Mary Had a Little Lamb (right 3 times, on 3 days)');
     expect(text).toContain('Test on The keyboard and the beat: 121 of 150, passed.');
+  });
+
+  it('counts the pieces the teacher set among them', () => {
+    const r = readPiece('Three notes\nR: C4q D4 E4h');
+    if (!('piece' in r)) throw new Error(r.problem);
+    const { piece } = r;
+    setOwn([piece]);
+    const p = progress({
+      runs: { [piece.id]: { good: ['2026-12-19', '2026-12-20'], times: 3, last: { on: '2026-12-20', score: 0.9, good: true }, tries: 3 } },
+      learned: { [piece.id]: '2026-12-20' },
+      teacher: { ...EMPTY_PROGRESS.teacher, pieces: [piece] },
+    });
+    expect(sinceLastLesson(p, NOW).learned.map((x) => x.id)).toEqual([piece.id]);
+    expect(summaryText(p, NOW)).toContain('Learned: Three notes');
+    setOwn([]);
   });
 });
 

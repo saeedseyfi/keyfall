@@ -6,6 +6,7 @@ import { click } from '../lib/audio/scheduler';
 import { camera, type CameraState } from '../lib/input/camera';
 import { mic } from '../lib/input/mic';
 import { lastLook } from '../lib/journey';
+import { named } from '../lib/names';
 import { dayKey, markActivity, saveLook, store } from '../lib/store';
 import { keepRecording, type Film } from '../lib/takes/library';
 import { atKeys, lookOf, readPicture, type Problem } from '../lib/video/checks';
@@ -143,7 +144,7 @@ export function VideoCheck({ view, onBack, onDone, onSkip }: Props) {
       <Placement view={view} />
       <ol>
         <li>{place}</li>
-        <li>{play}</li>
+        <li>{named(play)}</li>
         <li>Filming starts by itself once the camera sees you, and lasts {LENGTH} seconds.</li>
       </ol>
       <p className="muted">The film stays on this device. The first check loads about {megabytes(view)} MB.</p>

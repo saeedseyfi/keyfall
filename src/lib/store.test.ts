@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { ownById, readPiece } from '../content/own';
 import {
   DEFAULT_SETTINGS,
   EMPTY_PROGRESS,
   FREEZES,
+  addPiece,
   dayKey,
   exportState,
   finishBlock,
@@ -12,6 +14,7 @@ import {
   markSkill,
   recordLesson,
   recordRun,
+  removePiece,
   saveCheck,
   savePlan,
   signOff,
@@ -22,6 +25,8 @@ import {
 } from './store';
 
 const NOW = new Date('2026-12-20T15:00:00');
+const read = readPiece('Three notes\nR: C4q D4 E4h');
+const PIECE = 'piece' in read ? read.piece : null!;
 
 function dateBefore(days: number): string {
   const d = new Date(NOW);
@@ -116,6 +121,37 @@ describe('a copy in a file', () => {
     expect(store.progress.teacher.notes).toBe('Hi');
   });
 
+  it('keeps the pieces a teacher set, and drops what can’t be played', () => {
+    store.reset();
+    addPiece(PIECE);
+    const file = JSON.parse(exportState());
+    file.progress.teacher.pieces.push({ title: 'Nothing' }, 'Scales', { ...PIECE, id: 'own-x', rh: 'X4' });
+    store.reset();
+    expect(ownById(PIECE.id)).toBeUndefined();
+    expect(importState(JSON.stringify(file))).toBe(true);
+    expect(store.progress.teacher.pieces).toEqual([PIECE]);
+    expect(ownById(PIECE.id)).toEqual(PIECE);
+  });
+
+  it('splits the names of notes from their showing on the keys, once one setting', () => {
+    const from = (labels: unknown) => {
+      store.reset();
+      importState(JSON.stringify({ app: 'keyfall', settings: { labels }, progress: {} }));
+      const { names, labels: shown } = store.settings;
+      return [names, shown];
+    };
+    expect(from('solfege')).toEqual(['solfege', true]);
+    expect(from('letters')).toEqual(['letters', true]);
+    expect(from('none')).toEqual(['letters', false]);
+    expect(from(undefined)).toEqual(['letters', true]);
+    store.reset();
+    store.setSettings({ names: 'solfege', labels: false });
+    const file = exportState();
+    store.reset();
+    importState(file);
+    expect(store.settings).toMatchObject({ names: 'solfege', labels: false });
+  });
+
   it('turns down anything else and keeps what is there', () => {
     store.reset();
     store.setSettings({ dailyGoal: 30 });
@@ -161,6 +197,23 @@ describe('teacher', () => {
     expect(t.lessons).toEqual([{ on: '2026-12-14', notes: 'Wrist level.', tasks: [{ id: 'a', text: 'C major scale', done: true }] }]);
     expect(t.notes).toBe('');
     expect(t.tasks).toEqual([{ id: 'a', text: 'C major scale', done: false }]);
+  });
+
+  it('sets a piece, puts it next in the plan, and takes it back', () => {
+    store.reset();
+    savePlan({ on: '2026-12-16', blocks: [{ id: 'video', kind: 'video', view: 'body', minutes: 2, done: true }, { id: 'lesson-beat', kind: 'lesson', lesson: 'beat', minutes: 8 }] });
+    const plan = () => store.progress.plan!.blocks.map((b) => (b.kind === 'piece' ? b.piece : b.id));
+    addPiece(PIECE);
+    expect(plan()).toEqual(['video', PIECE.id, 'lesson-beat']);
+    recordRun(PIECE.id, { score: 0.9, good: true }, '2026-12-16');
+    // The same title again: the new notes, with what practice has shown so far.
+    addPiece({ ...PIECE, bpm: 100 });
+    expect(store.progress.teacher.pieces.map((p) => p.bpm)).toEqual([100]);
+    expect(store.progress.runs[PIECE.id].times).toBe(1);
+    expect(plan()).toEqual(['video', PIECE.id, 'lesson-beat']);
+    removePiece(PIECE.id);
+    expect(store.progress.teacher.pieces).toEqual([]);
+    expect(plan()).toEqual(['video', 'lesson-beat']);
   });
 
   it('sets and clears a mark', () => {

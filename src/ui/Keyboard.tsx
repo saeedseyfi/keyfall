@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { input } from '../lib/input/hub';
 import type { Hand } from '../lib/music/score';
-import { keyName } from '../lib/music/theory';
-import type { LabelStyle } from '../lib/store';
+import { naming, noteName } from '../lib/names';
 import { keyLayout } from './geometry';
 
 export interface KeyboardProps {
@@ -13,7 +12,8 @@ export interface KeyboardProps {
   expected?: ReadonlyMap<number, Hand>;
   fingers?: ReadonlyMap<number, number>;
   flash?: ReadonlyMap<number, 'good' | 'bad'>;
-  labels: LabelStyle;
+  /** Names on the white keys, and on the black ones to press. */
+  labels?: boolean;
   keyFifths?: number;
   className?: string;
 }
@@ -24,24 +24,23 @@ function useHeld(): ReadonlySet<number> {
   return held;
 }
 
-function described(expected: KeyboardProps['expected'], labels: LabelStyle, keyFifths: number): string {
+function described(expected: KeyboardProps['expected'], keyFifths: number): string {
   if (!expected?.size) return 'Piano keys';
-  const style = labels === 'solfege' ? 'solfege' : 'letters';
-  return `Piano keys, with ${[...expected.keys()].sort((a, b) => a - b).map((m) => `${keyName(m, style, keyFifths)}${Math.floor(m / 12) - 1}`).join(', ')} marked`;
+  return `Piano keys, with ${[...expected.keys()].sort((a, b) => a - b).map((m) => `${noteName(m, keyFifths)}${Math.floor(m / 12) - 1}`).join(', ')} marked`;
 }
 
-export function Keyboard({ lo, hi, expected, fingers, flash, labels, keyFifths = 0, className }: KeyboardProps) {
+export function Keyboard({ lo, hi, expected, fingers, flash, labels = false, keyFifths = 0, className }: KeyboardProps) {
   const held = useHeld();
   const layout = useMemo(() => keyLayout(lo, hi, 100), [lo, hi]);
 
   const label = (midi: number) => {
-    if (labels === 'none') return null;
-    const name = keyName(midi, labels, keyFifths);
-    return labels === 'letters' && midi % 12 === 0 ? `${name}${Math.floor(midi / 12) - 1}` : name;
+    if (!labels) return null;
+    const name = noteName(midi, keyFifths);
+    return naming() === 'letters' && midi % 12 === 0 ? `${name}${Math.floor(midi / 12) - 1}` : name;
   };
 
   return (
-    <div className={`keyboard ${className ?? ''}`} role="img" aria-label={described(expected, labels, keyFifths)}>
+    <div className={`keyboard ${className ?? ''}`} role="img" aria-label={described(expected, keyFifths)}>
       {layout.keys.map((k) => {
         const hand = expected?.get(k.midi);
         const f = flash?.get(k.midi);

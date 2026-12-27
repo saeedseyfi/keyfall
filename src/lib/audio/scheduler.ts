@@ -1,7 +1,7 @@
 // Feeds the synth and metronome slightly ahead of the transport so accompaniment
 // and clicks land on time regardless of frame jitter.
-import type { PracticeSession } from '../practice/session';
-import { MAX_FRAME_MS, clickUnit } from '../practice/session';
+import { clickUnit } from '../music/score';
+import { MAX_FRAME_MS, type PracticeSession } from '../practice/session';
 import { audio } from './engine';
 import { piano } from './piano';
 import { LOW_TICK_HZ, TICK_HZ } from './ticks';

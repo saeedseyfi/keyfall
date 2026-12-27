@@ -1,0 +1,82 @@
+// The player's own pieces, such as those a teacher sets. Each is pasted in as text, kept with
+// the progress on this device (lib/store.ts) and found here like the library's.
+import { buildScore } from '../lib/music/parse';
+import type { SongDef } from '../lib/music/score';
+
+let pieces: readonly SongDef[] = [];
+
+/** Called by the store with the pieces kept, whenever they may have changed. */
+export function setOwn(list: readonly SongDef[]) {
+  pieces = list;
+}
+
+export const ownById = (id: string): SongDef | undefined => pieces.find((p) => p.id === id);
+export const isOwnTitle = (title: string): boolean => pieces.some((p) => p.title === title);
+
+/** The same title gives the same id, so a piece pasted again takes the place of the old one and keeps what practice has shown. */
+function idOf(title: string): string {
+  let h = 5381;
+  for (const c of title.toLowerCase()) h = (Math.imul(h, 33) ^ c.codePointAt(0)!) >>> 0;
+  return `own-${h.toString(36)}`;
+}
+
+const FIFTHS: Record<string, number> = { F: -1, C: 0, G: 1, D: 2, A: 3, E: 4, B: 5 };
+const TIME = /(\d+)\s*\/\s*(\d+)/;
+const DEFAULT_BPM = 80;
+
+/** Whether something is a piece that can be played: from a file it could be anything. */
+export function isPiece(p: unknown): p is SongDef {
+  const def = p as SongDef | null;
+  if (typeof def?.id !== 'string' || typeof def.title !== 'string' || !(def.bpm > 0) || !Array.isArray(def.time)) return false;
+  try {
+    const { score, errors } = buildScore(def);
+    return !errors.length && score.notes.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A piece from its text: the title, then the time signature and the tempo, with the key and
+ * the length of an upbeat if it has them, then each hand's notes (lib/music/parse.ts) after R:
+ * or L:. Line breaks don't matter, as a message can lose them.
+ *
+ *     Au clair de la lune
+ *     4/4, 90, key C
+ *     R: C4q@1 C4 C4 D4@2 | E4h@3 D4@2 | C4q@1 E4@3 D4@2 D4 | C4w@1
+ */
+export function readPiece(text: string): { piece: SongDef } | { problem: string } {
+  // Messages bring marks of writing direction, hard spaces and curly apostrophes with them.
+  const clean = text.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[^\S\n]+/g, ' ');
+  const [head, ...parts] = clean.trim().split(/(?:^|\s)([RL]) ?: ?/);
+  const hands: Record<string, string[]> = { R: [], L: [] };
+  for (let i = 0; i < parts.length; i += 2) hands[parts[i]].push(parts[i + 1].trim().replace(/\s+/g, ' '));
+  if (!parts.length) return { problem: 'No notes found. Each hand’s notes come after R: or L:.' };
+
+  const time = TIME.exec(head);
+  const title = head.slice(0, Math.min(...[head.indexOf('\n'), time ? time.index : -1].filter((i) => i >= 0), head.length)).replace(/[\s,;:|]+$/, '');
+  if (!title) return { problem: 'It needs a title first.' };
+  const rest = time ? head.slice(time.index + time[0].length) : '';
+  const key = /\bkey ([A-G])([#b]?) ?(m\b|minor)?/i.exec(rest);
+  const upbeat = /\bupbeat (\d+(?:\.\d+)?)/i.exec(rest);
+  const bpm = Number(/(?:^|[ ,])(\d{2,3})(?![\d.])/.exec(rest)?.[1] ?? DEFAULT_BPM);
+  if (bpm < 20 || bpm > 300) return { problem: `The tempo is ${bpm}. It should be from 20 to 300 beats a minute.` };
+
+  const piece: SongDef = {
+    id: idOf(title),
+    title,
+    composer: 'From your teacher',
+    level: 1,
+    bpm,
+    time: time ? [Number(time[1]), Number(time[2])] : [4, 4],
+    ...(key && { key: FIFTHS[key[1].toUpperCase()] + (key[2] === '#' ? 7 : key[2] ? -7 : 0) - (key[3] ? 3 : 0) }),
+    ...(upbeat && { pickup: Number(upbeat[1]) }),
+    ...(hands.R.length && { rh: hands.R }),
+    ...(hands.L.length && { lh: hands.L }),
+  };
+  const { score, errors, warnings } = buildScore(piece);
+  if (errors.length) return { problem: `${errors[0]}.${errors.length > 1 ? ` And ${errors.length - 1} more like it.` : ''}` };
+  if (!score.notes.length) return { problem: 'It has no notes.' };
+  if (warnings.length) return { problem: 'The hands don’t end together. Is part of the text missing?' };
+  return { piece };
+}
