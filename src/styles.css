@@ -66,6 +66,8 @@ body,
 
 body {
   margin: 0;
+  /* Clear of the notch, the rounded corners and the home bar, where the page reaches under them. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--paper);
   color: var(--ink);
   font: 16px/1.5 var(--font-ui);
@@ -479,7 +481,7 @@ input[type='range'] {
     grid-row: 2;
     flex-direction: row;
     width: auto;
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    padding: 4px;
     border-top: 1px solid var(--line);
     border-right: 0;
   }
@@ -506,8 +508,8 @@ input[type='range'] {
 /* Over the list pages once a new version has downloaded. */
 .update-notice {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
   z-index: 40;
   display: flex;
   flex-wrap: wrap;
@@ -523,8 +525,8 @@ input[type='range'] {
 }
 @media (max-width: 639px) {
   .update-notice {
-    left: 12px;
-    right: 12px;
+    left: calc(12px + env(safe-area-inset-left));
+    right: calc(12px + env(safe-area-inset-right));
     bottom: calc(76px + env(safe-area-inset-bottom));
     max-width: none;
   }
@@ -1250,7 +1252,7 @@ a.lesson-row:hover {
 .perform-foot {
   display: flex;
   justify-content: center;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  padding: 12px 16px;
   border-top: 1px solid var(--line);
 }
 /* The way on, which fills as it counts down. */
@@ -1711,6 +1713,7 @@ a.lesson-row:hover {
     width: 100%;
     max-width: 100%;
     margin: auto 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
     border-radius: 20px 20px 0 0;
   }
 }
@@ -2225,7 +2228,7 @@ textarea.text-input {
   }
   .screen-foot {
     padding-top: 6px;
-    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    padding-bottom: 6px;
   }
   .screen-foot .go-on {
     flex-direction: row;
@@ -2499,7 +2502,6 @@ textarea.text-input {
 .controls {
   flex: none;
   padding: 0 12px 10px;
-  padding-bottom: calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--paper);
 }
@@ -2604,9 +2606,9 @@ textarea.text-input {
 @media (max-width: 559px) {
   .pop-panel {
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    left: calc(12px + env(safe-area-inset-left));
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(12px + env(safe-area-inset-bottom));
     width: auto;
   }
 }
