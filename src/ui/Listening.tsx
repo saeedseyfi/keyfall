@@ -25,6 +25,7 @@ export function useMicState(): MicState {
 export function startMic() {
   audio.ensure();
   mic.setSensitivity(store.settings.micSensitivity);
+  mic.setEase(store.settings.keyEase);
   void mic.start();
 }
 

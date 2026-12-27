@@ -7,6 +7,7 @@ import { InputPanel } from '../ui/InputPanel';
 import { InstallPanel } from '../ui/Install';
 import { useMicState } from '../ui/Listening';
 import { Segmented } from '../ui/Segmented';
+import { NoteTuning } from '../ui/NoteTuning';
 import { SoundCheck } from '../ui/SoundCheck';
 
 /** Saves progress and settings to a file, and loads them back from one. */
@@ -86,6 +87,7 @@ export function Options() {
   const s = useSettings();
   const [confirmReset, setConfirmReset] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [tuning, setTuning] = useState(false);
   const listening = useMicState() === 'on';
   const set = store.setSettings;
 
@@ -104,6 +106,12 @@ export function Options() {
           </button>
         )}
         {listening && checking && <SoundCheck onDone={() => setChecking(false)} />}
+        {listening && !checking && !tuning && (
+          <button className="btn" onClick={() => setTuning(true)}>
+            Tune note recognition
+          </button>
+        )}
+        {listening && tuning && <NoteTuning onDone={() => setTuning(false)} />}
         <label className="field" htmlFor="latency">
           <span>
             Timing offset <b>{s.latencyMs} ms</b>

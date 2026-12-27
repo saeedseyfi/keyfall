@@ -51,6 +51,7 @@ class Microphone {
   private expected: ReadonlySet<number> = new Set();
   private chord: ReadonlySet<number> | undefined;
   private sensitivity = 0.5;
+  private ease: Record<string, number> = {};
   /** Records what the microphone hears, for reading a take and listening back to it. */
   readonly tape = new Tape();
   /** Reports the keys the app plays itself too, for the sound check. */
@@ -73,6 +74,11 @@ class Microphone {
   }
 
   /** 0 (strict) to 1 (eager). */
+  setEase(ease: Record<string, number>) {
+    this.ease = ease;
+    this.detector?.setEase(ease);
+  }
+
   setSensitivity(value: number) {
     this.sensitivity = value;
     if (this.detector) this.detector.sensitivity = value;
@@ -104,6 +110,7 @@ class Microphone {
       this.frame = new Float32Array(FFT_SIZE);
       this.detector = new PitchDetector({ sampleRate: ctx.sampleRate, fftSize: FFT_SIZE });
       this.detector.sensitivity = this.sensitivity;
+      this.detector.setEase(this.ease);
       this.setState('on');
       this.loop();
     } catch (err) {
