@@ -453,7 +453,7 @@ export const UNITS: Unit[] = [
         'A five-finger pattern, or pentascale, is the first five notes of a scale: whole, whole, half and whole steps. From C: C D E F G.',
         'Start on G and the same steps give G A B C D. Start on D and you need F♯: D E F♯ G A.',
       ]),
-      read('Minor pentascales', ['A minor pentascale lowers the third note a half step: whole, half, whole and whole steps. From A: A B C D E.', 'Major sounds bright and minor darker; listen to the third.']),
+      read('Minor pentascales', ['Lower the third note a half step and you have a minor pentascale: whole, half, whole and whole steps. From A: A B C D E.', 'Major sounds bright and minor darker; listen to the third.']),
       ear('Major or minor?', 'major-minor'),
       wait('C pentascale', 'Up and down, then the closing chord.', tech({ kind: 'pentascale', key: 'C', hands: 'R', value: 'q', bpm: 100 }), LIGHTS),
       inTime('G pentascale', 'The same pattern from G.', tech({ kind: 'pentascale', key: 'G', hands: 'R', value: 'q', bpm: 100 }, true), { ...SHEET, tempo: 0.8 }),
@@ -538,7 +538,7 @@ export const UNITS: Unit[] = [
   unit('scales', 'Scales and keys', 3, [
     lesson('major-scale', 'The major scale and key signatures', 'Whole and half steps, and playing in G.', ['theory.major-scale', 'theory.key-signatures', 'read.key-signatures'], [
       read('Whole and half steps', [
-        'A major scale has eight notes from a letter up to the next of the same name, in the pattern whole, whole, half, whole, whole, whole, half.',
+        'Major scales have eight notes, from one up to the next of the same name, in the pattern whole, whole, half, whole, whole, whole, half.',
         'From C every step falls on white keys. From G the seventh note has to be F♯ to keep the pattern.',
       ], { keys: [67, 69, 71, 72, 74, 76, 78, 79] }),
       quiz('G major', 'Which note of the G major scale is sharp?', ['C', 'F', 'B'], 1, 'G A B C D E F♯ G: the F is raised to keep the half step at the top.'),
@@ -646,7 +646,7 @@ export const UNITS: Unit[] = [
       inTime('Row, Row, Row Your Boat in time', 'Both hands, two beats to a bar.', song('row-your-boat'), { ...SHEET, tempo: 0.8 }),
     ]),
     lesson('ledger-lines', 'Ledger lines and any position', 'Notes above and below the staves.', ['read.wide-range', 'read.any-position'], [
-      read('Above and below', 'Notes above or below the staff sit on short ledger lines. Count up from the top line or down from the bottom: A above the treble staff is on the first ledger line, C on the second.'),
+      read('Above and below', 'Notes above or below the staff sit on short ledger lines. Count up from the top line or down from the bottom: the A above the treble staff is on the first ledger line, the C on the second.'),
       quiz('Name the note', 'Which note is this?', ['G', 'A', 'B'], 1, 'One ledger line above the treble staff: A.', { clef: 'treble', notes: ['A5'] }),
       quiz('Name the note', 'And this one?', ['E', 'C', 'G'], 0, 'One ledger line below the bass staff: E.', { clef: 'bass', notes: ['E2'] }),
       read('Any position', 'A five-finger position can start on any key. Find the first note, set the hand over the next four keys, and read the rest as steps and skips.'),
@@ -686,7 +686,7 @@ export const UNITS: Unit[] = [
   ]),
   unit('grade', 'Grade 1 musicianship', 4, [
     lesson('thirds', 'Thirds and longer tunes by ear', 'The ear tests of Grade 1 and Level 1.', ['ear.thirds', 'ear.playback-5', 'ear.sing-phrases'], [
-      read('Major and minor thirds', 'A major third spans four half steps, as from C to E, and a minor third three, as from C to E♭. The major third sounds bright and the minor darker.'),
+      read('Major and minor thirds', 'From C to E is a major third, four half steps; from C to E♭ is a minor third, three. The major third sounds bright and the minor darker.'),
       ear('Major or minor third?', 'thirds'),
       playback('Five-note tunes', 2),
       read('Sing it back', 'The exams ask you to sing back short phrases. Sing each tune here before you play it back, then check it on the keys.'),

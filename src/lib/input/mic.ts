@@ -49,6 +49,7 @@ class Microphone {
   private frame: Float32Array<ArrayBuffer> | null = null;
   private raf = 0;
   private expected: ReadonlySet<number> = new Set();
+  private chord: ReadonlySet<number> | undefined;
   private sensitivity = 0.5;
   /** Records what the microphone hears, for reading a take and listening back to it. */
   readonly tape = new Tape();
@@ -65,9 +66,10 @@ class Microphone {
     return () => this.listeners.delete(fn);
   }
 
-  /** Keys the player should be playing now; they are heard more readily. */
-  setExpected(notes: Iterable<number>) {
+  /** Keys the player should be playing now, which are heard more readily, and those of them to be struck together. */
+  setExpected(notes: Iterable<number>, chord?: Iterable<number>) {
     this.expected = new Set(notes);
+    this.chord = chord && new Set(chord);
   }
 
   /** 0 (strict) to 1 (eager). */
@@ -136,13 +138,12 @@ class Microphone {
     const now = performance.now();
     // The app's own keys are expected too, or the detector would take them for wrong ones of the player's.
     const own = this.hearsApp ? [] : audio.soundedWithin(ECHO_MS);
-    const { on, off, sure, strong, clear } = this.detector.process(this.frame, own.length ? new Set([...this.expected, ...own]) : this.expected, now);
-    const at = now - DETECTION_DELAY_MS;
-    for (const midi of off) input.noteOff(midi, 'mic', at);
-    for (const midi of on) {
-      if (own.includes(midi)) continue;
-      input.noteOn(midi, 0.7, 'mic', at, { sure: sure.includes(midi), strong: strong.includes(midi), clear: clear.includes(midi) });
-    }
+    const { on, at, off, sure, strong, clear } = this.detector.process(this.frame, own.length ? new Set([...this.expected, ...own]) : this.expected, now, this.chord);
+    for (const midi of off) input.noteOff(midi, 'mic', now - DETECTION_DELAY_MS);
+    on.forEach((midi, i) => {
+      if (own.includes(midi)) return;
+      input.noteOn(midi, 0.7, 'mic', at[i], { sure: sure.includes(midi), strong: strong.includes(midi), clear: clear.includes(midi) });
+    });
     this.listeners.forEach((fn) => fn());
     this.raf = requestAnimationFrame(this.loop);
   };

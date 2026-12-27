@@ -7,6 +7,7 @@ import { PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS, sightSpec } from '../cont
 import { unitAsking } from '../content/path';
 import { countFor, runOfDrill, type Run } from '../lib/journey';
 import { sightPiece } from '../lib/music/generate';
+import { named } from '../lib/names';
 import { barsText, wayOn } from '../lib/practice/coach';
 import { windowsFor } from '../lib/practice/session';
 import { recordRun, saveStage } from '../lib/store';
@@ -154,7 +155,7 @@ export function Do({ activity, subtitle, onBack, onRun, outcome, next, stay, mor
     outcome: run && shown(run),
   };
   return (
-    <Screen title={activity.title} subtitle={subtitle} onBack={onBack} foot={run && ways(run, { label: 'Another set', go: again }, STAY.result)}>
+    <Screen title={named(activity.title)} subtitle={subtitle} onBack={onBack} foot={run && ways(run, { label: 'Another set', go: again }, STAY.result)}>
       {activity.kind === 'ear' ? (
         <EarTest key={round} drill={activity.drill} {...drill} />
       ) : (
@@ -185,10 +186,12 @@ interface ScreenProps {
   foot?: ReactNode;
   /** The share of a longer task that is done, from 0 to 1. */
   done?: number;
+  /** Which of its steps is on it: each starts at its top, however far the one before was scrolled. */
+  step?: number;
 }
 
 /** A full-screen page for one task at a time. */
-export function Screen({ title, subtitle, onBack, children, foot, done }: ScreenProps) {
+export function Screen({ title, subtitle, onBack, children, foot, done, step }: ScreenProps) {
   useAwake();
   return (
     <div className="screen">
@@ -202,7 +205,9 @@ export function Screen({ title, subtitle, onBack, children, foot, done }: Screen
         </div>
         {done !== undefined && <i className="screen-done" style={{ width: `${100 * done}%` }} />}
       </header>
-      <main className="screen-body">{children}</main>
+      <main className="screen-body" key={step}>
+        {children}
+      </main>
       {foot && <footer className="screen-foot">{foot}</footer>}
     </div>
   );

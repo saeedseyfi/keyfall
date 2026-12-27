@@ -10,12 +10,14 @@ A piano course for the browser, played on the piano you have. It goes from the f
 - **Tests**: marked out of 150, as ABRSM marks a grade: 100 to pass, 120 for a merit, 130 for a distinction, with the weight on pieces, then technique, reading and ear. The last test of a stage covers the whole stage. A test you don’t pass leads straight to practising what lost the most marks, and can be sat again once each of those has been right. If you know a unit already you can sit its test early, and need a distinction to pass.
 - **Lessons**: 50 lessons of short explanations, keys to find, quizzes, ear, rhythm and sight-reading tests, tunes to make up over chords, and pieces. Each lesson teaches skills from the skills map, after the skills they build on, and each piece asks for at most one new thing.
 - **Learning a piece**: a coach takes it in steps: listen, one hand at a time while the music waits for you, hands together, then in time at 60%, 80% and full tempo. While the music waits, rests and long notes still take their time: the beats of a rest are counted, and the next key lights up only when it is due. When a run goes wrong, it takes out the bars with most of the slips and repeats them slowly until they are right three times running. Falling notes help until reading from the staff is taught; after that the keys light up, and the last steps are read from the sheet alone.
+- **Your teacher’s pieces**: paste a piece your teacher set, [written as text](#writing-songs), under Progress > For my teacher. It comes next in today’s practice and in every set after that until it is learned. The coach takes it in a teacher’s steps: hear it and say the notes, play the right hand saying them, then counting, then both hands together. The piece stays on the device with your progress.
 - **Playing for real**: only this and the drills count as proof. You play from a page of music after one bar of clicks, and Keyfall records and turns the pages. It then reads the recording against the music: which notes were right, whether they came in time with one another, where you stopped or went back, the tempo you held, and whether the loud, quiet, short, joined and accented notes came out. The report names the first thing to work on, marks the slips on the music and plays the recording back, which can be saved or sent as a sound file with Keyfall’s reading in it. A good run of a piece has at least 90% of the notes right and 90% in time, at 85% of its tempo or more, with one stop at most. Playing a note value wrong all through, such as half notes held for one beat, is never a good run.
 - **Film and check**: every few days you film one hand from the end of the keyboard, or yourself from the side, for 15 seconds. Keyfall finds the joints in each picture and checks the wrist, knuckles and fingers, or the height of the bench, the distance from the keys, the back and the head. The report shows the first thing to change on a picture from the film. Films stay on the device, and Options can leave them out of practice.
 - **Drills**: find a key, read a note, hear higher from lower, a step from a skip, major from minor, two beats from three or smooth from detached, play back a tune or a rhythm, play a rhythm as written, and sight-read a new piece after a look through it, which in a test lasts 30 seconds. You answer all of them on the piano.
 - **Piano sound**: recordings of a real Steinway grand at three dynamics, pp, mf and ff, so a note's tone changes with how hard it is played. Each recording is tuned to read in tune on a tuner from C1 to C6; above C6 the notes keep a smoothed version of the recorded piano's own stretch tuning, as a tuned piano has.
 - **Progress**: minutes a day, the days running, the skills map with what is proven, the films and the recordings. A missed day spends a streak freeze instead of ending the streak: you start with two and earn one for every seven days in a row, up to three. Options saves a copy of it all, without the recordings, to a file and loads it back, on the same device or another.
-- **For your teacher**: a part of Progress to open at lessons. It sums up the practice since the last lesson and copies it as text, keeps the week's tasks, which show on Today, and lets the teacher sign off what they have heard and mark the skills an app can't judge, such as posture, hand shape, fingering, the balance between the hands and the pedal.
+- **For your teacher**: a part of Progress to open at lessons. It sums up the practice since the last lesson and copies it as text, keeps the week's tasks, which show on Today, takes the pieces the teacher sets, and lets the teacher sign off what they have heard and mark the skills an app can't judge, such as posture, hand shape, fingering, the balance between the hands and the pedal.
+- **C D E or Do Re Mi**: Options has both names for the notes, for the lessons, the drills, the reports and the keys alike, and whether the names show on the keys at all.
 - **Install and offline**: Keyfall installs as an app from the browser (on iPhone and iPad through Share > Add to Home Screen, in Safari on a Mac through File > Add to Dock) and runs offline once it has loaded. Safari erases what a site has saved after seven days without a visit, and an installed app is spared that; it starts with storage of its own, so the card that offers to install Keyfall also saves a copy of the progress to load there. The first video check loads about 20 MB more, which then works offline too. A new version downloads in the background and starts when you choose Update, or the next time you open Keyfall.
 
 ## Your piano
@@ -53,7 +55,7 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 
 | Path | Contents |
 | --- | --- |
-| `src/content` | The skills map, the course, the path with what each unit asks for, the songs, the technique and the drills |
+| `src/content` | The skills map, the course, the path with what each unit asks for, the songs, the technique, the drills and the pieces a teacher set |
 | `src/lib/journey.ts` | The rules of the path: good runs, what is learned and proven, locks, tests, reviews and the day's plan |
 | `src/lib/practice` | The practice session, the coach's steps, what follows a run, and the judges of rhythm, touch and made-up tunes |
 | `src/lib/takes` | Reading a finished recording against the music, and the library of recordings |
@@ -70,7 +72,18 @@ Every pull request runs the same tests and build through `.github/workflows/chec
 
 ## Writing songs
 
-Songs are `SongDef` objects in `src/content/songs.ts`. Each hand is a string of space-separated tokens, or an array of strings for two voices:
+A piece to paste in under Progress > For my teacher looks like this:
+
+```
+Au clair de la lune
+4/4, 90
+R: C4q@1 C4 C4 D4@2 | E4h@3 D4@2 | C4q@1 E4@3 D4@2 D4 | C4w@1
+L: C3w@5 | C3h G2@5 | C3 G2 | C3w
+```
+
+First the title, then the time signature and the tempo in beats a minute, with the key and the beats of an upbeat if it has them, as in `3/4, 100, key G, upbeat 1`. After `R:` come the right hand's notes, and after `L:` the left's. Line breaks don't matter. A piece pasted again under the same title gets the new notes and keeps its progress.
+
+The library's songs are `SongDef` objects in `src/content/songs.ts`, in the same notation. Each hand is a string of space-separated tokens, or an array of strings for two voices:
 
 - Note `C4`, `F#4`, `Bb3`; chord `C4+E4+G4`.
 - Duration letter after the pitch: `w h q e s t` (whole to 32nd), `.` for dotted, as in `G4h.`. Without a letter the previous duration repeats.

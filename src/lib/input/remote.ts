@@ -32,7 +32,8 @@ export class Remote {
       this.playing = !this.alone;
       this.first = e.time;
     }
-    this.last = e.time;
+    // The microphone may tell of a key of a chord after one struck later.
+    this.last = Math.max(this.last, e.time);
   }
 
   /** Whether a key was pressed on its own: true once for each. */

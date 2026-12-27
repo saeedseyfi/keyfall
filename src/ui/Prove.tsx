@@ -2,6 +2,7 @@
 // test showed to need work.
 import { useState } from 'react';
 import { activityById } from '../content/activities';
+import { named } from '../lib/names';
 import { dayKey, store } from '../lib/store';
 import { Do, Screen } from './Do';
 import { GoOn } from './GoOn';
@@ -28,9 +29,9 @@ export function Prove({ items, title, onBack, onDone, then }: Props) {
     <Do
       key={i}
       activity={activity}
-      subtitle={items.length > 1 ? `${title} · ${i + 1} of ${items.length}` : title === activity.title ? undefined : title}
+      subtitle={items.length > 1 ? `${title} · ${i + 1} of ${items.length}` : title === named(activity.title) ? undefined : title}
       onBack={onBack}
-      next={following ? { label: `Next: ${following.title}`, go: () => setI(i + 1) } : { label: then, go: onDone }}
+      next={following ? { label: `Next: ${named(following.title)}`, go: () => setI(i + 1) } : { label: then, go: onDone }}
     />
   );
 }

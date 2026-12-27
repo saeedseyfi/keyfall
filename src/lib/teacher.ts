@@ -4,7 +4,8 @@ import { activityById } from '../content/activities';
 import { lessonById } from '../content/course';
 import { pathOf } from '../content/path';
 import { skillById } from '../content/skills';
-import { ASKED, MARKS, lastLook, learnedOn, provenOn, timesOf } from './journey';
+import { MARKS, askedOf, lastLook, learnedOn, provenOn, timesOf } from './journey';
+import { named } from './names';
 import { dayKey, type Progress } from './store';
 import { checkById } from './video/checks';
 import { VIEWS, VIEW_NAME, type Look, type View } from './video/views';
@@ -71,8 +72,8 @@ export function sinceLastLesson(p: Progress, now = new Date()): SinceLesson {
     lessons,
     played: of(true),
     drills: of(false),
-    learned: ASKED.filter((a) => (learnedOn(p, a.id, a.items) ?? '') >= from).map(({ id, title }) => ({ id, title })),
-    proven: ASKED.filter((a) => (provenOn(p, a.id, a.items) ?? '') >= from).map(({ id, title }) => ({ id, title })),
+    learned: askedOf(p).filter((a) => (learnedOn(p, a.id, a.items) ?? '') >= from).map(({ id, title }) => ({ id, title })),
+    proven: askedOf(p).filter((a) => (provenOn(p, a.id, a.items) ?? '') >= from).map(({ id, title }) => ({ id, title })),
     tests: Object.entries(p.checks)
       .filter(([, c]) => c.on >= from)
       .map(([unit, c]) => ({ unit, title: pathOf(unit)?.unit.title ?? unit, marks: c.marks, passed: !!c.passed })),
@@ -108,11 +109,11 @@ export function summaryText(p: Progress, now = new Date()): string {
     `Keyfall practice since ${shortDate(s.from)}`,
     `Practised on ${s.practised} of ${plural(s.days.length, 'day')}, ${plural(s.minutes, 'minute')} in all.`,
   ];
-  if (s.lessons.length) lines.push(`Lessons finished: ${s.lessons.map((l) => l.title).join(', ')}.`);
-  if (s.played.length) lines.push(`Played: ${s.played.map((x) => `${x.title} (${rightText(x)})`).join(', ')}.`);
-  if (s.learned.length) lines.push(`Learned: ${s.learned.map((x) => x.title).join(', ')}.`);
-  if (s.proven.length) lines.push(`Proven: ${s.proven.map((x) => x.title).join(', ')}.`);
-  for (const x of s.tests) lines.push(`Test on ${x.title}: ${x.marks} of ${MARKS.total}, ${x.passed ? 'passed' : 'not passed yet'}.`);
+  if (s.lessons.length) lines.push(`Lessons finished: ${s.lessons.map((l) => named(l.title)).join(', ')}.`);
+  if (s.played.length) lines.push(`Played: ${s.played.map((x) => `${named(x.title)} (${rightText(x)})`).join(', ')}.`);
+  if (s.learned.length) lines.push(`Learned: ${s.learned.map((x) => named(x.title)).join(', ')}.`);
+  if (s.proven.length) lines.push(`Proven: ${s.proven.map((x) => named(x.title)).join(', ')}.`);
+  for (const x of s.tests) lines.push(`Test on ${named(x.title)}: ${x.marks} of ${MARKS.total}, ${x.passed ? 'passed' : 'not passed yet'}.`);
   for (const f of s.films) lines.push(`On video, ${VIEW_NAME[f.view]}: ${f.text}.`);
   if (t.tasks.length) {
     lines.push('Tasks:');
@@ -120,7 +121,7 @@ export function summaryText(p: Progress, now = new Date()): string {
   }
   const marks = Object.entries(t.marks).flatMap(([id, m]) => {
     const skill = skillById(id);
-    return skill ? [`${skill.title} (${m.level === 'secure' ? 'secure' : 'working on it'})`] : [];
+    return skill ? [`${named(skill.title)} (${m.level === 'secure' ? 'secure' : 'working on it'})`] : [];
   });
   if (marks.length) lines.push(`Marked by the teacher: ${marks.join(', ')}.`);
   return lines.join('\n');

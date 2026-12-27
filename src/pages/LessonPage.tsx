@@ -12,10 +12,11 @@ import { onAnswer } from '../lib/input/answer';
 import { input, type NoteEvent } from '../lib/input/hub';
 import { mic } from '../lib/input/mic';
 import { GOOD_TIMES, countFor, lastLook, lessonStatus, proofStatus, runOfDrill } from '../lib/journey';
+import { named } from '../lib/names';
 import { wayOn } from '../lib/practice/coach';
 import { DEFAULT_CONFIG, windowsFor } from '../lib/practice/session';
 import { back, go } from '../lib/router';
-import { dayKey, recordLesson, recordRun, useProgress, useSettings } from '../lib/store';
+import { dayKey, recordLesson, recordRun, useProgress } from '../lib/store';
 import { faultOf } from '../lib/video/checks';
 import type { View } from '../lib/video/views';
 import { Coach } from '../ui/Coach';
@@ -57,11 +58,11 @@ export function LessonPage({ id }: { id: string }) {
     const needs = status.needs;
     const first =
       needs && 'proof' in needs
-        ? `First get “${needs.proof.title}” right once, playing it for real.`
+        ? `First get “${named(needs.proof.title)}” right once, playing it for real.`
         : needs && 'lesson' in needs
-          ? `It comes after “${needs.lesson.title}”.`
+          ? `It comes after “${named(needs.lesson.title)}”.`
           : needs && 'unit' in needs
-            ? `It opens once you have passed the test of the unit “${needs.unit.unit.title}”.`
+            ? `It opens once you have passed the test of the unit “${named(needs.unit.unit.title)}”.`
             : '';
     return <NotThere what={`This lesson isn’t open yet. ${first}`} onBack={leave} />;
   }
@@ -115,6 +116,8 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
   const stars = useRef(new Map<number, number>());
   const steps = lesson.steps;
   const step = steps[at];
+  const title = named(lesson.title);
+  const inUnit = named(unit.title);
   const last = at + 1 >= steps.length;
 
   const show = (i: number) => {
@@ -142,27 +145,27 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
     const opened = PATH.flatMap((u) => u.proofs).filter((p) => p.after === lesson.id);
     return (
       <Screen
-        title={lesson.title}
-        subtitle={unit.title}
+        title={title}
+        subtitle={inUnit}
         onBack={onBack}
         foot={<Ways way={complete ? 'next' : 'again'} after={STAY.result} next={then} again={complete ? undefined : { label: 'Back to what’s left', go: again }} more={more} />}
       >
         <div className="between">
           <h2>{complete ? 'Lesson done' : 'Not done yet'}</h2>
-          {!complete && <p>“{steps[Math.max(0, undone)].title}” still needs a run that is mostly right.</p>}
+          {!complete && <p>“{named(steps[Math.max(0, undone)].title)}” still needs a run that is mostly right.</p>}
           {complete && (opened.length > 0 || lesson.teaches.length > 0) && (
             <>
               <p>{opened.length ? `Now make it yours: right ${GOOD_TIMES} times, with something else in between.` : 'You covered:'}</p>
               <ul className="done-list">
                 {opened.map((p) => (
                   <li key={p.id}>
-                    <Times status={proofStatus(progress, p)} /> <span>{p.title}</span>
+                    <Times status={proofStatus(progress, p)} /> <span>{named(p.title)}</span>
                   </li>
                 ))}
                 {!opened.length &&
                   lesson.teaches.map((id) => (
                     <li key={id}>
-                      <CheckIcon /> <span>{skillById(id)!.title}</span>
+                      <CheckIcon /> <span>{named(skillById(id)!.title)}</span>
                     </li>
                   ))}
               </ul>
@@ -190,7 +193,7 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
       setDrilled((d) => ({ good, failed: (d?.failed ?? 0) + (good ? 0 : 1) }));
     },
   };
-  const where = `${lesson.title} · ${at + 1} of ${steps.length}`;
+  const where = `${title} · ${at + 1} of ${steps.length}`;
   const onward: Onward = { label: last ? 'Finish the lesson' : 'Next', go: next };
 
   // Sight-reading, and pieces the lesson has played for real, are recorded and read.
@@ -208,9 +211,9 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
       <Coach
         key={at}
         def={step.song}
-        title={lesson.title}
-        subtitle={`${unit.title} · ${at + 1} of ${steps.length}`}
-        stages={[{ id: 'step', title: step.title, tip: step.body, config, guide }]}
+        title={title}
+        subtitle={`${inUnit} · ${at + 1} of ${steps.length}`}
+        stages={[{ id: 'step', title: named(step.title), tip: named(step.body), config, guide }]}
         at={0}
         onStage={() => undefined}
         goal={{ mode: config.mode, hands: config.hands, tempo: config.tempo, guide }}
@@ -232,10 +235,11 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
   };
   return (
     <Screen
-      title={lesson.title}
-      subtitle={`${unit.title} · ${at + 1} of ${steps.length}`}
+      title={title}
+      subtitle={`${inUnit} · ${at + 1} of ${steps.length}`}
       onBack={onBack}
       done={at / steps.length}
+      step={at}
       foot={
         <>
           {(reads || (stepDone && !drills)) && (
@@ -295,32 +299,29 @@ export function LessonRunner({ lesson, unit, onBack, then, more }: RunnerProps) 
 function Asked({ title, beside, children }: { title: string; /** A picture stands beside the words. */ beside?: boolean; children: ReactNode }) {
   return (
     <div className={`step asks ${beside ? 'pictured' : ''}`}>
-      <h2>{title}</h2>
+      <h2>{named(title)}</h2>
       {children}
     </div>
   );
 }
 
 function ReadStep({ step, onFilm }: { step: Extract<Step, { kind: 'read' }>; onFilm: (view: View) => void }) {
-  const settings = useSettings();
   const look = lastLook(useProgress().looks, step.look ?? 'body');
   const keys = step.keys ?? [];
   const [lo, hi] = keys.length ? rangeFor(Math.min(...keys), Math.max(...keys)) : [48, 72];
   const expected = new Map(keys.map((k) => [k, 'R' as const]));
   return (
     <div className={`step ${step.staff || keys.length ? 'pictured' : ''}`}>
-      <h2>{step.title}</h2>
+      <h2>{named(step.title)}</h2>
       {step.body.map((t, i) => (
-        <p key={i}>{t}</p>
+        <p key={i}>{named(t)}</p>
       ))}
       {step.staff && (
         <div className="figure">
           <MiniStaff clef={step.staff.clef} notes={miniNotes(step.staff.notes)} keyFifths={step.staff.keyFifths} height={130} label="Notes on a staff" />
         </div>
       )}
-      {keys.length > 0 && (
-        <Keyboard lo={lo} hi={hi} expected={expected} labels={settings.labels === 'solfege' ? 'solfege' : 'letters'} className="lesson-keys" />
-      )}
+      {keys.length > 0 && <Keyboard lo={lo} hi={hi} expected={expected} labels className="lesson-keys" />}
       {step.look && look?.on === dayKey() && <p>Filmed today. {look.fix.length ? `To change: ${faultOf(look.fix[0])?.title.toLowerCase()}.` : 'It all looks right.'}</p>}
       {step.look && (
         <button className="btn" onClick={() => onFilm(step.look!)}>
@@ -334,7 +335,7 @@ function ReadStep({ step, onFilm }: { step: Extract<Step, { kind: 'read' }>; onF
 function FindStep({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone: () => void }) {
   return (
     <Asked title={step.title}>
-      <p>{step.body}</p>
+      <p>{named(step.body)}</p>
       <Listening>
         <Find step={step} onDone={onDone} />
       </Listening>
@@ -357,7 +358,7 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
     let got: number[] = [];
     let complete = false;
     // Listening for several keys at once would find one of them in many others.
-    const listen = () => mic.setExpected(step.chord ? step.targets : step.ordered ? step.targets.slice(got.length, got.length + 1) : []);
+    const listen = () => (step.chord ? mic.setExpected(step.targets, step.targets) : mic.setExpected(step.ordered ? step.targets.slice(got.length, got.length + 1) : []));
     listen();
     const show = (midi: number, kind: 'good' | 'bad') => {
       setFlash(new Map([[midi, kind]]));
@@ -441,7 +442,7 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
           </button>
         )}
       </div>
-      <Keyboard lo={FIND_RANGE[0]} hi={FIND_RANGE[1]} expected={expected} flash={flash} labels="none" className="lesson-keys" />
+      <Keyboard lo={FIND_RANGE[0]} hi={FIND_RANGE[1]} expected={expected} flash={flash} className="lesson-keys" />
     </>
   );
 }
@@ -453,7 +454,7 @@ function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onD
   const [opened] = useState(() => performance.now() + 700);
   return (
     <Asked title={step.title} beside={!!step.staff}>
-      <p>{step.question}</p>
+      <p>{named(step.question)}</p>
       {step.staff && (
         <div className="figure">
           <MiniStaff clef={step.staff.clef} notes={miniNotes(step.staff.notes)} keyFifths={step.staff.keyFifths} height={130} label="The notes in the question" />
@@ -470,7 +471,7 @@ function QuizStep({ step, onDone }: { step: Extract<Step, { kind: 'quiz' }>; onD
           setRight(true);
           onDone();
         }}
-        said={right ? step.explain : wrong.length ? 'Not quite. Try another answer.' : undefined}
+        said={right ? named(step.explain) : wrong.length ? 'Not quite. Try another answer.' : undefined}
       />
     </Asked>
   );

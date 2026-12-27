@@ -3,7 +3,7 @@
 import { MOMENT_MS } from './answer';
 import { input } from './hub';
 
-const LETTER: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const KEY: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, Do: 0, Re: 2, Mi: 4, Fa: 5, Sol: 7, La: 9, Si: 11 };
 const IN_TURN = ['C', 'D', 'E', 'F'];
 
 export interface AnswerKeys {
@@ -16,13 +16,13 @@ export interface AnswerKeys {
 /** The key that gives each answer, in any octave. */
 export function keysFor(options: string[]): AnswerKeys {
   const own = options.map((o) => {
-    const [, letter, sign] = o.match(/^([A-G])([♯♭]?)(?: (?:major|minor))?$/) ?? [];
-    return letter ? (LETTER[letter] + (sign === '♯' ? 1 : sign === '♭' ? 11 : 0)) % 12 : null;
+    const [, name, sign] = o.match(/^([A-G]|Do|Re|Mi|Fa|Sol|La|Si)([♯♭]?)(?: (?:major|minor))?$/) ?? [];
+    return name ? (KEY[name] + (sign === '♯' ? 1 : sign === '♭' ? 11 : 0)) % 12 : null;
   });
   const named = own.filter((k) => k !== null);
   if (named.length && new Set(named).size === named.length) return { keys: own, names: null };
   const names = options.map((_, i) => IN_TURN[i] ?? '');
-  return { keys: names.map((n) => LETTER[n] ?? null), names };
+  return { keys: names.map((n) => KEY[n] ?? null), names };
 }
 
 /**

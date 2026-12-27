@@ -2,10 +2,12 @@
 // hands on the piano. After a run it goes on by itself: to the next stage, to the bars that
 // went wrong, slowly until they are right three times running, or to the whole once more.
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ownById } from '../content/own';
 import { MOST_PASSES, MOST_TRIES, RIGHT_RUNNING, afterPass, barsText, loopOf, nextFor, slowerThan, stagesFor, startDrill, type Drill, type Stage } from '../lib/practice/coach';
 import { scoreOf } from '../lib/music/parse';
 import type { Score, SongDef } from '../lib/music/score';
 import type { Goal, RunResult, SessionConfig, Windows } from '../lib/practice/session';
+import { named } from '../lib/names';
 import { lessonsDone, saveStage, store, useProgress } from '../lib/store';
 import { STAY, Ways, type Onward } from './GoOn';
 import { Dots } from './Icons';
@@ -272,7 +274,7 @@ interface PieceProps extends Pick<CoachProps, 'rest'>, Partial<Pick<CoachProps, 
   onReady: () => void;
 }
 
-const stagesOf = (def: SongDef) => stagesFor(scoreOf(def), !!lessonsDone(store.progress)['from-staff']);
+const stagesOf = (def: SongDef) => stagesFor(scoreOf(def), !!lessonsDone(store.progress)['from-staff'], !!ownById(def.id));
 
 /** Whether the player has come through every stage of a piece, so that it's time to play it for real. */
 export const isCoached = (id: string, def: SongDef) => (store.progress.stages[id] ?? 0) >= stagesOf(def).length;
@@ -284,7 +286,7 @@ export function PieceCoach({ id, def, bars, onBack, onReady, readyLabel = 'Play 
   return (
     <Coach
       def={def}
-      title={def.title}
+      title={named(def.title)}
       subtitle={def.composer || undefined}
       stages={stages}
       // Learned before, it starts from the last stage: up to tempo from the sheet.

@@ -2,7 +2,7 @@
 // take: what was missed or played wrong, what came early or late, where the player stopped or
 // went back, and a cursor that follows the recording.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { keyName } from '../lib/music/theory';
+import { noteName } from '../lib/names';
 import type { Score, ScoreNote } from '../lib/music/score';
 import type { Reading } from '../lib/takes/judge';
 import { BAR_GAP, type StaffLayout } from '../lib/notation/layout';
@@ -129,7 +129,7 @@ function Names({ sys, score }: { sys: System; score: Score }) {
           .filter((n) => n.hand === staff.hand && inside(sys, n.start))
           .map((n) => (
             <text key={n.id} className="note-name" x={xOf(sys, n.start)} y={y}>
-              {keyName(n.midi, 'letters', score.keyFifths)}
+              {noteName(n.midi, score.keyFifths)}
             </text>
           ));
       })}
@@ -172,7 +172,7 @@ function Marks({ sys, score, reading, verdicts, top }: { sys: System; score: Sco
                 <circle cx={at.x} cy={at.y} r={1.05 * sp} />
                 {v.verdict === 'wrong' && (
                   <text x={at.x} y={y}>
-                    {keyName(v.played!, 'letters', score.keyFifths)}
+                    {noteName(v.played!, score.keyFifths)}
                   </text>
                 )}
               </g>

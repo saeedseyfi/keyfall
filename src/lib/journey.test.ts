@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../content/course';
+import { readPiece, setOwn } from '../content/own';
 import { PATH, pathOf } from '../content/path';
 import { skillById } from '../content/skills';
 import {
@@ -18,6 +19,7 @@ import {
   proofStatus,
   runOfDrill,
   runOfTake,
+  setStatus,
   sitTest,
   skillState,
   testOf,
@@ -25,8 +27,10 @@ import {
   toMend,
   unitStatus,
   withMore,
+  withPiece,
   withRun,
   withVisit,
+  withoutPiece,
   type Block,
   type CheckItem,
   type DayPlan,
@@ -303,6 +307,55 @@ describe('today', () => {
     expect(keepPlan(plan, s, at, 19)).toBe(plan);
     expect(ids(withMore(plan, s, at).blocks).slice(3)).toEqual(['prove-white-keys~3']);
     expect(keepPlan(plan, s, { ...at, today: day(1) }, 0).on).toBe(day(1));
+  });
+
+  it('puts the pieces the teacher set after the warm-up, one in every set until it is learned, then brings them back', () => {
+    const pieces = ['One', 'Two'].map((title) => {
+      const r = readPiece(`${title}\nR: C4q D4 E4h`);
+      if ('problem' in r) throw new Error(r.problem);
+      return r.piece;
+    });
+    setOwn(pieces);
+    const [one, two] = pieces.map((p) => `piece-${p.id}`);
+    let s: JourneyState = { ...again(finish(finish(empty(), 'find-c'), 'white-keys'), 'keys-white', day(0)), teacher: { pieces: [pieces[0]] } };
+    s = withVisit(s, 'something else', day(0));
+    const at = { today: day(0), minutes: 20, film: false };
+    expect(ids(planDay(s, at))).toEqual(['prove-white-keys', one, 'lesson-beat']);
+    // With no time for both, they take turns.
+    s = { ...s, teacher: { pieces } };
+    const sets = [1, 2, 3].map((set) => ids(planDay(s, { ...at, set })).map((id) => id.replace(/~\d$/, '')));
+    for (const x of sets) expect(x.filter((id) => id === one || id === two).length).toBe(1);
+    expect(sets[1]).toContain(sets[0].includes(one) ? two : one);
+    expect(sets[2]).toEqual(sets[0]);
+    expect(ids(planDay(s, { ...at, minutes: 45 }))).toEqual(expect.arrayContaining([one, two, 'lesson-beat']));
+    // Learned like any other piece, it comes back for review.
+    const { id } = pieces[0];
+    s = { ...s, teacher: { pieces: [pieces[0]] } };
+    for (let i = 0; i < GOOD_TIMES; i++) s = again(s, id, day(0));
+    expect(setStatus(s, id)).toMatchObject({ state: 'learned', times: GOOD_TIMES, due: day(1) });
+    expect(s.learned?.[id]).toBe(day(0));
+    expect(ids(planDay(s, at)).some((b) => b.includes(id))).toBe(false);
+    expect(ids(planDay(s, { ...at, today: day(1), minutes: 45 }))).toContain(`review-${id}`);
+    setOwn([]);
+  });
+
+  it('puts a piece just set next in the day’s plan, and takes it out again', () => {
+    const plan: DayPlan = {
+      on: day(0),
+      blocks: [
+        { id: 'piece-p', kind: 'piece', piece: 'p', minutes: 8, done: true },
+        { id: 'lesson-beat', kind: 'lesson', lesson: 'beat', minutes: 8 },
+        { id: 'review-p', kind: 'prove', title: 'P', items: ['p'], minutes: 3 },
+      ],
+    };
+    const set = withPiece(plan, 'p');
+    expect(set.blocks.map((b) => [b.kind, !!b.done])).toEqual([['piece', true], ['piece', false], ['lesson', false]]);
+    expect(new Set(ids(set.blocks)).size).toBe(3);
+    expect(ids(withoutPiece(set, 'p').blocks)).toEqual(['lesson-beat']);
+    // After the day's practice it comes last, in the set just done.
+    const done = withPiece({ ...allDone(plan), blocks: allDone(plan).blocks.map((b) => ({ ...b, set: 2 })) }, 'q');
+    expect(done.blocks.at(-1)).toMatchObject({ kind: 'piece', piece: 'q', set: 2 });
+    expect(done.blocks.filter((b) => !b.done).length).toBe(1);
   });
 
   const look = (n: number, view: View, fix: string[] = []): Look => ({ on: day(n), view, good: [], fix });

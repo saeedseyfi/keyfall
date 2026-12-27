@@ -69,6 +69,13 @@ export interface Score {
   marks: Mark[];
 }
 
+/** Beat length of a metronome click for a time signature. */
+export function clickUnit(time: [number, number]): number {
+  const [num, den] = time;
+  if (den === 8) return num % 3 === 0 && num > 3 ? 1.5 : 0.5;
+  return 4 / den;
+}
+
 export type Level = 1 | 2 | 3 | 4 | 5;
 
 /**

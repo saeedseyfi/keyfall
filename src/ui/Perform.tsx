@@ -11,8 +11,9 @@ import { input } from '../lib/input/hub';
 import { mic } from '../lib/input/mic';
 import type { Run } from '../lib/journey';
 import { scoreOf } from '../lib/music/parse';
-import type { Score, SongDef } from '../lib/music/score';
-import { clickUnit, type TakeNote } from '../lib/practice/session';
+import { clickUnit, type Score, type SongDef } from '../lib/music/score';
+import { named } from '../lib/names';
+import type { TakeNote } from '../lib/practice/session';
 import { lessonsDone, markActivity, store, useSettings } from '../lib/store';
 import { chordsOf } from '../lib/takes/follow';
 import { Ear } from '../lib/takes/hear';
@@ -233,7 +234,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
           <CloseIcon />
         </button>
         <div className="practice-title">
-          <h1>{title}</h1>
+          <h1>{named(title)}</h1>
           <p>{subtitle ?? `For real, at ${beats} beats a minute`}</p>
         </div>
       </header>
@@ -241,7 +242,8 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
         <Listening>
           {phase === 'done' && take ? (
             <>
-              <div className="perform-page">
+              {/* A page of its own: the music's may be scrolled to its end. */}
+              <div className="perform-page" key="report">
                 <TakeReport take={take} outcome={outcome?.(take.run)} once={once} />
               </div>
               <footer className="perform-foot done">{ways(take.run, begin, once ? null : adviceFor(score, take.reading, bpm, sort))}</footer>

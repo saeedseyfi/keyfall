@@ -6,6 +6,7 @@ import { playSounds } from '../../lib/audio/sounds';
 import { onAnswer } from '../../lib/input/answer';
 import { mic } from '../../lib/input/mic';
 import { KEYS, degreeMidi, playbackItem, type PlaybackSpec } from '../../lib/music/generate';
+import { named } from '../../lib/names';
 import { markActivity } from '../../lib/store';
 import { rangeFor } from '../geometry';
 import { PlayIcon } from '../Icons';
@@ -119,7 +120,7 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome }: { spec: Playb
   return (
     <div className="drill beside">
       <Question at={set.at} count={count}>
-        In {KEYS[item.key].label}: hear the chord and the tune, then play the tune on your piano. It has {item.notes.length} notes.
+        In {named(KEYS[item.key].label)}: hear the chord and the tune, then play the tune on your piano. It has {item.notes.length} notes.
       </Question>
       <div className="row">
         <button className="btn" onClick={play} disabled={done}>
@@ -139,7 +140,7 @@ export function PlaybackTest({ spec, count = 4, onDone, outcome }: { spec: Playb
       <p className={`feedback ${done ? 'good' : ''}`} aria-live="polite">
         {done ? (misses ? 'Got it.' : 'Right first time.') : slipped ? 'Not that one. Start again from the first note.' : '\u00a0'}
       </p>
-      <Keyboard lo={lo} hi={hi} expected={expected} flash={flash} labels="none" className="lesson-keys main" />
+      <Keyboard lo={lo} hi={hi} expected={expected} flash={flash} className="lesson-keys main" />
     </div>
   );
 }

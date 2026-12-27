@@ -2,7 +2,8 @@
 // right.
 import { activityById } from '../content/activities';
 import { PATH } from '../content/path';
-import { GOOD_DAYS, GOOD_TIMES, currentUnit, pieceStatus, proofStatus, type ProofStatus, type Run } from '../lib/journey';
+import { GOOD_DAYS, GOOD_TIMES, currentUnit, pieceStatus, proofStatus, setStatus, type ProofStatus, type Run } from '../lib/journey';
+import { named } from '../lib/names';
 import { useProgress, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
 import { Dots } from './Icons';
@@ -15,6 +16,8 @@ export interface Purpose {
 
 /** The proof or piece an activity shows, from the current unit where it has one there. */
 export function purposeOf(p: Progress, activity: string): Purpose | null {
+  const set = p.teacher.pieces.find((x) => x.id === activity);
+  if (set) return { title: set.title, items: [activity], status: setStatus(p, activity) };
   const now = currentUnit(p);
   const units = now ? [now, ...PATH.filter((u) => u !== now)] : PATH;
   for (const u of units) {
@@ -35,8 +38,9 @@ export function Times({ status }: { status?: ProofStatus }) {
 export function Outcome({ activity, run, repeat }: { activity: string; run: Run; repeat?: boolean }) {
   const purpose = purposeOf(useProgress(), activity);
   if (!purpose) return null;
-  const { title, status } = purpose;
-  const more = status.left.filter((i) => i !== activity).map((i) => activityById(i)?.title ?? i);
+  const { status } = purpose;
+  const title = named(purpose.title);
+  const more = status.left.filter((i) => i !== activity).map((i) => named(activityById(i)?.title ?? i));
   let text: string;
   if (status.state === 'proven') text = run.good ? `${title}: proven. It comes back on ${shortDate(status.due!)}.` : `${title} was proven. Bring it back before it slips.`;
   else if (status.state === 'learned')

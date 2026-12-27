@@ -2,11 +2,13 @@ import { activityById } from '../content/activities';
 import type { Lesson } from '../content/course';
 import { BEYOND, PATH, type Proof, type UnitPath } from '../content/path';
 import { STAGES } from '../content/skills';
+import { named } from '../lib/names';
 import { GOOD_DAYS, GOOD_TIMES, MARKS, currentUnit, gradeOf, isLearned, lessonStatus, pieceStatus, proofStatus, toMend, unitStatus, type ProofStatus } from '../lib/journey';
-import { dayKey, useProgress, type Progress } from '../lib/store';
+import { useProgress, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
 import { CheckIcon, LockIcon } from '../ui/Icons';
 import { Times } from '../ui/Outcome';
+import { Row, stateText } from '../ui/Row';
 
 export function Path() {
   const progress = useProgress();
@@ -36,7 +38,7 @@ export function Path() {
         <ul className="path-list">
           {BEYOND.map((id) => (
             <li key={id}>
-              <Row href={now ? undefined : `#play-${id}`} title={activityById(id)!.title} note={now ? 'Opens at the end of the path' : 'A piece to grow into'} mark={now ? 'locked' : 'open'} />
+              <Row href={now ? undefined : `#play-${id}`} title={named(activityById(id)!.title)} note={now ? 'Opens at the end of the path' : 'A piece to grow into'} mark={now ? 'locked' : 'open'} />
             </li>
           ))}
         </ul>
@@ -60,7 +62,7 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
       <summary>
         <span className="unit-num">{s.state === 'passed' ? <CheckIcon /> : s.state === 'locked' ? <LockIcon /> : n}</span>
         <span className="lesson-text">
-          <span className="unit-title">{u.unit.title}</span>
+          <span className="unit-title">{named(u.unit.title)}</span>
           <span className="muted">{line}</span>
         </span>
       </summary>
@@ -88,7 +90,7 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
                 <li key={id}>
                   <Row
                     href={shut ? undefined : `#play-${id}`}
-                    title={song.title}
+                    title={named(song.title)}
                     note={shut ? `Opens with ${title(u, u.piecesAfter)}` : stateText(st)}
                     mark={shut ? 'locked' : isLearned(st) ? 'done' : 'open'}
                     aside={shut ? undefined : <Times status={st} />}
@@ -103,7 +105,7 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
         <div className="unit-test">
           <p>
             {mend.length
-              ? `Your last test: ${check.marks} of ${MARKS.total}. Get ${mend.map((id) => `“${activityById(id)?.title ?? id}”`).join(', ')} right, then sit it again.`
+              ? `Your last test: ${check.marks} of ${MARKS.total}. Get ${mend.map((id) => `“${named(activityById(id)?.title ?? id)}”`).join(', ')} right, then sit it again.`
               : s.state === 'ready'
                 ? 'Everything here is learned. The test decides.'
                 : 'Know all this already? Sit the test now. With a distinction the next unit opens at once.'}
@@ -117,28 +119,20 @@ function UnitCard({ u, n, progress, now }: { u: UnitPath; n: number; progress: P
   );
 }
 
-const title = (u: UnitPath, lesson: string) => `“${u.unit.lessons.find((l) => l.id === lesson)!.title}”`;
-
-function stateText(s: ProofStatus): string {
-  if (s.signed) return `Signed off by your teacher ${shortDate(s.signed)}`;
-  if (isLearned(s)) return `${s.state === 'proven' ? 'Proven' : 'Learned'} · ${s.due! > dayKey() ? `comes back ${shortDate(s.due!)}` : 'due for review'}`;
-  if (s.times >= GOOD_TIMES) return `${s.left.length} still to get right`;
-  return s.times ? `Right ${s.times} of ${GOOD_TIMES} times` : 'Not played right yet';
-}
+const title = (u: UnitPath, lesson: string) => `“${named(u.unit.lessons.find((l) => l.id === lesson)!.title)}”`;
 
 function LessonRow({ lesson, progress }: { lesson: Lesson; progress: Progress }) {
   const s = lessonStatus(progress, lesson);
   const needs = s.needs;
-  const why = !needs
-    ? lesson.summary
-    : 'lesson' in needs
-      ? `After “${needs.lesson.title}”`
-      : 'proof' in needs
-        ? `First get “${needs.proof.title}” right once`
-        : lesson.summary;
+  const why =
+    needs && 'lesson' in needs
+      ? `After “${named(needs.lesson.title)}”`
+      : needs && 'proof' in needs
+        ? `First get “${named(needs.proof.title)}” right once`
+        : named(lesson.summary);
   return (
     <li>
-      <Row href={s.state === 'locked' ? undefined : `#lesson-${lesson.id}`} title={lesson.title} note={why} mark={s.state === 'done' ? 'done' : s.state === 'open' ? 'next' : 'locked'} />
+      <Row href={s.state === 'locked' ? undefined : `#lesson-${lesson.id}`} title={named(lesson.title)} note={why} mark={s.state === 'done' ? 'done' : s.state === 'open' ? 'next' : 'locked'} />
     </li>
   );
 }
@@ -152,7 +146,7 @@ function ProofRow({ proof, progress, status, shut, u }: { proof: Proof; progress
     <li>
       <Row
         href={waiting ? undefined : `#do-${next}`}
-        title={proof.title}
+        title={named(proof.title)}
         note={waiting ? `Opens with ${title(u, proof.after)}` : stateText(status)}
         mark={waiting ? 'locked' : isLearned(status) ? 'done' : 'open'}
         aside={waiting ? undefined : <Times status={status} />}
@@ -163,7 +157,7 @@ function ProofRow({ proof, progress, status, shut, u }: { proof: Proof; progress
             <li key={id}>
               <a className={`chip ${good(id) ? 'good' : ''}`} href={`#do-${id}`}>
                 {good(id) && <CheckIcon />}
-                {activityById(id)!.title}
+                {named(activityById(id)!.title)}
                 {good(id) && <span className="sr-only"> (played right)</span>}
               </a>
             </li>
@@ -171,29 +165,5 @@ function ProofRow({ proof, progress, status, shut, u }: { proof: Proof; progress
         </ul>
       )}
     </li>
-  );
-}
-
-type Mark = 'done' | 'next' | 'open' | 'locked';
-
-function Row({ href, title, note, mark, aside }: { href?: string; title: string; note?: string; mark: Mark; aside?: React.ReactNode }) {
-  const body = (
-    <>
-      <span className="lesson-mark" aria-hidden="true">
-        {mark === 'done' ? <CheckIcon /> : mark === 'locked' ? <LockIcon /> : null}
-      </span>
-      <span className="lesson-text">
-        <span className="lesson-title">{title}</span>
-        {note && <span className="muted">{note}</span>}
-      </span>
-      {aside}
-    </>
-  );
-  return href ? (
-    <a className={`lesson-row ${mark}`} href={href}>
-      {body}
-    </a>
-  ) : (
-    <span className={`lesson-row ${mark}`}>{body}</span>
   );
 }

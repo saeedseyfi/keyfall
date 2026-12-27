@@ -12,13 +12,20 @@
 //    to the millisecond, so attacks close to each other count as one: the first key would
 //    otherwise be compared with itself when the second is struck, and be lost. A key that
 //    already sounds goes down again only when it grew at the latest attack, or a new note
-//    among its partials would strike it too.
-// 4. A key is reported as sure, so that it may count as a wrong note, only when it scored
+//    among its partials would strike it too. An attack counts once: no key goes down twice
+//    at it, and none that is asked for only after another answered it, or a chord's
+//    ringing would pass for the note that follows.
+// 4. The keys of a chord asked for wait for more audio, as they can't be told from their
+//    neighbours at once, and may go down for a while after the attack has left the frame,
+//    when a low chord is clearest. One that lies on the first partials of another, an
+//    octave above it for one, can't be told from them even then: it is taken as struck
+//    with the rest of the chord, unless a key that isn't in it was struck too.
+// 5. A key is reported as sure, so that it may count as a wrong note, only when it scored
 //    clear of its threshold and close to the strongest key of its frame, has its
 //    fundamental, and is not a partial of another key that is sounding or expected.
 // Pure: no Web Audio, so it is unit tested with synthetic tones and benchmarked on real
 // recordings (bench/).
-import { Comb, related } from './comb';
+import { Comb, related, UNDERTONES } from './comb';
 import { SpectrumAnalyzer } from './fft';
 
 /** Samples per analysis frame. */
@@ -37,6 +44,10 @@ const BACKGROUND_RISE_DB = 2;
 /** For this long after a key, what rings on isn't taken for a background still unknown. */
 const RING_MS = 1000;
 const RELEASE_FRAMES = 4;
+/** Strikes less than this apart are one: its keys belong together, and none is struck twice. */
+const TOGETHER_MS = 100;
+/** Frames in a row a key of a chord asked for must be picked to go down. */
+const CHORD_FRAMES = 2;
 /** How much an attack must raise a key's score to count as a press. */
 const RISE = 1.6;
 /** How far over the threshold for unexpected keys a key must score to be clear. */
@@ -63,8 +74,16 @@ export interface DetectorTuning {
   expectedBoost: number;
   expectedEase: number;
   expectedShare: number;
+  /** Samples after an attack that a key of a chord asked for needs before it goes down; 0 for no more than any other. */
+  chordLength: number;
+  /** An expected key isn't picked where one within a tone that isn't expected scores more than this many times as much; 0 for no such test. */
+  neighbourEdge: number;
   /** Expected keys face the tests other keys do once an unexpected one is struck that scores this share of the strongest of them without their partials; 0 for never. */
   strangerShare: number;
+  /** For how long after an attack a key of the chord asked for may go down, in ms, even once the attack has left the frame; 0 for no longer than any other. */
+  lateMs: number;
+  /** A key on the first partials of another of the chord asked for goes down with the rest, unless one that isn't in it was struck that scores this share of the strongest; 0 for never. */
+  doubledShare: number;
   /** Frames in a row a key that is not expected must be picked before it goes down. */
   confirmFrames: number;
   /** How far over the threshold for unexpected keys a key must score to be sure. */
@@ -86,7 +105,11 @@ export const DEFAULT_TUNING: DetectorTuning = {
   expectedBoost: 1.5,
   expectedEase: 0.6,
   expectedShare: 0.08,
+  chordLength: 6144,
+  neighbourEdge: 1,
   strangerShare: 0.5,
+  lateMs: 330,
+  doubledShare: 0.2,
   confirmFrames: 2,
   sureMargin: 1,
   sureFundamental: 0.3,
@@ -103,6 +126,8 @@ export interface DetectorOptions {
 
 export interface Detection {
   on: number[];
+  /** When each key in `on` was struck, in ms. */
+  at: number[];
   off: number[];
   /** Keys in `on` heard clearly enough to count even when they were not expected. */
   sure: number[];
@@ -110,6 +135,14 @@ export interface Detection {
   strong: number[];
   /** Keys in `on` that stand far out from the room: voices and knocks seldom do. */
   clear: number[];
+}
+
+interface Attack {
+  /** When it was, in ms. */
+  at: number;
+  /** The scores before it, and how many samples they were taken over. */
+  raw: Float32Array;
+  length: number;
 }
 
 /** The value that a share of the values lie below. */
@@ -140,12 +173,23 @@ export class PitchDetector {
   /** Scores before the attacks that belong together, and up to the latest of them. */
   private beforeRaw: Float32Array;
   private latestRaw: Float32Array;
+  /** The attacks of the last moments, the oldest first. */
+  private attacks: Attack[] = [];
   private sal: Float32Array;
   private floor: Float32Array;
   private active: Uint8Array;
   private absent: Uint8Array;
   private pending: Uint8Array;
+  /** Frames in a row each key of the chord asked for has been picked without going down. */
+  private waited: Uint8Array;
+  /** When each key last went down, and the attack it went down at. */
   private lastOn: Float64Array;
+  private struckAt: Float64Array;
+  /** Whether each key was asked for in the last frame, and the last attack answered by the time it first was. */
+  private asked: Uint8Array;
+  private since: Float64Array;
+  /** The last attack at which a key asked for went down. */
+  private answered = -Infinity;
   /** When last picked: score over the threshold for unexpected keys, fundamental over upper partials, and score over the frame's strongest. */
   private margin: Float32Array;
   private fund: Float32Array;
@@ -153,6 +197,7 @@ export class PitchDetector {
   private frames = 0;
   /** Whether the last frame began with digital silence, as a microphone's first ones do. */
   private opened = true;
+  private readonly rate: number;
   /** The room's background without its rumble: the median block energy of quiet frames, quick to fall and slow to rise. */
   private background = 0;
   private lastT = 0;
@@ -164,6 +209,7 @@ export class PitchDetector {
     this.hi = opts.hi ?? 96;
     this.fftSize = opts.fftSize ?? FFT_SIZE;
     this.tuning = { ...DEFAULT_TUNING, ...opts.tuning };
+    this.rate = opts.sampleRate;
     this.fft = new SpectrumAnalyzer(this.fftSize);
     this.comb = new Comb(opts.sampleRate, this.fftSize, this.lo, this.hi);
     this.minLength = this.comb.keys.map((k) => (k.freq < 87 ? 2 * MIN_LENGTH : k.freq < 131 ? 1.5 * MIN_LENGTH : MIN_LENGTH));
@@ -184,7 +230,11 @@ export class PitchDetector {
     this.active = new Uint8Array(n);
     this.absent = new Uint8Array(n);
     this.pending = new Uint8Array(n);
+    this.waited = new Uint8Array(n);
     this.lastOn = new Float64Array(n).fill(-1e9);
+    this.struckAt = new Float64Array(n).fill(-1e9);
+    this.asked = new Uint8Array(n);
+    this.since = new Float64Array(n).fill(-1e9);
     this.margin = new Float32Array(n);
     this.fund = new Float32Array(n);
     this.share = new Float32Array(n);
@@ -195,11 +245,17 @@ export class PitchDetector {
     this.active.fill(0);
     this.absent.fill(0);
     this.pending.fill(0);
+    this.waited.fill(0);
     this.lastOn.fill(-1e9);
+    this.struckAt.fill(-1e9);
+    this.asked.fill(0);
+    this.since.fill(-1e9);
+    this.answered = -Infinity;
     this.frames = 0;
     this.opened = true;
     this.background = 0;
     this.lastKey = -Infinity;
+    this.attacks = [];
   }
 
   /**
@@ -247,6 +303,25 @@ export class PitchDetector {
     return { start, before: attackSpread > 0 && before >= MIN_BEFORE ? before : start };
   }
 
+  /** Whether the sound from `start` on rises over what the frame begins with, up to `before`, as a key must over the room: its noise seldom does. */
+  private standsOut(start: number, before: number): boolean {
+    const after = this.clearEnergy.subarray(start / BLOCK);
+    return after.reduce((sum, e) => sum + e, 0) / after.length > this.tuning.onsetAbove * quantile(this.clearEnergy.subarray(0, before / BLOCK), 0.5);
+  }
+
+  /** Remembers an attack at `at` with the scores before it, from the frame with the most audio before it, and forgets those long gone. */
+  private remember(at: number, length: number, t: number) {
+    const { attackSpread, lateMs } = this.tuning;
+    const spread = (1000 * attackSpread) / this.rate;
+    this.attacks = this.attacks.filter((a) => t - a.at < lateMs);
+    const same = this.attacks.find((a) => Math.abs(at - a.at) < spread);
+    if (!same) this.attacks.push({ at, length, raw: this.beforeRaw.slice() });
+    else if (length > same.length) {
+      same.length = length;
+      same.raw.set(this.beforeRaw);
+    }
+  }
+
   /** Scores every key on the audio of `length` samples that ends at `end`, or on what there is of it; false when that is too little. */
   private scoreUpTo(frame: Float32Array, end: number, length: number, scores: Float32Array): boolean {
     const n = Math.min(length, end);
@@ -273,13 +348,15 @@ export class PitchDetector {
    * @param frame the latest fftSize samples
    * @param expected keys the player should be playing now; detected more eagerly
    * @param now time in ms (defaults to 60 frames a second)
+   * @param chord those of the expected keys that are to be struck together
    */
-  process(frame: Float32Array, expected?: ReadonlySet<number>, now?: number): Detection {
+  process(frame: Float32Array, expected?: ReadonlySet<number>, now?: number, chord?: ReadonlySet<number>): Detection {
     const n = this.comb.keys.length;
     const N = this.fftSize;
     const t = now ?? this.frames * (1000 / 60);
     this.frames++;
     const on: number[] = [];
+    const at: number[] = [];
     const off: number[] = [];
     const sure: number[] = [];
     const strong: number[] = [];
@@ -290,10 +367,13 @@ export class PitchDetector {
     const start = attack?.start ?? 0;
     const length = N - start;
     // Too little of a new attack to analyse yet: leave every key as it is for now.
-    if (length < MIN_LENGTH) return { on, off, sure, strong, clear };
+    if (length < MIN_LENGTH) return { on, at, off, sure, strong, clear };
 
     const fromRest = attack !== null && this.scoreUpTo(frame, attack.before, length, this.beforeRaw);
     const again = attack !== null && this.scoreUpTo(frame, start, length, this.latestRaw);
+    const timeOf = (sample: number) => t - (1000 * (N - sample)) / this.rate;
+    const [firstAt, latestAt] = attack ? [timeOf(attack.before), timeOf(start)] : [t, t];
+    if (attack && fromRest && this.tuning.lateMs) this.remember(firstAt, Math.min(length, attack.before), t);
     this.comb.setLength(length);
     this.fft.magnitudes(frame, start, N, this.mags);
     this.comb.measure(this.mags, this.raw);
@@ -301,26 +381,37 @@ export class PitchDetector {
     for (let b = start / BLOCK; b < this.energy.length; b++) energy += this.energy[b];
     const level = Math.sqrt((energy * BLOCK) / length);
 
-    // A key's floor starts at its first score. Out of digital silence that may be a note's own,
-    // which would hide it, so until there is sound before it, and for as long as it sounds,
-    // its floor is what the keys that aren't played score.
+    const grew = (i: number, before: Float32Array) => this.raw[i] > RISE * Math.max(before[i], 1e-9);
+    // A key's floor starts at its first score. When the microphone starts, or out of digital
+    // silence, that may be a note's own, which would hide it. So where a key has just been struck,
+    // its floor is what it scored before, and until there is sound before it, and for as long as
+    // it sounds or waits with its chord, what the keys that aren't played score.
     const opening = this.energy[0] === 0;
     const starts = opening || this.opened;
     this.opened = opening;
     const idle = starts ? quantile(this.raw, 0.25) : 0;
+    const struck = starts && fromRest && this.standsOut(start, attack!.before);
+    const first = (i: number): number => {
+      if (opening || this.active[i] || this.waited[i]) return idle;
+      return struck && grew(i, this.beforeRaw) ? Math.max(idle, this.beforeRaw[i]) : Infinity;
+    };
     for (let i = 0; i < n; i++) {
       const s = this.raw[i];
       const f = this.floor[i];
-      if (starts || f === 0) this.floor[i] = opening || this.active[i] ? Math.min(s, idle) : s;
+      if (starts || f === 0) this.floor[i] = Math.min(s, first(i));
       else if (s < f) this.floor[i] = f * 0.85 + s * 0.15;
       else this.floor[i] = Math.min(s, f * 1.002);
     }
 
+    for (let i = 0; i < n; i++) {
+      const asked = expected?.has(this.comb.keys[i].midi) ? 1 : 0;
+      if (asked && !this.asked[i]) this.since[i] = this.answered;
+      this.asked[i] = asked;
+    }
     /** Whether a key grew at the attack: from rest when it wasn't sounding, else at the latest one. */
-    const struck = (i: number): boolean =>
-      this.active[i]
-        ? again && this.raw[i] > RISE * Math.max(this.latestRaw[i], 1e-9)
-        : fromRest && this.raw[i] > RISE * Math.max(this.beforeRaw[i], 1e-9);
+    const rose = (i: number): boolean => (this.active[i] ? again && grew(i, this.latestRaw) : fromRest && grew(i, this.beforeRaw));
+    /** Whether an attack may be key i's own: it is later than the key's last strike, and than what was answered before the key was asked for. */
+    const own = (i: number, attackAt: number) => attackAt > this.struckAt[i] + TOGETHER_MS && (!this.asked[i] || attackAt > this.since[i] + TOGETHER_MS);
 
     // Take the strongest key that passes, cancel it, repeat.
     let selected = new Map<number, number>();
@@ -328,46 +419,43 @@ export class PitchDetector {
     if (level >= gate && this.frames > 3) {
       this.residual.set(this.mags);
       this.pickKeys(selected, expected);
-      // Keys asked for pass on less. Where another key was struck too, what they passed on may
-      // be its partials, so then they must stand up to the tests any other key has to pass.
-      const strangers = this.strangers(selected, struck, expected);
-      if (strangers.length) {
-        selected = new Map();
-        this.residual.set(this.mags);
-        for (const [j, s] of strangers) {
-          this.mark(j, s, strangers[0][1]);
-          selected.set(j, s);
-          this.comb.cancel(j, this.residual, this.mags);
-        }
-        this.pickKeys(selected);
-      }
+      selected = this.standing(selected, rose, expected);
     }
 
-    const loudest = Math.max(0, ...[...selected].filter(([i]) => struck(i)).map(([, s]) => s));
-    const press = (i: number) => {
-      const { midi } = this.comb.keys[i];
+    const { lateMs, chordLength } = this.tuning;
+    /** Whether the keys of the chord asked for wait for more audio. */
+    const waits = !!chord && chord.size > 1 && lateMs > 0 && chordLength > 0;
+    const goDown = (i: number, attackAt: number, dated: number) => {
+      this.active[i] = 1;
+      this.pending[i] = 0;
+      this.absent[i] = 0;
       this.lastOn[i] = t;
-      on.push(midi);
+      this.struckAt[i] = attackAt;
+      if (this.asked[i]) this.answered = Math.max(this.answered, attackAt);
+      on.push(this.comb.keys[i].midi);
+      at.push(dated);
+    };
+    const press = (i: number, attackAt: number, dated: number, loudest: number) => {
+      const { midi } = this.comb.keys[i];
+      goDown(i, attackAt, dated);
       if (this.isSure(i, selected, expected)) sure.push(midi);
       if (selected.get(i)! >= STRONG * loudest) strong.push(midi);
       if (this.margin[i] >= CLEAR) clear.push(midi);
     };
+    const loudestOf = (heard: (i: number) => boolean) => Math.max(0, ...[...selected].filter(([i]) => heard(i)).map(([, s]) => s));
+    const loudest = loudestOf(rose);
     for (let i = 0; i < n; i++) {
       const midi = this.comb.keys[i].midi;
-      const rising = struck(i);
+      const rising = rose(i) && own(i, this.active[i] ? latestAt : firstAt);
       if (selected.has(i)) {
         this.absent[i] = 0;
         if (!this.active[i]) {
           this.pending[i] = rising ? this.pending[i] + 1 : 0;
           const frames = expected?.has(midi) ? 2 : this.tuning.confirmFrames;
-          if (this.pending[i] >= frames && length >= this.minLength[i]) {
-            this.pending[i] = 0;
-            this.active[i] = 1;
-            press(i);
-          }
+          if (this.pending[i] >= frames && length >= this.minLength[i] && !(waits && chord!.has(midi))) press(i, firstAt, t - DETECTION_DELAY_MS, loudest);
         } else if (rising && t - this.lastOn[i] > REFRACTORY_MS) {
           off.push(midi);
-          press(i);
+          press(i, latestAt, t - DETECTION_DELAY_MS, loudest);
         }
       } else {
         this.pending[i] = 0;
@@ -378,7 +466,70 @@ export class PitchDetector {
         }
       }
     }
-    return { on, off, sure, strong, clear };
+
+    // The keys of a low chord are clearest just after their attack has left the frame, and until
+    // then their beating can pass for attacks of its own. So for a while after each attack, a key
+    // of the chord asked for that has not gone down is compared with what sounded before it.
+    if (chord?.size) {
+      const recent = this.attacks.filter((a) => t - a.at < lateMs);
+      const attackOf = (i: number) => recent.find((a) => own(i, a.at) && grew(i, a.raw));
+      const lately = (i: number) => rose(i) || recent.some((a) => grew(i, a.raw));
+      let late = [...selected.keys()].filter((i) => !this.active[i] && chord.has(this.comb.keys[i].midi) && attackOf(i));
+      if (late.length) {
+        const standing = this.standing(selected, lately, expected);
+        late = late.filter((i) => standing.has(i));
+      }
+      for (let i = 0; i < n; i++) this.waited[i] = late.includes(i) ? this.waited[i] + 1 : 0;
+      for (const i of late) {
+        if (this.waited[i] < CHORD_FRAMES || length < (waits ? chordLength : this.minLength[i])) continue;
+        const { at: attackAt } = attackOf(i)!;
+        press(i, attackAt, attackAt, loudestOf(lately));
+      }
+      if (!attack) {
+        for (const [i, attackAt] of this.doubled(selected, lately, chord, t)) {
+          if (this.active[i]) off.push(this.comb.keys[i].midi);
+          goDown(i, attackAt, attackAt);
+        }
+      }
+    }
+    return { on, at, off, sure, strong, clear };
+  }
+
+  /**
+   * The keys of a chord of three or more that weren't heard and lie an octave, a twelfth or two
+   * octaves above one that was, with the attack it went down at, once all the others sound:
+   * beside a third key they can't be told from that one's partials. None if a key was struck that isn't in the chord.
+   */
+  private doubled(selected: ReadonlyMap<number, number>, struck: (i: number) => boolean, chord: ReadonlySet<number>, t: number): [number, number][] {
+    const { doubledShare, lateMs } = this.tuning;
+    if (!doubledShare || chord.size < 3) return [];
+    const keys = [...chord].map((m) => m - this.lo).filter((i) => i >= 0 && i < this.active.length);
+    const missing = new Map<number, number>();
+    for (const i of keys) {
+      const under = keys.find((j) => UNDERTONES.includes(i - j) && this.active[j] && t - this.struckAt[j] < lateMs && this.struckAt[i] < this.struckAt[j] - TOGETHER_MS);
+      if (under !== undefined) missing.set(i, this.struckAt[under]);
+    }
+    if (!missing.size || !keys.every((i) => missing.has(i) || this.active[i])) return [];
+    return this.strangers(selected, struck, chord, doubledShare).length ? [] : [...missing];
+  }
+
+  /**
+   * What is left of the keys selected beside those struck that weren't asked for. Keys asked for
+   * pass on less. Where another key was struck too, what they passed on may be its partials, so
+   * then they must stand up to the tests any other key has to pass.
+   */
+  private standing(selected: Map<number, number>, struck: (i: number) => boolean, expected?: ReadonlySet<number>): Map<number, number> {
+    const strangers = this.strangers(selected, struck, expected);
+    if (!strangers.length) return selected;
+    const out = new Map<number, number>();
+    this.residual.set(this.mags);
+    for (const [j, s] of strangers) {
+      this.mark(j, s, strangers[0][1]);
+      out.set(j, s);
+      this.comb.cancel(j, this.residual, this.mags);
+    }
+    this.pickKeys(out);
+    return out;
   }
 
   /** Notes how clearly key i was picked, with its score and that of the strongest key of the frame. */
@@ -402,7 +553,7 @@ export class PitchDetector {
 
   /** Takes the strongest key that passes out of what is left, and repeats, adding to those taken already. Keys asked for pass on less. */
   private pickKeys(selected: Map<number, number>, expected?: ReadonlySet<number>) {
-    const { expectedBoost, expectedEase, expectedShare } = this.tuning;
+    const { expectedBoost, expectedEase, expectedShare, neighbourEdge } = this.tuning;
     const tOn = this.threshold;
     let first = Math.max(0, ...selected.values());
     const asked = (i: number) => expected?.has(this.comb.keys[i].midi) ?? false;
@@ -416,10 +567,13 @@ export class PitchDetector {
       for (let i = 1; i < this.raw.length; i++) if (rank(this.raw, i) > rank(this.raw, top)) top = i;
       if (this.raw[top] < least(top)) return;
     }
+    const beside = (i: number) => [i - 2, i - 1, i + 1, i + 2].filter((j) => j >= 0 && j < this.sal.length);
     /** 1: take it, 0: skip it and look further down, -1: stop looking. */
     const judge = (i: number, s: number): number => {
       const isExpected = asked(i);
       if (s < least(i)) return first === 0 ? -1 : 0;
+      // A key asked for takes no preference over the keys right beside it: one of those may have been struck instead.
+      if (isExpected && neighbourEdge && beside(i).some((j) => !asked(j) && !selected.has(j) && this.sal[j] > neighbourEdge * s)) return 0;
       // A key whose fundamental is missing is most likely made of other notes' partials.
       const [fundamental, upper] = this.build(i);
       if (!isExpected && fundamental < 0.1 * upper) return 0;
@@ -442,7 +596,7 @@ export class PitchDetector {
       order.sort((a, b) => rank(this.sal, b) - rank(this.sal, a));
       let pick = -1;
       for (const i of order) {
-        if (rank(this.sal, i) < 0.08 * first) break;
+        if (rank(this.sal, i) < Math.min(0.08, expectedShare * expectedBoost) * first) break;
         const verdict = judge(i, this.sal[i]);
         if (verdict < 0) break;
         if (verdict > 0) {
@@ -460,11 +614,10 @@ export class PitchDetector {
   }
 
   /** Keys struck that weren't asked for, strongest first: what is left without the keys asked for still makes one as strong as those. */
-  private strangers(selected: ReadonlyMap<number, number>, struck: (i: number) => boolean, expected?: ReadonlySet<number>): [number, number][] {
-    const { strangerShare } = this.tuning;
+  private strangers(selected: ReadonlyMap<number, number>, struck: (i: number) => boolean, expected?: ReadonlySet<number>, share = this.tuning.strangerShare): [number, number][] {
     const asked = [...selected].filter(([i]) => expected?.has(this.comb.keys[i].midi));
-    if (!asked.length || !strangerShare) return [];
-    const most = strangerShare * Math.max(...asked.map(([, s]) => s));
+    if (!asked.length || !share) return [];
+    const most = share * Math.max(...asked.map(([, s]) => s));
     this.residual.set(this.mags);
     for (const [i] of asked) this.comb.cancel(i, this.residual, this.mags);
     const out: [number, number][] = [];

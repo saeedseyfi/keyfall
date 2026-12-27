@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { activityById } from '../content/activities';
+import { named } from '../lib/names';
 import { back, go } from '../lib/router';
 import { useProgress } from '../lib/store';
 import { PieceCoach } from '../ui/Coach';
@@ -17,7 +18,7 @@ export function DoPage({ id }: { id: string }) {
   const activity = activityById(at);
   if (!activity) return <NotThere what="This piece or exercise doesn’t exist." onBack={leave} />;
   const left = purposeOf(progress, at)?.status.left.find((x) => x !== at);
-  const next: Onward = left ? { label: `Next: ${activityById(left)!.title}`, go: () => setAt(left) } : { label: 'On to today’s practice', go: () => go('now') };
+  const next: Onward = left ? { label: `Next: ${named(activityById(left)!.title)}`, go: () => setAt(left) } : { label: 'On to today’s practice', go: () => go('now') };
   return <Do key={at} activity={activity} onBack={leave} next={next} stay more={[{ label: 'Done', go: leave }]} />;
 }
 

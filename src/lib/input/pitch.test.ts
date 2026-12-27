@@ -33,12 +33,22 @@ function mix(seconds: number, notes: [number, number, number?][], noise = 0.002)
   return out;
 }
 
-function detect(signal: Float32Array, expected?: Set<number>) {
+interface Onset {
+  midi: number;
+  /** The time of the frame that told of it, and when it says the key was struck, in seconds. */
+  t: number;
+  at: number;
+  sure: boolean;
+}
+
+/** `expected` and `chord` are what the player is asked for, which may change with what was heard so far. */
+function detect(signal: Float32Array, expected?: Set<number> | ((heard: Onset[]) => Set<number>), chord?: Set<number> | ((heard: Onset[]) => Set<number>)) {
   const d = new PitchDetector({ sampleRate: RATE, fftSize: FFT });
-  const onsets: { midi: number; t: number; sure: boolean }[] = [];
+  const onsets: Onset[] = [];
+  const asked = (of: typeof expected) => (typeof of === 'function' ? of(onsets) : of);
   for (let end = FFT; end <= signal.length; end += HOP) {
-    const { on, sure } = d.process(signal.subarray(end - FFT, end), expected);
-    for (const midi of on) onsets.push({ midi, t: end / RATE, sure: sure.includes(midi) });
+    const { on, at, sure } = d.process(signal.subarray(end - FFT, end), asked(expected), (1000 * end) / RATE, asked(chord));
+    on.forEach((midi, i) => onsets.push({ midi, t: end / RATE, at: at[i] / 1000, sure: sure.includes(midi) }));
   }
   return onsets;
 }
@@ -156,6 +166,43 @@ describe('PitchDetector', () => {
     expect(heard).toEqual([60, 65, 67]);
   });
 
+  it('hears a low triad and the melody note over it, struck together', () => {
+    const wrong: string[] = [];
+    for (const triad of [[48, 52, 55], [47, 50, 55], [48, 53, 57], [50, 55, 59]]) {
+      for (const melody of [60, 62, 64, 65, 67]) {
+        const asked = [...triad, melody];
+        const found = detect(mix(1, chord(asked)), new Set(asked), new Set(asked));
+        const heard = keys(found.filter((f) => f.sure || asked.includes(f.midi)));
+        if (heard.join() !== asked.join()) wrong.push(`${asked}: ${heard}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  }, 30_000);
+
+  it('takes a key on the partials of its chord as struck with the rest, but not beside a wrong key', () => {
+    const asked = new Set([48, 52, 55, 60]);
+    expect(keys(detect(mix(1, chord([48, 52, 55])), asked, asked))).toEqual([48, 52, 55, 60]);
+    expect(keys(detect(mix(1, chord([48, 52, 55, 61])), asked, asked))).not.toContain(60);
+    expect(keys(detect(mix(1, chord([48, 52, 60])), asked, asked))).not.toContain(55);
+  });
+
+  it('does not take a chord that rings on for the note asked for after it', () => {
+    const triad = new Set([48, 52, 55, 64]);
+    for (const next of [60, 67, 72]) {
+      const signal = mix(1.8, [...chord([...triad]), [next, 1.2]]);
+      const asked = (heard: Onset[]) => (heard.length < triad.size ? triad : new Set([next]));
+      const [found, ...more] = detect(signal, asked, asked).slice(triad.size);
+      expect(found.midi).toBe(next);
+      expect(found.at).toBeGreaterThan(1.1);
+      expect(more).toEqual([]);
+    }
+  });
+
+  it('says when a key was struck, also one of a chord, which it hears later', () => {
+    const triad = new Set([48, 52, 55]);
+    for (const { at } of [...detect(mix(1, [[60, 0.3]])), ...detect(mix(1, chord([...triad])), triad, triad)]) expect(Math.abs(at - 0.3)).toBeLessThan(0.04);
+  });
+
   it('is never sure of a key an octave from the one it expects, which may be its partial', () => {
     for (const midi of [48, 72]) {
       const found = detect(mix(1, [[midi, 0.3]]), new Set([60]));
@@ -171,6 +218,26 @@ describe('PitchDetector', () => {
     const tune = detect(mix(2.6, [[60, 0.4], [62, 0.9, 0.4], [62, 1.4, 0.3], [64, 1.9, 0.2]], 0));
     expect(tune.map((f) => f.midi)).toEqual([60, 62, 62, 64]);
     for (const c of [[60, 64, 67], [53, 57, 60], [55, 59, 62, 65]]) expect(keys(detect(mix(1, chord(c), 0)))).toEqual(c);
+    // The keys of a chord asked for wait for more sound, and by then the silence may have left the frame.
+    for (const c of [[48, 60], [48, 52, 55], [55, 59, 62, 65]]) {
+      const signal = mix(1, chord(c), 0);
+      for (let i = Math.floor(0.26 * RATE); i < signal.length; i++) signal[i] += i % 2 ? 1e-6 : -1e-6;
+      expect(keys(detect(signal, new Set(c), new Set(c)))).toEqual(c);
+    }
+  });
+
+  it('hears a key struck just as the microphone starts', () => {
+    // Its first frames still begin with digital silence.
+    const missed: string[] = [];
+    for (const midi of [43, 55, 64, 71, 79]) {
+      for (const after of [0.01, 0.04, 0.07, 0.1, 0.13, 0.16, 0.19, 0.25]) {
+        const signal = mix(1.1, [[midi, 0.2 + after, 0.2]]);
+        signal.fill(0, 0, Math.floor(0.2 * RATE));
+        const heard = keys(detect(signal));
+        if (heard.join() !== `${midi}`) missed.push(`${midi} after ${after} s: ${heard}`);
+      }
+    }
+    expect(missed).toEqual([]);
   });
 
   it('hears soft keys over the rumble of a room', () => {

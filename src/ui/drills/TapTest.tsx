@@ -7,6 +7,7 @@ import { playSounds } from '../../lib/audio/sounds';
 import { input } from '../../lib/input/hub';
 import { mic } from '../../lib/input/mic';
 import { barBeats, onsetsOf, rhythm, rhythmSong, rhythmSounds, rng } from '../../lib/music/generate';
+import { named } from '../../lib/names';
 import { MOST_TRIES } from '../../lib/practice/coach';
 import { STRETCH, judgeTaps, type TapResult } from '../../lib/practice/rhythm';
 import { WINDOWS, type Windows } from '../../lib/practice/session';
@@ -172,8 +173,10 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = fals
   return (
     <div className="drill beside">
       <Question at={set.at} count={count}>
-        {ask ??
-          (echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.')}
+        {named(
+          ask ??
+            (echo ? 'Listen to the rhythm after a bar of clicks, then play it back on middle C.' : 'After a bar of clicks, play the rhythm on middle C while the clicks go on.'),
+        )}
       </Question>
       <div className={`drill-state ${music ? '' : 'main'}`} aria-live="polite">
         {phase === 'listen' || phase === 'tap' ? (
@@ -190,7 +193,7 @@ export function TapTest({ level, echo, count = 4, windows = WINDOWS, auto = fals
         )}
       </div>
       {music && <StaticSheet def={def} marks={result?.offsets.map((o) => o !== null)} label="The rhythm" />}
-      <Keyboard lo={48} hi={71} expected={MARKED} flash={heard ? HEARD : undefined} labels="none" className="lesson-keys" />
+      <Keyboard lo={48} hi={71} expected={MARKED} flash={heard ? HEARD : undefined} className="lesson-keys" />
     </div>
   );
 }

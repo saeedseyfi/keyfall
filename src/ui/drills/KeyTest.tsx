@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { onAnswer } from '../../lib/input/answer';
 import { mic } from '../../lib/input/mic';
 import { rng } from '../../lib/music/generate';
-import { keyName, spellMidi } from '../../lib/music/theory';
+import { spellMidi } from '../../lib/music/theory';
+import { named, noteName } from '../../lib/names';
 import type { Clef } from '../../lib/notation/layout';
 import { markActivity } from '../../lib/store';
 import { MiniStaff } from '../MiniStaff';
@@ -111,7 +112,7 @@ export function KeyTest({ pool, count = 12, missed, onDone, outcome }: Props) {
     <div className="drill key-test">
       <p className="drill-q">{q.name ? 'Play this key on your piano, in any octave.' : 'Play this note on your piano.'}</p>
       {q.name ? (
-        <p className={`key-asked ${right ? 'good' : ''}`}>{q.name}</p>
+        <p className={`key-asked ${right ? 'good' : ''}`}>{named(q.name)}</p>
       ) : (
         <div className="figure">
           <MiniStaff clef={q.clef!} notes={[{ spelling: spellMidi(q.midi), cls: right ? 'good' : undefined }]} height={170} label={`A note on the ${q.clef} staff`} />
@@ -124,7 +125,7 @@ export function KeyTest({ pool, count = 12, missed, onDone, outcome }: Props) {
             ? '\u00a0'
             : !q.name && wrong % 12 === q.midi % 12
               ? 'The right name, in another octave. Look again.'
-              : `That was ${keyName(wrong, 'letters')}. Look again.`}
+              : `That was ${noteName(wrong)}. Look again.`}
       </p>
       <p className="muted">
         {set.at + 1} of {count}

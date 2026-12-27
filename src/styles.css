@@ -1769,6 +1769,33 @@ textarea.text-input {
   max-width: 640px;
   margin-top: 6px;
 }
+.piece-add {
+  align-self: stretch;
+  max-width: 640px;
+  margin-top: 6px;
+}
+.piece-add .row {
+  align-items: center;
+  margin: 8px 0;
+}
+.piece-add .problem {
+  color: var(--bad-ink);
+}
+/* A line to open and a button beside it. */
+.path-list .with-more {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.with-more .lesson-row {
+  flex: 1;
+  min-width: 0;
+}
+.panel > .path-list {
+  align-self: stretch;
+  max-width: 640px;
+  margin-bottom: 8px;
+}
 .marks {
   align-self: stretch;
 }
@@ -2147,6 +2174,8 @@ textarea.text-input {
 /* Sheet music */
 .sheet {
   position: relative;
+  /* Its height is the music's, without the lines around it. */
+  box-sizing: content-box;
   flex: none;
   overflow: hidden;
   border-bottom: 1px solid var(--line);

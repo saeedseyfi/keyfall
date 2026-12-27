@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { named } from '../lib/names';
 import { back, go } from '../lib/router';
 import { dayKey } from '../lib/store';
 import { recordingById, removeRecording, type Recorded } from '../lib/takes/library';
@@ -52,7 +53,7 @@ export function TakePage({ id }: { id: string }) {
     return <PieceCoach id={take.activity} def={take.def} bars={practise.bars} onBack={() => setPractise(null)} onReady={() => go(`do-${take.activity}`)} />;
   }
   return (
-    <Screen title={take.title} subtitle={on} onBack={leave}>
+    <Screen title={named(take.title)} subtitle={on} onBack={leave}>
       <TakeReport take={take} once={take.sort === 'sight'} onPractise={take.sort === 'sight' ? undefined : (bars) => setPractise({ bars })} actions={remove} />
     </Screen>
   );

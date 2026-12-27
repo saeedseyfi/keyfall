@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LESSONS } from '../../content/course';
+import { inSolfege } from '../../content/solfege';
 import { MOMENT_MS } from './answer';
 import { keysFor, onChoice } from './choice';
 import { input } from './hub';
@@ -9,6 +10,8 @@ describe('answers by key', () => {
     expect(keysFor(['C', 'E', 'G'])).toEqual({ keys: [0, 4, 7], names: null });
     expect(keysFor(['A♭', 'A♯', 'G♭'])).toEqual({ keys: [8, 10, 6], names: null });
     expect(keysFor(['A minor', 'E minor', 'D minor'])).toEqual({ keys: [9, 4, 2], names: null });
+    expect(keysFor(['La♭', 'La♯', 'Sol♭'])).toEqual({ keys: [8, 10, 6], names: null });
+    expect(keysFor(['Do major', 'Si', 'Fa'])).toEqual({ keys: [0, 11, 5], names: null });
     // There is no key called H.
     expect(keysFor(['A', 'H', 'F'])).toEqual({ keys: [9, null, 5], names: null });
   });
@@ -20,7 +23,14 @@ describe('answers by key', () => {
   });
 
   it('can give the right answer to every question in the course', () => {
-    for (const l of LESSONS) for (const s of l.steps) if (s.kind === 'quiz') expect(keysFor(s.options).keys[s.answer], s.question).not.toBeNull();
+    for (const l of LESSONS)
+      for (const s of l.steps)
+        if (s.kind === 'quiz') {
+          const { keys } = keysFor(s.options);
+          expect(keys[s.answer], s.question).not.toBeNull();
+          // In Do Re Mi the same key answers it.
+          expect(keysFor(s.options.map(inSolfege)).keys[s.answer], s.question).toBe(keys[s.answer]);
+        }
   });
 });
 

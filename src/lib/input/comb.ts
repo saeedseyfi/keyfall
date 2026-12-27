@@ -11,7 +11,7 @@ const MAX_PARTIALS = 24;
 const MAX_FREQ = 6000;
 /** Semitones above a sounding key where its partials fall, and below it where they pass for a fundamental. */
 const OVERTONES = [12, 19, 24, 28, 31, 34, 36];
-const UNDERTONES = [12, 19, 24];
+export const UNDERTONES = [12, 19, 24];
 
 /** Whether `midi` lies among the partials of `other`, or `other` among its first ones. */
 export function related(midi: number, other: number): boolean {

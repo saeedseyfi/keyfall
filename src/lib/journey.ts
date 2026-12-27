@@ -65,6 +65,8 @@ export interface JourneyState {
   visit?: Visit | null;
   /** The day each proof and piece was learned. */
   learned?: Record<string, string>;
+  /** The pieces the player's teacher set (content/own.ts). */
+  teacher?: { pieces: { id: string; title: string }[] };
 }
 
 /** Good days kept of an activity: the first, which proved it, and the latest. */
@@ -95,7 +97,7 @@ export function withRun<S extends JourneyState>(before: S, id: string, run: Run,
   const runs = { ...s.runs, [id]: addRun(s.runs[id], run, on, s.visit!.n) };
   if (!run.good) return { ...s, runs };
   const learned = { ...s.learned };
-  for (const a of ASKED) if (a.items.includes(id) && !learned[a.id] && enough(runs, a.items)) learned[a.id] = on;
+  for (const a of askedOf(s)) if (a.items.includes(id) && !learned[a.id] && enough(runs, a.items)) learned[a.id] = on;
   const checks = Object.fromEntries(Object.entries(s.checks).map(([unit, c]) => [unit, c.left?.includes(id) ? { ...c, left: c.left.filter((x) => x !== id) } : c]));
   return { ...s, runs, learned, checks };
 }
@@ -227,6 +229,9 @@ export function pieceStatus(s: JourneyState, id: string, unit: UnitPath): ProofS
   return statusOf(s, id, [id], isDone(s, unit.piecesAfter));
 }
 
+/** A piece the player's teacher set, open from the start. */
+export const setStatus = (s: JourneyState, id: string): ProofStatus => statusOf(s, id, [id], true);
+
 /** The day something was proven: by its third good day once every item has one, or by the teacher. */
 export function provenOn(s: JourneyState, id: string, items: string[]): string | undefined {
   if (s.signed[id]) return s.signed[id];
@@ -244,6 +249,12 @@ export const ASKED = PATH.flatMap((u) => [
   ...u.proofs.map((p) => ({ unit: u, id: p.id, title: p.title, items: p.items })),
   ...u.pieces.map((id) => ({ unit: u, id, title: activityById(id)!.title, items: [id] })),
 ]);
+
+/** The same, and the pieces the teacher set, which belong to no unit. */
+export const askedOf = (s: JourneyState): { unit?: UnitPath; id: string; title: string; items: string[] }[] => [
+  ...ASKED,
+  ...(s.teacher?.pieces ?? []).map(({ id, title }) => ({ id, title, items: [id] })),
+];
 
 export type UnitState = 'locked' | 'open' | 'ready' | 'passed';
 
@@ -461,9 +472,9 @@ export interface PlanInput {
 }
 
 /**
- * A set of practice: a warm-up, what is new, a piece, then reading, ear and something to keep,
- * as much as the time allows. What isn't learned yet comes in every set, so there is always
- * something else between one good run of it and the next.
+ * A set of practice: a warm-up, what the teacher set, what is new, a piece, then reading, ear
+ * and something to keep, as much as the time allows. What isn't learned yet comes in every set,
+ * so there is always something else between one good run of it and the next.
  */
 export function planDay(s: JourneyState, { today, minutes, film = true, set = 1 }: PlanInput): Block[] {
   const u = currentUnit(s);
@@ -484,14 +495,23 @@ export function planDay(s: JourneyState, { today, minutes, film = true, set = 1 
       .slice(0, n);
     return { id, kind: 'prove', title, items: chosen, minutes: chosen.reduce((sum, i) => sum + MINUTES[activityById(i)!.kind], 0), ...(review ? { review } : {}) };
   };
-  const kept = PATH.flatMap((x) => [
-    ...x.proofs.map((p) => ({ id: p.id, title: p.title, items: p.items, status: proofStatus(s, p) })),
-    ...x.pieces.map((id) => ({ id, title: activityById(id)!.title, items: [id], status: pieceStatus(s, id, x) })),
-  ])
+  const homework = (s.teacher?.pieces ?? []).map(({ id, title }) => ({ id, title, items: [id], status: setStatus(s, id) }));
+  const kept = [
+    ...homework,
+    ...PATH.flatMap((x) => [
+      ...x.proofs.map((p) => ({ id: p.id, title: p.title, items: p.items, status: proofStatus(s, p) })),
+      ...x.pieces.map((id) => ({ id, title: activityById(id)!.title, items: [id], status: pieceStatus(s, id, x) })),
+    ]),
+  ]
     .filter((r) => isLearned(r.status))
     .sort((a, b) => a.status.due!.localeCompare(b.status.due!));
   const reviews = kept.filter((r) => r.status.due! <= today);
   const review = (r: (typeof kept)[number], n: number) => prove(`review-${r.id}`, r.title, r.items, n, true);
+  const toLearn = (id: string): Block => ({ id: `piece-${id}`, kind: 'piece', piece: id, minutes: s.runs[id] ? 3 : 8 });
+  // One of the teacher's pieces comes in every set, each in its turn, and the others where there is time.
+  const toDo = homework.filter((h) => !isLearned(h.status)).map((h) => toLearn(h.id));
+  const turn = toDo.length && (daysBetween('2026-01-01', today) + set) % toDo.length;
+  const setPieces = [...toDo.slice(turn), ...toDo.slice(0, turn)];
 
   // First, while the device is still in the player's hand: it goes elsewhere for the film. What the film shows can then be put right in the rest.
   const view = film && toFilm(s, today);
@@ -513,18 +533,21 @@ export function planDay(s: JourneyState, { today, minutes, film = true, set = 1 
     const warm = learning.find((x) => x.part === 'technique') ?? learning.find((x) => x.part === 'reading');
     if (warm) add(prove(`prove-${warm.p.id}`, warm.p.title, warm.p.items, 3));
     else if (reviews.length) add(review(reviews[0], 2));
+    add(setPieces[0] ?? null);
     if (unitStatus(s, u).state === 'ready' && !mend.length) add({ id: `test-${u.unit.id}`, kind: 'test', unit: u.unit.id, minutes: endsStage(u) ? 12 : 8 });
     if (lesson && lessonStatus(s, lesson).state === 'open') add({ id: `lesson-${lesson.id}`, kind: 'lesson', lesson: lesson.id, minutes: 8 });
-    if (piece && pieces.filter((x) => isLearned(x.status)).length < u.learn) add({ id: `piece-${piece.id}`, kind: 'piece', piece: piece.id, minutes: s.runs[piece.id] ? 3 : 8 });
+    setPieces.forEach(add);
+    if (piece && pieces.filter((x) => isLearned(x.status)).length < u.learn) add(toLearn(piece.id));
     for (const { p } of learning) add(prove(`prove-${p.id}`, p.title, p.items, 2));
   }
+  setPieces.forEach(add);
   for (const r of reviews) add(review(r, 1));
 
-  // What the time allows, in the order above; what must come (a test, a lesson, the piece) always fits.
+  // What the time allows, in the order above; what must come (a test, a lesson, a piece) always fits.
   const out: Block[] = [];
   let left = minutes;
   for (const b of wanted) {
-    const must = out.length < 2 || b.kind === 'lesson' || b.kind === 'test' || b.kind === 'piece' || b.kind === 'video';
+    const must = out.length < 2 || b.kind === 'lesson' || b.kind === 'test' || b.kind === 'video' || (b.kind === 'piece' && b === (setPieces[0] ?? b));
     if (!must && b.minutes > left) continue;
     out.push(b);
     left -= b.minutes;
@@ -543,6 +566,22 @@ export interface DayPlan {
   on: string;
   blocks: Block[];
 }
+
+const has = (b: Block, id: string) => (b.kind === 'piece' ? b.piece === id : b.kind === 'prove' && b.items.includes(id));
+
+/** The plan with a piece the teacher just set as what comes next. */
+export function withPiece(plan: DayPlan, id: string): DayPlan {
+  const blocks = plan.blocks.filter((b) => b.done || !has(b, id));
+  const next = blocks.findIndex((b) => !b.done);
+  const set = blocks.at(-1)?.set;
+  // Numbered, as a piece can be set again the same day.
+  const block: Block = { id: `piece-${id}~t${blocks.length}`, kind: 'piece', piece: id, minutes: 8, ...(set ? { set } : {}) };
+  blocks.splice(next < 0 ? blocks.length : next, 0, block);
+  return { ...plan, blocks };
+}
+
+/** The plan without a piece that is no longer there. */
+export const withoutPiece = (plan: DayPlan, id: string): DayPlan => ({ ...plan, blocks: plan.blocks.filter((b) => !has(b, id)) });
 
 /** Minutes short of the day's goal that are too few for another set. */
 const SPARE = 2;

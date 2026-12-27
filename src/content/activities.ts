@@ -5,6 +5,7 @@ import type { EarDrill } from '../lib/music/generate';
 import type { SongDef } from '../lib/music/score';
 import { exerciseById } from './course';
 import { EAR_DRILLS, PLAYBACK_LEVELS, RHYTHM_LEVELS, SIGHT_LEVELS } from './drills';
+import { ownById } from './own';
 import { songById } from './songs';
 import { techniqueById } from './technique';
 
@@ -62,8 +63,15 @@ const DRILLS: Activity[] = [
 ];
 
 const byId = new Map(DRILLS.map((a) => [a.id, a]));
+/** The player's own pieces, which can change. */
+const own = new WeakMap<SongDef, Activity>();
 
 export function activityById(id: string): Activity | undefined {
+  const mine = ownById(id);
+  if (mine) {
+    if (!own.has(mine)) own.set(mine, { id, kind: 'play', title: mine.title, song: mine, sort: 'piece' });
+    return own.get(mine);
+  }
   let a = byId.get(id);
   if (!a) {
     const song = songById(id);
