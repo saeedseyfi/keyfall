@@ -162,6 +162,8 @@ interface ChordSeg {
 
 /** Standard stem length in staff spaces. */
 const STEM = 3.5;
+/** From one finger number of a chord to the next. */
+const FINGER = 1.25;
 
 /** Staff spaces from a bar line to the beat after it, and when that beat opens with an accidental. */
 export const BAR_GAP = 1.15;
@@ -260,40 +262,13 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
     const ps = score.notes.filter((n) => n.hand === h).map((n) => staffPos(n, clefOf(h)));
     return { hi: Math.max(8, ...ps), lo: Math.min(0, ...ps) };
   });
-  const fingerRoom = opts.showFingers ? 2.4 : 0;
-  const above = (p: number) => Math.max(0, p - 8) / 2;
-  const below = (p: number) => Math.max(0, -p) / 2;
-  // Dynamics and hairpins sit in a band below each staff that has them.
-  const DYN_ROOM = 2.6;
-  const dynRoom = hands.map((h) => (score.marks.some((mk) => mk.hand === h && (mk.t === 'dyn' ? mk.at >= 0 : mk.t === 'hairpin' && mk.to > mk.from)) ? DYN_ROOM : 0));
-  // Slurs under low notes need room of their own, and the band goes under them and the bass fingering.
-  const slurRoom = hands.map((h) => (score.marks.some((mk) => mk.t === 'slur' && mk.hand === h && mk.to > mk.from) ? 1.5 : 0));
-  const dynBand = hands.map((h, i) => below(extent[i].lo) + (h === 'L' ? fingerRoom : 0) + slurRoom[i] + 2);
-
-  // Heights in staff spaces.
-  const topSpace = 2.6 + above(extent[0].hi) + (hands[0] === 'R' ? fingerRoom : 0);
-  let gap = 0;
-  if (hands.length === 2) gap = Math.max(5, 2.5 + below(extent[0].lo) + above(extent[1].hi) + fingerRoom) + dynRoom[0] + slurRoom[0];
-  const last = extent[extent.length - 1];
-  const bottomSpace = 2 + below(last.lo) + (hands[hands.length - 1] === 'L' ? fingerRoom : 0) + dynRoom[hands.length - 1] + slurRoom[hands.length - 1];
-  const totalSp = topSpace + 4 * hands.length + gap + bottomSpace;
-  const sp = opts.sp ?? Math.max(5, Math.min(13, opts.height / totalSp));
-
-  const staves: StaffLayout[] = [];
-  let y = topSpace * sp;
-  hands.forEach((h, i) => {
-    staves.push({ hand: h, clef: clefOf(h), top: y, bottom: y + 4 * sp });
-    y += 4 * sp + (i === 0 ? gap * sp : 0);
-  });
-  const staffOf = (h: Hand) => staves.find((s) => s.hand === h);
-  const posY = (st: StaffLayout, p: number) => st.bottom - (p * sp) / 2;
 
   // Chord segments per hand and voice.
   const unit = beamUnit(score.time);
   const segs: ChordSeg[] = [];
   const groups = new Map<string, ScoreNote[]>();
   for (const n of score.notes) {
-    if (!staffOf(n.hand)) continue;
+    if (!hands.includes(n.hand)) continue;
     const key = `${n.hand}|${n.voice}|${n.start}|${n.dur}`;
     const g = groups.get(key);
     if (g) g.push(n);
@@ -348,6 +323,45 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
       flush();
     }
   }
+
+  /** How far from the staff the `k`th finger number of a chord stands, in staff spaces: above the treble staff and below the bass, past the stem. */
+  const fingerAt = (cs: ChordSeg, k: number) => {
+    const over = clefOf(cs.hand) === 'treble';
+    const ps = posOf(cs);
+    const past = over ? (Math.max(...ps) - 8) / 2 : -Math.min(...ps) / 2;
+    return Math.max(0, past + (cs.seg.value !== 'w' && cs.stemUp === over ? STEM : 1)) + (over ? 1 : 2) + k * FINGER;
+  };
+  const fingered = (cs: ChordSeg) => (opts.showFingers && cs.first ? cs.notes.filter((n) => n.finger).sort((a, b) => a.midi - b.midi) : []);
+  const reach = (h: Hand) => Math.max(0, ...segs.map((cs) => (cs.hand === h && fingered(cs).length ? fingerAt(cs, fingered(cs).length - 1) : 0)));
+  const fingerRoom = opts.showFingers ? 2.4 : 0;
+  const above = (p: number) => Math.max(0, p - 8) / 2;
+  const below = (p: number) => Math.max(0, -p) / 2;
+  // Dynamics and hairpins sit in a band below each staff that has them.
+  const DYN_ROOM = 2.6;
+  const dynRoom = hands.map((h) => (score.marks.some((mk) => mk.hand === h && (mk.t === 'dyn' ? mk.at >= 0 : mk.t === 'hairpin' && mk.to > mk.from)) ? DYN_ROOM : 0));
+  // Slurs under low notes need room of their own, and the band goes under them and the bass fingering.
+  const slurRoom = hands.map((h) => (score.marks.some((mk) => mk.t === 'slur' && mk.hand === h && mk.to > mk.from) ? 1.5 : 0));
+  const low = hands.length - 1;
+  const underBass = Math.max(fingerRoom, reach('L') - 1.7 - below(extent[low].lo) + (dynRoom[low] || slurRoom[low] ? 0.6 : 0));
+  const dynBand = hands.map((h, i) => below(extent[i].lo) + (h === 'L' ? underBass : 0) + slurRoom[i] + 2);
+
+  // Heights in staff spaces.
+  const topSpace = 2.6 + above(extent[0].hi) + (hands[0] === 'R' ? Math.max(fingerRoom, reach('R') + 0.2 - above(extent[0].hi)) : 0);
+  let gap = 0;
+  if (hands.length === 2) gap = Math.max(5, 2.5 + below(extent[0].lo) + above(extent[1].hi) + fingerRoom) + dynRoom[0] + slurRoom[0];
+  const last = extent[extent.length - 1];
+  const bottomSpace = 2 + below(last.lo) + (hands[hands.length - 1] === 'L' ? underBass : 0) + dynRoom[hands.length - 1] + slurRoom[hands.length - 1];
+  const totalSp = topSpace + 4 * hands.length + gap + bottomSpace;
+  const sp = opts.sp ?? Math.max(5, Math.min(13, opts.height / totalSp));
+
+  const staves: StaffLayout[] = [];
+  let y = topSpace * sp;
+  hands.forEach((h, i) => {
+    staves.push({ hand: h, clef: clefOf(h), top: y, bottom: y + 4 * sp });
+    y += 4 * sp + (i === 0 ? gap * sp : 0);
+  });
+  const staffOf = (h: Hand) => staves.find((s) => s.hand === h);
+  const posY = (st: StaffLayout, p: number) => st.bottom - (p * sp) / 2;
 
   // Header: clef, key signature, time signature.
   const keyCount = Math.abs(score.keyFifths);
@@ -619,19 +633,12 @@ export function layoutSheet(score: Score, opts: LayoutOptions): SheetLayout {
       }
     }
 
-    // Fingering: above the treble staff, below the bass staff.
-    if (opts.showFingers && cs.first) {
-      const fingered = sorted.filter((n) => n.finger);
-      fingered.forEach((n, k) => {
-        // Stacked like the notes, the highest one's on top.
-        const order = st.clef === 'treble' ? k : fingered.length - 1 - k;
-        const fy =
-          st.clef === 'treble'
-            ? Math.min(st.top, posY(st, ps[ps.length - 1]) - (cs.stemUp && value !== 'w' ? STEM : 1) * sp) - (1 + order * 1.25) * sp
-            : Math.max(st.bottom, posY(st, ps[0]) + (!cs.stemUp && value !== 'w' ? STEM : 1) * sp) + (2 + order * 1.25) * sp;
-        items.push({ t: 'text', x: cx, y: fy, text: String(n.finger), cls: 'finger', note: n.id });
-      });
-    }
+    // Fingering: above the treble staff, below the bass staff, stacked like the notes, the highest one's on top.
+    const numbers = fingered(cs);
+    numbers.forEach((n, k) => {
+      const y = st.clef === 'treble' ? st.top - fingerAt(cs, k) * sp : st.bottom + fingerAt(cs, numbers.length - 1 - k) * sp;
+      items.push({ t: 'text', x: cx, y, text: String(n.finger), cls: 'finger', note: n.id });
+    });
   }
 
   // Staccato dots and accents, on the notehead side of the chord, away from the stem.

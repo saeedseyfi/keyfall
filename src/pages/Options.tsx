@@ -90,7 +90,7 @@ export function Options() {
   const set = store.setSettings;
 
   return (
-    <div className="page options">
+    <div className="page">
       <header className="page-head">
         <h1>Options</h1>
       </header>

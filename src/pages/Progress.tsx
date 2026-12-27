@@ -245,7 +245,7 @@ function ForTeacher() {
 
       <section className="panel">
         <h2>Pieces</h2>
-        <p className="muted">Music your teacher sets. It comes first in each day’s practice until it is learned.</p>
+        <p className="muted">Music your teacher sets. It is part of each day’s practice until it is learned.</p>
         <Pieces progress={progress} />
       </section>
 
@@ -434,7 +434,7 @@ function Tasks({ tasks }: { tasks: TeacherTask[] }) {
         <label className="sr-only" htmlFor="task-text">
           New task
         </label>
-        <input id="task-text" className="text-input" value={text} placeholder="Minuet in G, bars 1 to 8, hands separately" onChange={(e) => setText(e.target.value)} />
+        <input id="task-text" className="text-input" value={text} placeholder={named('Minuet in G, bars 1 to 8, hands separately')} onChange={(e) => setText(e.target.value)} />
         <button className="btn" type="submit" disabled={!text.trim()}>
           Add
         </button>
@@ -508,7 +508,9 @@ function Pieces({ progress }: { progress: State }) {
           <button className="btn" type="submit" disabled={!text.trim()}>
             Add
           </button>
-          <a href={NOTATION}>How to write them</a>
+          <a href={NOTATION} target="_blank" rel="noreferrer">
+            How to write them
+          </a>
         </div>
         <p aria-live="polite" className={problem ? 'problem' : undefined}>
           {problem ?? (added && `${added} is in, and comes next in today’s practice.`)}

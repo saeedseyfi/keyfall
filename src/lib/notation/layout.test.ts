@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { PATH } from '../../content/path';
+import { SONGS } from '../../content/songs';
+import { techniqueById } from '../../content/technique';
 import { buildScore } from '../music/parse';
 import type { SongDef } from '../music/score';
 import { beamUnit, keySignaturePositions, layoutSheet, splitDuration, staffPos } from './layout';
@@ -101,6 +104,23 @@ describe('layoutSheet', () => {
     const [bassLow, bassHigh] = [at(48, 'L')!, at(55, 'L')!];
     expect([bassLow.finger, bassHigh.finger]).toEqual(['5', '1']);
     expect(bassHigh.y).toBeLessThan(bassLow.y);
+  });
+
+  it('keeps every finger number on the sheet, clear of the bar numbers', () => {
+    const exercises = [...new Set(PATH.flatMap((u) => u.proofs.flatMap((p) => p.items)))].map(techniqueById).filter((x) => !!x);
+    const chords: SongDef = { ...def, key: 0, rh: 'C4+E4+G4h@135 C4+E4+G4q r | G4+B4+D5w', lh: '!f C3+E3+G3w@531 | D3+G3+B3h@521 D3+G3+B3q r' };
+    for (const song of [chords, ...SONGS, ...exercises]) {
+      const { score } = buildScore(song);
+      // Fitted to a height, and on a page in print.
+      for (const opts of [{ height: 400 }, { height: 0, sp: 9, page: { width: 0, first: true, last: true } }]) {
+        const lay = layoutSheet(score, { ...opts, showFingers: true });
+        for (const i of lay.items) {
+          if (i.t !== 'text' || i.cls !== 'finger') continue;
+          expect(i.y / lay.sp, song.id).toBeGreaterThan(2.4);
+          expect((lay.height - i.y) / lay.sp, song.id).toBeGreaterThan(0.2);
+        }
+      }
+    }
   });
 
   it('marks an accidental once per bar', () => {

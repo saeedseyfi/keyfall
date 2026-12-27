@@ -51,7 +51,7 @@ export function readPiece(text: string): { piece: SongDef } | { problem: string 
   const [head, ...parts] = clean.trim().split(/(?:^|\s)([RL]) ?: ?/);
   const hands: Record<string, string[]> = { R: [], L: [] };
   for (let i = 0; i < parts.length; i += 2) hands[parts[i]].push(parts[i + 1].trim().replace(/\s+/g, ' '));
-  if (!parts.length) return { problem: 'No notes found. Each hand’s notes come after R: or L:.' };
+  if (!parts.length) return { problem: 'No notes found. Put R: before the right hand’s notes, and L: before the left’s.' };
 
   const time = TIME.exec(head);
   const title = head.slice(0, Math.min(...[head.indexOf('\n'), time ? time.index : -1].filter((i) => i >= 0), head.length)).replace(/[\s,;:|]+$/, '');

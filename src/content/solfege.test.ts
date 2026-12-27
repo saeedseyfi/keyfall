@@ -38,6 +38,7 @@ describe('Do Re Mi', () => {
     expect(inSolfege('The black key between C and D is both C♯ and D♭.')).toBe('The black key between Do and Re is both Do♯ and Re♭.');
     expect(inSolfege('Finger 2 where two white keys meet, at E–F and B–C.')).toBe('Finger 2 where two white keys meet, at Mi–Fa and Si–Do.');
     expect(inSolfege('A minor scale')).toBe('La minor scale');
+    expect(inSolfege('Bar 3: your left hand played A where the music has B. The right hand’s A went wrong 3 times.')).toBe('Bar 3: your left hand played La where the music has Si. The right hand’s La went wrong 3 times.');
     expect(inSolfege('Minuet in G')).toBe('Minuet in Sol');
     expect(inSolfege('the Cs an octave either side')).toBe('the Dos an octave either side');
   });
