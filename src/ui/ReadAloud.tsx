@@ -11,7 +11,7 @@ import { Choices } from './drills/choice';
 import { useGoOn } from './GoOn';
 import { CloseIcon } from './Icons';
 import { Listening, useListens } from './Listening';
-import { countIn } from './Perform';
+import { countIn, HowToStart } from './Perform';
 import { TakeSheet } from './TakeSheet';
 import { useAwake } from './wake';
 
@@ -132,18 +132,23 @@ export function ReadAloud({ def, title, subtitle, task, auto, onBack, onDone, wa
             {(phase === 'ready' || running) && <p>{task}</p>}
             {phase === 'ready' && (
               <>
-                <p>
-                  <b>Play any key</b> to start{counting && `, or wait ${Math.ceil(left)} s`}. A bar of clicks comes first.
-                </p>
-                <button className="btn primary big" onClick={start}>
-                  Start
-                </button>
+                <HowToStart left={counting ? left : undefined} />
+                <div className="row">
+                  <button className="btn primary big" onClick={start}>
+                    Start
+                  </button>
+                </div>
               </>
             )}
-            {phase === 'reading' && (
-              <button className="btn" onClick={start}>
-                Start over
-              </button>
+            {running && (
+              <>
+                <p>{phase === 'count' ? 'Get ready…' : 'Keep in time with the clicks.'}</p>
+                <div className="row">
+                  <button className="btn" onClick={start}>
+                    Start over
+                  </button>
+                </div>
+              </>
             )}
             {phase === 'asked' && (
               <div className="drill">

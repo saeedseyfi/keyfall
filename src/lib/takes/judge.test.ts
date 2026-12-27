@@ -58,8 +58,10 @@ describe('reading a take', () => {
     const r = read(record([...plain().filter((_, i) => i !== 9), { midi: 73, at: 5.5 }]), scoreOf(TUNE), 100);
     expect(r.extra.map((x) => x.midi)).toEqual([73]);
     expect(r.accuracy).toBeCloseTo(12 / 13.5);
-    const said = spokenOver(r);
+    // Spoken over, it may have been the voice, which also covers how loud the notes were.
+    const said = spokenOver({ ...r, touch: { dynamics: { right: 0, total: 2 } } });
     expect(said.extra).toEqual([]);
+    expect(said.touch).toEqual({});
     expect(said.accuracy).toBeCloseTo(12 / 13);
     expect(verdicts(said)).toBe(verdicts(r));
   });

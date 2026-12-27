@@ -1409,8 +1409,11 @@ a.lesson-row:hover {
   max-width: 560px;
   margin: 0;
 }
-.perform-foot .row {
+/* As high with the big button as without it, so that the music above keeps its size. */
+.perform-foot > .row {
   justify-content: center;
+  align-items: center;
+  min-height: 52px;
 }
 .recording {
   display: flex;

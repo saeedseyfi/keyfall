@@ -53,6 +53,31 @@ function detect(signal: Float32Array, expected?: Set<number> | ((heard: Onset[])
   return onsets;
 }
 
+/** A voice near a key, from 0.3 s: its partials under one another, `cents` off the key `t` seconds after it begins. */
+function voice(midi: number, cents: (t: number) => number): Float32Array {
+  const out = mix(1.2, []);
+  let phase = 0;
+  for (let i = 0; i < 0.7 * RATE; i++) {
+    const t = i / RATE;
+    phase += (2 * Math.PI * 440 * 2 ** ((midi - 69 + cents(t) / 100) / 12)) / RATE;
+    for (let h = 1; h <= 10; h++) out[Math.round(0.3 * RATE) + i] += (0.15 * Math.min(1, t / 0.01) * Math.sin(h * phase)) / h;
+  }
+  return out;
+}
+
+/** The clear keys, and those of them known to be the piano's, with the times of the frame that told of it and of the strike, in seconds. */
+function known(signal: Float32Array) {
+  const d = new PitchDetector({ sampleRate: RATE, fftSize: FFT });
+  const clear: number[] = [];
+  const held: { midi: number; t: number; at: number }[] = [];
+  for (let end = FFT; end <= signal.length; end += HOP) {
+    const r = d.process(signal.subarray(end - FFT, end), undefined, (1000 * end) / RATE);
+    clear.push(...r.clear);
+    held.push(...r.held.map((k) => ({ midi: k.midi, t: end / RATE, at: k.at / 1000 })));
+  }
+  return { clear, held };
+}
+
 const chord = (notes: number[], at = 0.3) => notes.map((m) => [m, at] as [number, number]);
 const keys = (found: { midi: number }[]) => found.map((f) => f.midi).sort((a, b) => a - b);
 
@@ -208,6 +233,24 @@ describe('PitchDetector', () => {
       const found = detect(mix(1, [[midi, 0.3]]), new Set([60]));
       expect(found.filter((f) => f.sure)).toEqual([]);
     }
+  });
+
+  it('knows a key by its pitch, which holds from the moment it is struck', () => {
+    for (const midi of [43, 60, 72, 84]) {
+      const { clear, held } = known(mix(1.2, [[midi, 0.3]]));
+      expect(clear).toEqual([midi]);
+      expect(held.map((k) => k.midi)).toEqual([midi]);
+      expect(Math.abs(held[0].at - 0.3)).toBeLessThan(0.03);
+      expect(held[0].t - held[0].at).toBeLessThan(0.24);
+    }
+  });
+
+  it('takes no voice for a key: a word slides, and a sung note settles into its pitch', () => {
+    const word = known(voice(50, (t) => 200 - 900 * t));
+    const sung = known(voice(60, (t) => -60 * Math.exp(-t / 0.08)));
+    expect(word.clear).not.toEqual([]);
+    expect(sung.clear).toContain(60);
+    expect([...word.held, ...sung.held]).toEqual([]);
   });
 
   it('stays quiet with only room noise', () => {

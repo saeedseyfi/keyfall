@@ -138,12 +138,13 @@ class Microphone {
     const now = performance.now();
     // The app's own keys are expected too, or the detector would take them for wrong ones of the player's.
     const own = this.hearsApp ? [] : audio.soundedWithin(ECHO_MS);
-    const { on, at, off, sure, strong, clear } = this.detector.process(this.frame, own.length ? new Set([...this.expected, ...own]) : this.expected, now, this.chord);
+    const { on, at, off, sure, strong, clear, held } = this.detector.process(this.frame, own.length ? new Set([...this.expected, ...own]) : this.expected, now, this.chord);
     for (const midi of off) input.noteOff(midi, 'mic', now - DETECTION_DELAY_MS);
     on.forEach((midi, i) => {
       if (own.includes(midi)) return;
       input.noteOn(midi, 0.7, 'mic', at[i], { sure: sure.includes(midi), strong: strong.includes(midi), clear: clear.includes(midi) });
     });
+    for (const { midi, at: time } of held) if (!own.includes(midi)) input.press({ midi, source: 'mic', time });
     this.listeners.forEach((fn) => fn());
     this.raf = requestAnimationFrame(this.loop);
   };

@@ -72,8 +72,9 @@ function accuracyOf(notes: readonly HeardNote[], extra: number): number {
 /**
  * A reading of a take the player spoke over, saying the names or counting: keys that belong
  * nowhere may be the voice's, so they are left out. A wrong key still shows as the note it missed.
+ * The voice also covers how loud the notes were and when they ended, so their touch is left out too.
  */
-export const spokenOver = (r: Reading): Reading => ({ ...r, extra: [], accuracy: accuracyOf(r.notes, 0) });
+export const spokenOver = (r: Reading): Reading => ({ ...r, extra: [], accuracy: accuracyOf(r.notes, 0), touch: {} });
 
 /** Least share of the attack's strongest key for an expected key to be there. */
 const THERE = 0.1;

@@ -17,6 +17,7 @@ import type { TakeNote } from '../lib/practice/session';
 import { lessonsDone, markActivity, store, useSettings } from '../lib/store';
 import { chordsOf } from '../lib/takes/follow';
 import { Ear } from '../lib/takes/hear';
+import { Paced } from '../lib/takes/paced';
 import { Place } from '../lib/takes/place';
 import { read, spokenOver } from '../lib/takes/judge';
 import { keysSource } from '../lib/takes/keys';
@@ -93,7 +94,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
   const [take, setTake] = useState<Take | null>(null);
   const timers = useRef<number[]>([]);
   const heard = useRef({ any: false, last: 0, from: 0, presses: [] as TakeNote[], down: new Map<number, TakeNote>() });
-  const place = useRef(new Place(chords));
+  const place = useRef<Place | Paced>(new Place(chords));
   const placed = useCallback(() => (phaseNow.current === 'playing' ? place.current.beat : phaseNow.current === 'ready' ? 0 : null), []);
   const onRunRef = useRef(onRun);
   onRunRef.current = onRun;
@@ -188,9 +189,14 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
     const given = Math.max(GIVEN_UP_MS, 3 * gap * ms);
     const timer = window.setInterval(() => {
       const h = heard.current;
-      const quiet = performance.now() - h.last;
+      const now = performance.now();
+      const quiet = now - h.last;
+      const p = place.current;
       markActivity();
-      if ((place.current.ended && quiet > ring) || (h.any && quiet > given) || quiet > 2 * given) finish();
+      if (p instanceof Paced) p.pass(now);
+      // Somebody counting aloud counts on after the last note.
+      const over = p instanceof Paced ? p.ended(now) > ring : p.ended && quiet > ring;
+      if (over || (h.any && quiet > given) || quiet > 2 * given) finish();
     }, 200);
     return () => window.clearInterval(timer);
   }, [phase, bpm, chords, score, finish]);
@@ -211,10 +217,10 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
       mic.tape.start(true);
       const t = performance.now();
       heard.current = { any: false, last: t, from: t, presses: [], down: new Map() };
-      place.current = new Place(chords);
+      place.current = aloud ? new Paced(chords, score.length, msPerBeat, at) : new Place(chords);
       setPhase('playing');
     });
-  }, [score, chords, bpm, setPhase]);
+  }, [score, chords, bpm, aloud, setPhase]);
 
   const begin = () => {
     if (!preview || task) return start();
@@ -272,9 +278,7 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
                   <>
                     {!test && !preview && <Mind />}
                     {task ? (
-                      <p>
-                        <b>Play any key</b> to start. A bar of clicks comes first.
-                      </p>
+                      <HowToStart />
                     ) : (
                       <p>
                         <b>Play any key:</b> {counts}
@@ -294,12 +298,12 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
                 )}
                 {phase === 'look' && task && (
                   <>
-                    <p>
-                      <b>Play any key</b> to start{counting && `, or wait ${Math.ceil(left)} s`}. A bar of clicks comes first.
-                    </p>
-                    <button className="btn primary big" onClick={start}>
-                      Start
-                    </button>
+                    <HowToStart left={counting ? left : undefined} />
+                    <div className="row">
+                      <button className="btn primary big" onClick={start}>
+                        Start
+                      </button>
+                    </div>
                   </>
                 )}
                 {phase === 'look' && !task && (
@@ -312,12 +316,12 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
                     </button>
                   </>
                 )}
-                {phase === 'count' && <p>Get ready…</p>}
-                {phase === 'playing' && (
+                {/* The same height for both, or the music would move as the first note is due. */}
+                {(phase === 'count' || phase === 'playing') && (
                   <>
-                    <Recording />
+                    {phase === 'count' ? <p className="recording">Get ready…</p> : <Recording />}
                     <div className="row">
-                      <button className="btn primary" onClick={finish}>
+                      <button className="btn primary" onClick={finish} disabled={phase === 'count'}>
                         Done
                       </button>
                       {!once && (
@@ -343,6 +347,16 @@ export function Perform({ id, def, title, subtitle, sort, preview = 0, auto = fa
         </Listening>
       </main>
     </div>
+  );
+}
+
+/** How a round starts, and in how many seconds by itself. On one line, as what stands there while it runs, or the music would move. */
+export function HowToStart({ left }: { left?: number }) {
+  return (
+    <p>
+      <b>Play any key</b>
+      {left === undefined ? ' to start. A bar of clicks comes first.' : `, or wait ${Math.ceil(left)} s. Then a bar of clicks.`}
+    </p>
   );
 }
 

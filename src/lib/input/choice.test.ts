@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../../content/course';
 import { inSolfege } from '../../content/solfege';
-import { MOMENT_MS } from './answer';
 import { keysFor, onChoice } from './choice';
 import { input } from './hub';
 
@@ -35,14 +34,14 @@ describe('answers by key', () => {
 });
 
 describe('a key pressed for an answer', () => {
-  beforeEach(() => void vi.useFakeTimers());
-  afterEach(() => void vi.useRealTimers());
   const listen = (options: string[], since = 0) => {
     const chosen: number[] = [];
     const off = onChoice(keysFor(options).keys, (k) => chosen.push(k), () => since);
     return { chosen, off };
   };
   const hear = (midi: number, time: number, clear = true) => input.noteOn(midi, 0.7, 'mic', time, { strong: true, clear });
+  /** What was heard is known to be the piano's a moment later. */
+  const known = (midi: number, time: number) => input.press({ midi, source: 'mic', time });
 
   it('counts in any octave, from MIDI at once', () => {
     const { chosen, off } = listen(['Higher', 'Lower']);
@@ -55,27 +54,37 @@ describe('a key pressed for an answer', () => {
 
   it('is the lowest of those heard together', () => {
     const { chosen, off } = listen(['C', 'E', 'G']);
-    // E, heard with its fifth partial first.
-    hear(76, 1000);
+    // E, heard with its third partial first.
+    hear(71, 1000);
     hear(52, 1030);
-    vi.advanceTimersByTime(MOMENT_MS);
+    known(71, 1000);
+    known(52, 1030);
     // B holds no answer, though its partials might.
     hear(47, 2000);
     hear(67, 2010);
-    vi.advanceTimersByTime(MOMENT_MS);
+    known(47, 2000);
+    known(67, 2010);
+    // Two keys, one after the other.
+    hear(60, 3000);
+    hear(55, 3200);
+    known(60, 3000);
+    known(55, 3200);
     off();
-    expect(chosen).toEqual([1]);
+    expect(chosen).toEqual([1, 0, 2]);
   });
 
-  it('must be clear, and after the question has sounded', () => {
+  it('must be the piano’s, and after the question has sounded', () => {
     const { chosen, off } = listen(['Two', 'Three'], 3000);
     hear(60, 2000);
-    hear(60, 4000, false);
-    vi.advanceTimersByTime(MOMENT_MS);
+    known(60, 2000);
+    // Somebody says something: clear, but never known to be a key. One that isn't, with it.
+    hear(48, 4000);
+    hear(62, 4020);
+    known(62, 4020);
     expect(chosen).toEqual([]);
     hear(62, 5000);
     off();
-    vi.advanceTimersByTime(MOMENT_MS);
+    known(62, 5000);
     expect(chosen).toEqual([]);
   });
 });

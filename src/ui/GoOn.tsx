@@ -51,7 +51,8 @@ export function useGoOn(go: () => void, { on = true, after, strict = false, keys
     setPress(0);
     setLeft(time);
     const remote = new Remote(then, quiet);
-    const off = input.subscribe((e) => remote.hear(e));
+    const offKeys = input.subscribe((e) => remote.hear(e));
+    const offPresses = input.onPress((p) => remote.press(p));
     const timer = window.setInterval(() => {
       const now = performance.now();
       const passed = Math.min(2 * TICK_MS, now - then);
@@ -77,7 +78,8 @@ export function useGoOn(go: () => void, { on = true, after, strict = false, keys
     const signs = ['pointerdown', 'wheel', 'keydown'] as const;
     signs.forEach((s) => window.addEventListener(s, hold, { passive: true }));
     return () => {
-      off();
+      offKeys();
+      offPresses();
       window.clearInterval(timer);
       signs.forEach((s) => window.removeEventListener(s, hold));
     };
