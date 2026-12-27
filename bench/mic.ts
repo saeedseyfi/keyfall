@@ -8,7 +8,7 @@ import { DETECTION_DELAY_MS, FFT_SIZE, PitchDetector, type DetectorTuning } from
 import { scoreOf as parseSong } from '../src/lib/music/parse';
 import type { Hand, Score, ScoreNote, SongDef } from '../src/lib/music/score';
 import { spellMidi } from '../src/lib/music/theory';
-import { MIC_DELAY_MS, MIC_REACH, micAccepts, micExpected, pendingUserNotes } from '../src/lib/practice/listening';
+import { MIC_DELAY_MS, MIC_REACH, micAccepts, micExpected, pendingUserNotes, type MicExpected } from '../src/lib/practice/listening';
 import { HIT, PracticeSession, WINDOWS, type Judgement } from '../src/lib/practice/session';
 
 const DATA = new URL('./data/', import.meta.url);
@@ -17,6 +17,8 @@ const LO = 36;
 const HI = 96;
 /** Notes this close to the end of a clip can't be heard in time, so they are not scored. */
 const TAIL = 0.5;
+/** Keys struck this close together, in seconds, are written as one chord. */
+const CHORD_S = 0.03;
 
 export type Tuning = Partial<DetectorTuning> & {
   sensitivity?: number;
@@ -44,6 +46,10 @@ export const PRESETS: Record<string, Tuning> = {
     expectedEase: 0.6,
     expectedShare: 0.08,
     strangerShare: 0,
+    lateMs: 0,
+    chordLength: 0,
+    neighbourEdge: 0,
+    doubledShare: 0,
     confirmFrames: 2,
     sureMargin: Infinity,
     sureFundamental: 0.1,
@@ -58,6 +64,10 @@ export const PRESETS: Record<string, Tuning> = {
     onsetAbove: 0,
     levelGate: 0.0015,
     strangerShare: 0,
+    lateMs: 0,
+    chordLength: 0,
+    neighbourEdge: 0,
+    doubledShare: 0,
     inputDelayMs: 0,
     micReach: Infinity,
   },
@@ -141,7 +151,7 @@ export function scaled(x: Float32Array, db = 0): Float32Array {
 
 interface Heard {
   midi: number;
-  /** When the app says the key was struck: the frame's time less the detection delay. */
+  /** When the app says the key was struck. */
   at: number;
   /** The frame's time. */
   frame: number;
@@ -149,12 +159,15 @@ interface Heard {
   strong: boolean;
 }
 
+/** What the detector is told to expect: the keys, and those of them that belong to one chord. */
+type Expected = Partial<MicExpected>;
+
 /** Runs the detector as the app does: the latest FFT_SIZE samples with the metronome's ticks cut away, 60 times a second. */
 export function listen(
   signal: Float32Array,
   rate: number,
   tuning: Tuning,
-  expected: (now: number) => ReadonlySet<number>,
+  expected: (now: number) => Expected,
   heard: (h: Heard) => void,
 ) {
   const { sensitivity = 0.5, legacyAccept: _legacy, inputDelayMs: _delay, micReach: _reach, ...rest } = tuning;
@@ -164,9 +177,9 @@ export function listen(
   const hop = Math.round(rate / 60);
   for (let end = FFT_SIZE; end <= x.length; end += hop) {
     const now = end / rate;
-    const r = det.process(x.subarray(end - FFT_SIZE, end), expected(now), now * 1000);
-    const sure = new Set(r.sure);
-    for (const midi of r.on) heard({ midi, at: now - DETECTION_DELAY_MS / 1000, frame: now, sure: sure.has(midi), strong: r.strong.includes(midi) });
+    const { keys, chord } = expected(now);
+    const r = det.process(x.subarray(end - FFT_SIZE, end), new Set(keys), now * 1000, new Set(chord));
+    r.on.forEach((midi, i) => heard({ midi, at: r.at[i] / 1000, frame: now, sure: r.sure.includes(midi), strong: r.strong.includes(midi) }));
   }
 }
 
@@ -254,6 +267,8 @@ export interface ModeResult {
   /** Notes played as written, and how many of them the session credited. */
   correct: number;
   credited: number;
+  /** Notes credited before they were struck: the ringing of others passed for them. */
+  early: number;
   /** Signed timing errors of credited notes, ms (play mode). */
   offsets: number[];
   /** Notes played wrong: credited anyway, or caught as a wrong note. */
@@ -268,6 +283,9 @@ export interface ModeResult {
   naiveCaught: number;
   naiveFalse: number;
   minutes: number;
+  /** Chords of three keys or more played as written, and how many of them had every key credited. */
+  chords: number;
+  chordsWhole: number;
   /** The same by how busy the music is around each note: onsets a second, over two seconds. */
   bins: Record<string, Bin>;
 }
@@ -302,6 +320,7 @@ function emptyResult(): ModeResult {
   return {
     correct: 0,
     credited: 0,
+    early: 0,
     offsets: [],
     wrongPlayed: 0,
     wrongCredited: 0,
@@ -311,6 +330,8 @@ function emptyResult(): ModeResult {
     naiveCaught: 0,
     naiveFalse: 0,
     minutes: 0,
+    chords: 0,
+    chordsWhole: 0,
     bins: Object.fromEntries(BINS.map(([, , name]) => [name, { correct: 0, credited: 0, falseWrong: 0, minutes: 0 }])),
   };
 }
@@ -340,14 +361,22 @@ function accepts(session: PracticeSession, h: Heard, tuning: Tuning): boolean {
   return pendingUserNotes(session, session.pos - win, session.pos + win).some((n) => n.midi === h.midi);
 }
 
+/** A judgement, when the app says its key was struck, and the time of the frame that said so. */
+interface Judged {
+  j: Judgement;
+  at: number;
+  frame: number;
+}
+
 function playMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number, late = 0): ModeResult {
   const duration = x.length / piece.rate;
-  const { score, items } = scoreOf(piece.notes, { snap: 0, wrong: 0.1, seed, late });
+  const { score, items } = scoreOf(piece.notes, { snap: CHORD_S, wrong: 0.1, seed, late });
   const inputDelayMs = tuning.inputDelayMs ?? MIC_DELAY_MS;
   const session = new PracticeSession(score, { mode: 'play', hands: 'R', countIn: false, accompany: false, latencyMs: 0, inputDelayMs });
-  const judged: { j: Judgement; at: number }[] = [];
+  const judged: Judged[] = [];
   let at = 0;
-  session.onJudgement((j) => judged.push({ j, at }));
+  let frame = 0;
+  session.onJudgement((j) => judged.push({ j, at, frame }));
   session.play(0);
   let clock = 0;
   const advance = (t: number) => {
@@ -363,10 +392,10 @@ function playMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number, l
     tuning,
     (now) => {
       advance(now);
-      return new Set(micExpected(session));
+      return micExpected(session);
     },
     (h) => {
-      at = h.at;
+      ({ at, frame } = h);
       if (accepts(session, h, tuning)) session.noteOn(h.midi, h.at * 1000);
       else unexpected.push(h);
     },
@@ -377,11 +406,12 @@ function playMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number, l
 
 function waitMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number): ModeResult {
   const duration = x.length / piece.rate;
-  const { score, items } = scoreOf(piece.notes, { snap: 0.03, wrong: 0.1, seed });
+  const { score, items } = scoreOf(piece.notes, { snap: CHORD_S, wrong: 0.1, seed });
   const session = new PracticeSession(score, { mode: 'wait', hands: 'R', accompany: false });
-  const judged: { j: Judgement; at: number }[] = [];
+  const judged: Judged[] = [];
   let at = 0;
-  session.onJudgement((j) => judged.push({ j, at }));
+  let frame = 0;
+  session.onJudgement((j) => judged.push({ j, at, frame }));
   // The recording does not wait for the detector, as the app would: once the next chord
   // is about to sound, the player has moved on. A later detection of a chord given up
   // on stands for what the app, waiting, would have judged.
@@ -404,16 +434,16 @@ function waitMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number): 
       }
       // The app hears each note a little late and goes on from there, so its transport runs that far behind.
       session.pos = Math.max(session.pos, Math.min(session.holdPoint(), (now - DETECTION_DELAY_MS / 1000) * 2));
-      return new Set(micExpected(session));
+      return micExpected(session);
     },
     (h) => {
-      at = h.at;
+      ({ at, frame } = h);
       const late = givenUp.find((g) => !g.done && items[g.id].played === h.midi && h.at - items[g.id].on < 0.6 && h.at > items[g.id].on - 0.1);
       if (late) {
         late.done = true;
         const it = items[late.id];
         if (it.played === it.written) credited.add(late.id);
-        else if (h.sure) judged.push({ j: { kind: 'wrong', midi: h.midi }, at: h.at });
+        else if (h.sure) judged.push({ j: { kind: 'wrong', midi: h.midi }, at, frame });
         else unexpected.push(h);
         return;
       }
@@ -426,7 +456,7 @@ function waitMode(piece: Piece, x: Float32Array, tuning: Tuning, seed: number): 
 
 function tally(
   items: { written: number; played: number; on: number }[],
-  judged: { j: Judgement; at: number }[],
+  judged: Judged[],
   unexpected: Heard[],
   duration: number,
   density: (t: number) => number,
@@ -436,7 +466,11 @@ function tally(
   r.minutes = duration / 60;
   for (let t = 0.05; t < duration; t += 0.1) r.bins[binOf(density(t))].minutes += 0.1 / 60;
   const offsets = new Map<number, number>();
-  for (const { j } of judged) if (j.noteId !== undefined && j.offsetMs !== undefined) offsets.set(j.noteId, j.offsetMs);
+  for (const { j, frame } of judged) {
+    if (j.noteId === undefined || j.kind === 'miss') continue;
+    if (j.offsetMs !== undefined) offsets.set(j.noteId, j.offsetMs);
+    if (frame < items[j.noteId].on - 0.03) r.early++;
+  }
   const wrongs: { midi: number; on: number; caught: boolean; naive: boolean }[] = [];
   items.forEach((it, id) => {
     if (it.played < LO || it.played > HI || it.on > duration - TAIL) return;
@@ -456,6 +490,13 @@ function tally(
       wrongs.push({ midi: it.played, on: it.on, caught: false, naive: false });
     }
   });
+  const chords = new Map<number, number[]>();
+  items.forEach((it, id) => chords.set(it.on, [...(chords.get(it.on) ?? []), id]));
+  for (const ids of chords.values()) {
+    if (ids.length < 3 || ids.some((id) => items[id].played !== items[id].written || items[id].played < LO || items[id].played > HI || items[id].on > duration - TAIL)) continue;
+    r.chords++;
+    if (ids.every(isCredited)) r.chordsWhole++;
+  }
   /** The wrong note a detection of `midi` reported at `at` stands for, if any. */
   const blame = (midi: number, at: number, key: 'caught' | 'naive') =>
     wrongs.find((w) => !w[key] && w.midi === midi && at > w.on - 0.1 && at - w.on < 0.6);
@@ -510,8 +551,7 @@ export interface Transcription {
 function transcribe(piece: Piece, x: Float32Array, tuning: Tuning): Transcription {
   const duration = x.length / piece.rate;
   const est: Heard[] = [];
-  const none = new Set<number>();
-  listen(x, piece.rate, tuning, () => none, (h) => est.push(h));
+  listen(x, piece.rate, tuning, () => ({}), (h) => est.push(h));
   const refs = piece.notes.filter((n) => n.on <= duration - TAIL);
   const inRange = refs.filter((n) => n.midi >= LO && n.midi <= HI);
   const estimated = est.filter((h) => h.at <= duration - TAIL + 0.05);
@@ -701,9 +741,7 @@ function runIowa(dyn: string, condition: Condition, set: Set, tuning: Tuning): N
     let latency: number | null = null;
     let extra = 0;
     let extraSure = 0;
-    const wantIt = new Set([midi]);
-    const none = new Set<number>();
-    listen(x, audio.rate, tuning, () => (latency === null ? wantIt : none), (h) => {
+    listen(x, audio.rate, tuning, () => (latency === null ? { keys: [midi] } : {}), (h) => {
       if (!after(h)) return;
       if (h.midi === midi && latency === null) {
         if (h.frame - onset <= 1) latency = h.frame - onset;
@@ -716,7 +754,7 @@ function runIowa(dyn: string, condition: Condition, set: Set, tuning: Tuning): N
     // Expecting nothing, as in free play.
     let freeFirst: number | null = null;
     const names = new Set<number>();
-    listen(x, audio.rate, tuning, () => none, (h) => {
+    listen(x, audio.rate, tuning, () => ({}), (h) => {
       if (!after(h)) return;
       freeFirst ??= h.midi;
       if (h.strong && h.frame - onset <= 1) names.add(h.midi % 12);
@@ -726,11 +764,10 @@ function runIowa(dyn: string, condition: Condition, set: Set, tuning: Tuning): N
     // Expecting a different key: the player struck the wrong one.
     const start = x.subarray(0, onsetIdx + Math.round(1.1 * audio.rate));
     const wrong = WRONG_SHIFTS.filter((d) => midi + d >= LO && midi + d <= HI).map((d) => {
-      const want = new Set([midi + d]);
       let credited = false;
       let answered = false;
       let caught = false;
-      listen(start, audio.rate, tuning, () => (credited ? none : want), (h) => {
+      listen(start, audio.rate, tuning, () => (credited ? {} : { keys: [midi + d] }), (h) => {
         if (!after(h)) return;
         if (h.midi === midi + d) {
           credited = true;
@@ -762,12 +799,11 @@ function runSilence(level: number, set: Set, tuning: Tuning): SilenceResult {
   const part = set === 'tune' ? noise.samples.subarray(0, half) : noise.samples.subarray(half);
   const x = scaled(part, level - 10 * Math.log10(power(part)));
   const result: SilenceResult = { minutes: x.length / noise.rate / 60, keys: 0, sure: 0, waited: 0 };
-  listen(x, noise.rate, tuning, () => new Set(), (h) => {
+  listen(x, noise.rate, tuning, () => ({}), (h) => {
     result.keys++;
     if (h.sure) result.sure++;
   });
-  const middleC = new Set([60]);
-  listen(x, noise.rate, tuning, () => middleC, (h) => {
+  listen(x, noise.rate, tuning, () => ({ keys: [60] }), (h) => {
     if (h.midi === 60) result.waited++;
   });
   return result;
@@ -842,6 +878,7 @@ function pieceReport(heading: string, pieces: MaestroResult[], lines: string[]):
       `${mode.padEnd(5)} right notes credited ${pct(t.credited, t.correct)} of ${t.correct}` +
         ` | wrong notes credited ${pct(t.wrongCredited, t.wrongPlayed)}, caught ${pct(t.wrongCaught, t.wrongPlayed)} of ${t.wrongPlayed}` +
         ` | false wrong notes ${(t.falseWrong / t.minutes).toFixed(2)}/min (${pct(t.falseWrong, t.correct)} of right notes)` +
+        ` | chords of three keys or more heard whole ${pct(t.chordsWhole, t.chords)} of ${t.chords}, notes credited before they were struck ${t.early}` +
         ` | judging every key: caught ${pct(t.naiveCaught, t.wrongPlayed)}, false ${(t.naiveFalse / t.minutes).toFixed(1)}/min`,
     );
     if (t.falseWrong > 0) lines.push('      false wrong notes were: ' + FALSE_KINDS.map((k) => `${k} ${t.falseKinds[k]}`).join(', '));

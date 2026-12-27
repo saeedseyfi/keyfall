@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildScore } from '../music/parse';
 import type { SongDef } from '../music/score';
-import { micAccepts, micExpected } from './listening';
+import { MIC_DELAY_MS, micAccepts, micExpected, type MicExpected } from './listening';
 import { PracticeSession, type SessionConfig } from './session';
 
 const def: SongDef = {
@@ -21,13 +21,19 @@ function session(config: Partial<SessionConfig>) {
   return new PracticeSession(score, config);
 }
 
+const byPitch = (keys: number[]) => keys.slice().sort((a, b) => a - b);
+const sorted = ({ keys, chord }: MicExpected): MicExpected => ({ keys: byPitch(keys), chord: byPitch(chord) });
+
 describe('microphone rules', () => {
-  it('in wait mode, listens for the keys of the current step that are still to play', () => {
+  it('in wait mode, listens for all the keys of the current step until the last of them is heard', () => {
     const s = session({ mode: 'wait', hands: 'both' });
     s.play(0);
-    expect(micExpected(s).sort()).toEqual([48, 60]);
+    const both = { keys: [48, 60], chord: [48, 60] };
+    expect(sorted(micExpected(s))).toEqual(both);
     s.noteOn(60);
-    expect(micExpected(s)).toEqual([48]);
+    expect(sorted(micExpected(s))).toEqual(both);
+    s.noteOn(48);
+    expect(micExpected(s)).toEqual({ keys: [62], chord: [62] });
   });
 
   it('in a rest in wait mode, takes no key, and listens for the next one shortly before its time', () => {
@@ -35,10 +41,10 @@ describe('microphone rules', () => {
     const s = new PracticeSession(score, { mode: 'wait' });
     s.noteOn(60, 0);
     for (let t = 0; t <= 2000; t += 10) s.update(t);
-    expect(micExpected(s)).toEqual([]);
+    expect(micExpected(s)).toEqual({ keys: [], chord: [] });
     expect(micAccepts(s, 60, false, 2000)).toBe(false); // the C still ringing isn't the next one
     for (let t = 2010; t <= 3500; t += 10) s.update(t);
-    expect(micExpected(s)).toEqual([60]);
+    expect(micExpected(s)).toEqual({ keys: [60], chord: [60] });
     for (let t = 3510; t <= 3900; t += 10) s.update(t);
     expect(micAccepts(s, 60, false, 3900)).toBe(true);
   });
@@ -47,7 +53,29 @@ describe('microphone rules', () => {
     const s = session({ mode: 'play', hands: 'R', countIn: false });
     s.play(0);
     for (let t = 0; t <= 800; t += 10) s.update(t);
-    expect(micExpected(s)).toEqual([62]);
+    expect(micExpected(s)).toEqual({ keys: [62], chord: [62] });
+  });
+
+  it('in play mode, keeps a chord whole until its last key is heard', () => {
+    const s = session({ mode: 'play', hands: 'both', countIn: false });
+    s.play(0);
+    for (let t = 0; t <= 4100; t += 10) s.update(t);
+    const chord = { keys: [43, 67, 71], chord: [43, 67, 71] };
+    expect(sorted(micExpected(s))).toEqual(chord);
+    s.noteOn(67, 4000);
+    s.noteOn(71, 4000);
+    expect(sorted(micExpected(s))).toEqual(chord);
+    s.noteOn(43, 4000);
+    expect(micExpected(s)).toEqual({ keys: [], chord: [] });
+  });
+
+  it('in play mode, still listens for a note it may report late', () => {
+    const s = session({ mode: 'play', hands: 'R', countIn: false, inputDelayMs: MIC_DELAY_MS });
+    s.play(0);
+    for (let t = 0; t <= 500; t += 10) s.update(t);
+    expect(micExpected(s).keys).toEqual([60, 62]);
+    for (let t = 510; t <= 700; t += 10) s.update(t);
+    expect(micExpected(s).keys).toEqual([62]);
   });
 
   it('judges a key it is unsure of only when that key would be credited', () => {

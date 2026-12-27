@@ -450,11 +450,11 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
       }
 
       if (mic.state === 'on') {
-        const want = micExpected(session);
-        const m = want.join();
+        const { keys: want, chord } = micExpected(session);
+        const m = `${want.join()}|${chord.join()}`;
         if (m !== micSig) {
           micSig = m;
-          mic.setExpected(want);
+          mic.setExpected(want, chord);
         }
       }
       const inputDelayMs = mic.state === 'on' ? MIC_DELAY_MS : 0;

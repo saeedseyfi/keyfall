@@ -357,7 +357,7 @@ function Find({ step, onDone }: { step: Extract<Step, { kind: 'find' }>; onDone:
     let got: number[] = [];
     let complete = false;
     // Listening for several keys at once would find one of them in many others.
-    const listen = () => mic.setExpected(step.chord ? step.targets : step.ordered ? step.targets.slice(got.length, got.length + 1) : []);
+    const listen = () => (step.chord ? mic.setExpected(step.targets, step.targets) : mic.setExpected(step.ordered ? step.targets.slice(got.length, got.length + 1) : []));
     listen();
     const show = (midi: number, kind: 'good' | 'bad') => {
       setFlash(new Map([[midi, kind]]));

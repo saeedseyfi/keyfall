@@ -464,7 +464,7 @@ export class PracticeSession {
   }
 
   /** How far behind the transport a note counts as missed: its timing window, and the time an input may take to report it. */
-  private missLag(): number {
+  missLag(): number {
     return this.latencyBeats() + this.windowBeats(this.config.windows.ok + this.config.inputDelayMs);
   }
 
