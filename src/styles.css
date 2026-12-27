@@ -2174,6 +2174,8 @@ textarea.text-input {
 /* Sheet music */
 .sheet {
   position: relative;
+  /* Its height is the music's, without the lines around it. */
+  box-sizing: content-box;
   flex: none;
   overflow: hidden;
   border-bottom: 1px solid var(--line);

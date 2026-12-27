@@ -376,8 +376,8 @@ export class PitchDetector {
     const level = Math.sqrt((energy * BLOCK) / length);
 
     // A key's floor starts at its first score. Out of digital silence that may be a note's own,
-    // which would hide it, so until there is sound before it, and for as long as it sounds,
-    // its floor is what the keys that aren't played score.
+    // which would hide it, so until there is sound before it, and for as long as it sounds or
+    // waits with its chord, its floor is what the keys that aren't played score.
     const opening = this.energy[0] === 0;
     const starts = opening || this.opened;
     this.opened = opening;
@@ -385,7 +385,7 @@ export class PitchDetector {
     for (let i = 0; i < n; i++) {
       const s = this.raw[i];
       const f = this.floor[i];
-      if (starts || f === 0) this.floor[i] = opening || this.active[i] ? Math.min(s, idle) : s;
+      if (starts || f === 0) this.floor[i] = opening || this.active[i] || this.waited[i] ? Math.min(s, idle) : s;
       else if (s < f) this.floor[i] = f * 0.85 + s * 0.15;
       else this.floor[i] = Math.min(s, f * 1.002);
     }

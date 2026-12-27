@@ -71,6 +71,8 @@ export interface PracticeProps {
 /** How each guide shows the music: falling notes over a line of music, that line with the keys to play lit up, or a page to read. */
 type View = 'both' | 'sheet' | 'page';
 const VIEW: Record<Guide, View> = { notes: 'both', lights: 'sheet', sheet: 'page' };
+/** The least height, in pixels, that the sheet and the falling notes can share. */
+const LOW = 220;
 
 /** The end of a recording takes this long to come in, in ms, and the last note may still be on its way. */
 const TAPE_MS = 280;
@@ -493,12 +495,14 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setStageH(Math.round(el.clientHeight / 10) * 10));
+    const ro = new ResizeObserver(() => setStageH(Math.floor(el.clientHeight / 4) * 4));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
   const view = VIEW[shown];
-  const sheetH = view === 'sheet' ? Math.max(150, Math.min(340, stageH - 8)) : Math.max(130, Math.min(230, Math.round(stageH * 0.42)));
+  /** On a phone on its side there is no height for the falling notes under the sheet, so while they help they take its place. */
+  const alone = view === 'both' && stageH < LOW;
+  const sheetH = view === 'sheet' ? Math.max(120, Math.min(340, stageH - 2)) : Math.max(130, Math.min(230, Math.round(stageH * 0.42)));
 
   const bars = score.measures.filter((m) => m.number > 0);
   const loopBars = config.loop
@@ -544,7 +548,7 @@ export function Practice({ def, title, subtitle, onBack, setup, auto = false, gu
 
         <div className="stage" ref={stage}>
           {view === 'page' && <PageView session={session} showFingers={settings.fingers} userHands={userHands} loop={config.loop} onSeek={seek} />}
-          {view !== 'page' && (
+          {view !== 'page' && !alone && (
             <SheetView
               session={session}
               height={sheetH}

@@ -218,6 +218,12 @@ describe('PitchDetector', () => {
     const tune = detect(mix(2.6, [[60, 0.4], [62, 0.9, 0.4], [62, 1.4, 0.3], [64, 1.9, 0.2]], 0));
     expect(tune.map((f) => f.midi)).toEqual([60, 62, 62, 64]);
     for (const c of [[60, 64, 67], [53, 57, 60], [55, 59, 62, 65]]) expect(keys(detect(mix(1, chord(c), 0)))).toEqual(c);
+    // The keys of a chord asked for wait for more sound, and by then the silence may have left the frame.
+    for (const c of [[48, 60], [48, 52, 55], [55, 59, 62, 65]]) {
+      const signal = mix(1, chord(c), 0);
+      for (let i = Math.floor(0.26 * RATE); i < signal.length; i++) signal[i] += i % 2 ? 1e-6 : -1e-6;
+      expect(keys(detect(signal, new Set(c), new Set(c)))).toEqual(c);
+    }
   });
 
   it('hears soft keys over the rumble of a room', () => {
