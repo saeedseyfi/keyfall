@@ -23,10 +23,13 @@
 // 5. A key is reported as sure, so that it may count as a wrong note, only when it scored
 //    clear of its threshold and close to the strongest key of its frame, has its
 //    fundamental, and is not a partial of another key that is sounding or expected.
+// 6. A clear key, far above what the room makes, is watched for a moment more (steady.ts):
+//    one that holds its pitch is a key of the piano and nobody's voice.
 // Pure: no Web Audio, so it is unit tested with synthetic tones and benchmarked on real
 // recordings (bench/).
 import { Comb, related, UNDERTONES } from './comb';
 import { SpectrumAnalyzer } from './fft';
+import { Steady, type Struck } from './steady';
 
 /** Samples per analysis frame. */
 export const FFT_SIZE = 8192;
@@ -133,8 +136,10 @@ export interface Detection {
   sure: number[];
   /** Keys in `on` at least half as strong as the strongest struck with them: a key's partials seldom are. */
   strong: number[];
-  /** Keys in `on` that stand far out from the room: voices and knocks seldom do. */
+  /** Keys in `on` that stand far out from the room, as its noise seldom does. */
   clear: number[];
+  /** Clear keys of a moment ago that have held their pitch since they were struck, as a piano's do and a voice's seldom. */
+  held: Struck[];
 }
 
 interface Attack {
@@ -156,6 +161,7 @@ export class PitchDetector {
   /** 0 (strict) to 1 (eager). */
   sensitivity = 0.5;
   private fft: SpectrumAnalyzer;
+  private steady: Steady;
   private comb: Comb;
   /** Audio needed after an attack before a key can go down: low keys need more to be told apart. */
   private minLength: number[];
@@ -211,6 +217,7 @@ export class PitchDetector {
     this.tuning = { ...DEFAULT_TUNING, ...opts.tuning };
     this.rate = opts.sampleRate;
     this.fft = new SpectrumAnalyzer(this.fftSize);
+    this.steady = new Steady(this.fft, opts.sampleRate);
     this.comb = new Comb(opts.sampleRate, this.fftSize, this.lo, this.hi);
     this.minLength = this.comb.keys.map((k) => (k.freq < 87 ? 2 * MIN_LENGTH : k.freq < 131 ? 1.5 * MIN_LENGTH : MIN_LENGTH));
     const { maxBin } = this.comb;
@@ -256,6 +263,7 @@ export class PitchDetector {
     this.background = 0;
     this.lastKey = -Infinity;
     this.attacks = [];
+    this.steady.reset();
   }
 
   /**
@@ -361,13 +369,14 @@ export class PitchDetector {
     const sure: number[] = [];
     const strong: number[] = [];
     const clear: number[] = [];
+    const held = this.steady.hear(frame, t);
 
     const attack = this.findAttack(frame);
     this.trackBackground(t, attack !== null);
     const start = attack?.start ?? 0;
     const length = N - start;
     // Too little of a new attack to analyse yet: leave every key as it is for now.
-    if (length < MIN_LENGTH) return { on, at, off, sure, strong, clear };
+    if (length < MIN_LENGTH) return { on, at, off, sure, strong, clear, held };
 
     const fromRest = attack !== null && this.scoreUpTo(frame, attack.before, length, this.beforeRaw);
     const again = attack !== null && this.scoreUpTo(frame, start, length, this.latestRaw);
@@ -440,7 +449,9 @@ export class PitchDetector {
       goDown(i, attackAt, dated);
       if (this.isSure(i, selected, expected)) sure.push(midi);
       if (selected.get(i)! >= STRONG * loudest) strong.push(midi);
-      if (this.margin[i] >= CLEAR) clear.push(midi);
+      if (this.margin[i] < CLEAR) return;
+      clear.push(midi);
+      this.steady.follow(midi, dated);
     };
     const loudestOf = (heard: (i: number) => boolean) => Math.max(0, ...[...selected].filter(([i]) => heard(i)).map(([, s]) => s));
     const loudest = loudestOf(rose);
@@ -492,7 +503,7 @@ export class PitchDetector {
         }
       }
     }
-    return { on, at, off, sure, strong, clear };
+    return { on, at, off, sure, strong, clear, held };
   }
 
   /**

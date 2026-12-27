@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { activityById } from '../content/activities';
 import { named } from '../lib/names';
 import { back, go } from '../lib/router';
 import { dayKey } from '../lib/store';
@@ -52,9 +53,11 @@ export function TakePage({ id }: { id: string }) {
   if (practise) {
     return <PieceCoach id={take.activity} def={take.def} bars={practise.bars} onBack={() => setPractise(null)} onReady={() => go(`do-${take.activity}`)} />;
   }
+  // A round of a teacher's piece is practised with the rounds.
+  const alone = take.sort !== 'sight' && !!activityById(take.activity);
   return (
-    <Screen title={named(take.title)} subtitle={on} onBack={leave}>
-      <TakeReport take={take} once={take.sort === 'sight'} onPractise={take.sort === 'sight' ? undefined : (bars) => setPractise({ bars })} actions={remove} />
+    <Screen title={named(take.title)} subtitle={take.part ? `${on} · ${take.part}` : on} onBack={leave}>
+      <TakeReport take={take} once={take.sort === 'sight'} onPractise={alone ? (bars) => setPractise({ bars }) : undefined} actions={remove} />
     </Screen>
   );
 }

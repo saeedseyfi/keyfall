@@ -13,15 +13,25 @@ export interface NoteEvent {
   sure?: boolean;
   /** Microphone only: about as strong as any other key struck with it, so not likely a partial of one. */
   strong?: boolean;
-  /** Microphone only: far louder than what the room makes, so a key and no voice or knock. */
+  /** Microphone only: far louder than what the room makes, so a key or a voice near it. */
   clear?: boolean;
 }
 
+/** A key pressed for certain, to go on or to answer with. */
+export interface Press {
+  midi: number;
+  source: Source;
+  /** performance.now() when it went down. */
+  time: number;
+}
+
 type NoteListener = (e: NoteEvent) => void;
+type PressListener = (p: Press) => void;
 type PedalListener = (down: boolean) => void;
 
 class InputHub {
   private listeners = new Set<NoteListener>();
+  private pressListeners = new Set<PressListener>();
   private pedalListeners = new Set<PedalListener>();
   private held = new Map<number, Set<Source>>();
   pedal = false;
@@ -29,6 +39,12 @@ class InputHub {
   subscribe(fn: NoteListener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** Keys that are the piano's for certain: from MIDI at once, through the microphone a moment later, once they can't be a voice. */
+  onPress(fn: PressListener): () => void {
+    this.pressListeners.add(fn);
+    return () => this.pressListeners.delete(fn);
   }
 
   onPedal(fn: PedalListener): () => void {
@@ -41,6 +57,12 @@ class InputHub {
     set.add(source);
     this.held.set(midi, set);
     this.emit({ midi, on: true, velocity, source, time, ...heard });
+    if (source === 'midi') this.press({ midi, source, time });
+  }
+
+  /** Tells of a key pressed for certain. */
+  press(p: Press) {
+    this.pressListeners.forEach((fn) => fn(p));
   }
 
   noteOff(midi: number, source: Source, time = performance.now()) {

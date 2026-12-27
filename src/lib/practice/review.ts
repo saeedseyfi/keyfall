@@ -21,6 +21,8 @@ export interface Run {
   live: NoteTiming[];
   /** When the first beat falls in the recording, in ms, as far as is known. */
   startMs: number;
+  /** The player spoke over it, so keys that belong nowhere may be the voice's and don't count. */
+  aloud?: boolean;
 }
 
 export interface Review {
@@ -71,7 +73,7 @@ export function review(recording: { samples: Int16Array; rate: number }, run: Ru
     if (offsetMs === undefined) {
       stats.missed++;
       slips.push(n.start);
-      if (h?.verdict === 'wrong') stats.wrong++;
+      if (h?.verdict === 'wrong' && !run.aloud) stats.wrong++;
       continue;
     }
     const abs = Math.abs(offsetMs);
@@ -80,7 +82,7 @@ export function review(recording: { samples: Int16Array; rate: number }, run: Ru
     stats.offsetSum += offsetMs;
     timing.push({ id: n.id, offsetMs });
   }
-  for (const x of reading.extra) {
+  for (const x of run.aloud ? [] : reading.extra) {
     stats.wrong++;
     slips.push(from + x.beat);
   }

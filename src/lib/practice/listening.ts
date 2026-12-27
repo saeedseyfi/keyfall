@@ -73,10 +73,11 @@ export const MIC_REACH = 12;
  * Whether a key the microphone heard at clock time `time` is judged. A key that would be
  * credited to a note always is. Any other key is judged, and so counts as a wrong note,
  * only when the detector is sure of it and it lies within `reach` of the player's notes:
- * a stray detection must not cost the player a mistake.
+ * a stray detection must not cost the player a mistake. With no `reach`, none is: the player
+ * says the names or counts aloud, and a voice makes keys the detector is sure of.
  */
-export function micAccepts(s: PracticeSession, midi: number, sure: boolean, time: number, reach = MIC_REACH): boolean {
+export function micAccepts(s: PracticeSession, midi: number, sure: boolean, time: number, reach: number | null = MIC_REACH): boolean {
   if (s.wouldCredit(midi, time)) return true;
   const range = s.userRange;
-  return sure && range !== null && midi >= range[0] - reach && midi <= range[1] + reach;
+  return sure && reach !== null && range !== null && midi >= range[0] - reach && midi <= range[1] + reach;
 }

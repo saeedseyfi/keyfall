@@ -588,6 +588,123 @@ input[type='range'] {
   font-weight: 600;
 }
 
+/* The rounds of a teacher's piece, day by day --------------------------------------- */
+
+.week-card > p {
+  margin: 4px 0 12px;
+}
+.week-card > .btn + p {
+  margin: 14px 0 0;
+}
+.lesson-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+.lesson-day .text-input {
+  width: auto;
+  min-width: 9em;
+  padding: 6px 12px;
+}
+.round-grid {
+  align-self: stretch;
+  max-width: 640px;
+  margin-bottom: 12px;
+}
+.round-grid table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.round-grid th,
+.round-grid td {
+  height: 40px;
+  padding: 4px 0;
+  font-weight: 500;
+  text-align: center;
+}
+.round-grid thead th {
+  height: 28px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.round-grid tbody th {
+  padding-right: 8px;
+  font-size: 15px;
+  line-height: 1.25;
+  text-align: left;
+}
+.round-grid tbody tr {
+  border-top: 1px solid var(--line);
+}
+.round-grid td,
+.round-grid thead th + th {
+  width: 9%;
+  min-width: 28px;
+}
+.round-grid .today {
+  background: var(--coral-soft);
+}
+.round-grid thead .today {
+  border-radius: 10px 10px 0 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+.round-grid tbody tr:last-child .today {
+  border-radius: 0 0 10px 10px;
+}
+/* A tick in a full disc, a dot in a ring, an empty ring, or a speck: told apart without their colours. */
+.round-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--coral);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.round-mark.first {
+  background: var(--coral);
+  color: var(--on-accent);
+}
+.round-mark.first .icon {
+  width: 14px;
+  height: 14px;
+}
+.round-mark.later::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--coral);
+  content: '';
+}
+.round-mark.tried {
+  border-color: var(--line-strong);
+}
+.round-mark.none {
+  width: 6px;
+  height: 6px;
+  border: 0;
+  background: var(--line-strong);
+}
+.round-grid .round-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.round-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.round-legend .round-mark {
+  transform: scale(0.8);
+}
+
 /* Today --------------------------------------------------------------------------- */
 
 .page.today {
@@ -1292,8 +1409,11 @@ a.lesson-row:hover {
   max-width: 560px;
   margin: 0;
 }
-.perform-foot .row {
+/* As high with the big button as without it, so that the music above keeps its size. */
+.perform-foot > .row {
   justify-content: center;
+  align-items: center;
+  min-height: 52px;
 }
 .recording {
   display: flex;
@@ -1777,6 +1897,12 @@ textarea.text-input {
 .piece-add .row {
   align-items: center;
   margin: 8px 0;
+}
+.piece-add p {
+  margin: 4px 0 0;
+}
+.piece-add p:empty {
+  display: none;
 }
 .piece-add .problem {
   color: var(--bad-ink);

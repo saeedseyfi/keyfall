@@ -96,4 +96,11 @@ describe('microphone rules', () => {
     s.setConfig({ hands: 'both' }); // the left hand reaches down to G2
     expect(micAccepts(s, 38, true, 0)).toBe(true);
   });
+
+  it('judges only the keys asked for while the player speaks over them', () => {
+    const s = session({ mode: 'wait', hands: 'R' });
+    s.play(0);
+    expect(micAccepts(s, 61, true, 0, null)).toBe(false);
+    expect(micAccepts(s, 60, false, 0, null)).toBe(true);
+  });
 });

@@ -12,6 +12,8 @@ export interface Stage {
   tip: string;
   config: Pick<SessionConfig, 'mode' | 'hands' | 'tempo' | 'accompany'>;
   guide: Guide;
+  /** The player says the names or counts over their playing. */
+  aloud?: boolean;
 }
 
 const HAND = { R: 'Right hand', L: 'Left hand' } as const;
@@ -44,8 +46,8 @@ export function stagesFor(score: Score, reads: boolean, aloud = false): Stage[] 
     const beats = Array.from({ length: Math.round(score.measureBeats / clickUnit(score.time)) }, (_, i) => i + 1).join(' ');
     return [
       stage('say', 'Say the notes', `Listen, and say the name of each ${two ? 'right-hand ' : ''}note aloud as it comes.`, { mode: 'listen', tempo: 0.6 }, first),
-      stage(`say-${hands}`, `${play}, saying the notes`, 'Say each name aloud as you play it. The music waits for you.', { mode: 'wait', hands }, first),
-      stage(`count-${hands}`, `${play}, counting`, `Count ${beats} aloud with the clicks, and play along.`, { hands, tempo: 0.6 }, first),
+      { ...stage(`say-${hands}`, `${play}, saying the notes`, 'Say each name aloud as you play it. The music waits for you.', { mode: 'wait', hands }, first), aloud: true },
+      { ...stage(`count-${hands}`, `${play}, counting`, `Count ${beats} aloud with the clicks, and play along.`, { hands, tempo: 0.6 }, first), aloud: true },
       ...(two ? [wait('both', 'Hands together, note by note'), slow] : []),
       ...up,
     ];

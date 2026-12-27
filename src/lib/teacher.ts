@@ -6,6 +6,7 @@ import { pathOf } from '../content/path';
 import { skillById } from '../content/skills';
 import { MARKS, askedOf, lastLook, learnedOn, provenOn, timesOf } from './journey';
 import { named } from './names';
+import { lastPlayed } from './practice/rounds';
 import { dayKey, type Progress } from './store';
 import { checkById } from './video/checks';
 import { VIEWS, VIEW_NAME, type Look, type View } from './video/views';
@@ -111,6 +112,10 @@ export function summaryText(p: Progress, now = new Date()): string {
   ];
   if (s.lessons.length) lines.push(`Lessons finished: ${s.lessons.map((l) => named(l.title)).join(', ')}.`);
   if (s.played.length) lines.push(`Played: ${s.played.map((x) => `${named(x.title)} (${rightText(x)})`).join(', ')}.`);
+  for (const { id, title } of t.pieces) {
+    const on = lastPlayed(p.rounds[id]);
+    if (on && on >= s.from) lines.push(`${named(title)}, on ${shortDate(on)}: ${p.rounds[id][on].filter((m) => m === 'first').length} of ${p.rounds[id][on].length} rounds right on the first go.`);
+  }
   if (s.learned.length) lines.push(`Learned: ${s.learned.map((x) => named(x.title)).join(', ')}.`);
   if (s.proven.length) lines.push(`Proven: ${s.proven.map((x) => named(x.title)).join(', ')}.`);
   for (const x of s.tests) lines.push(`Test on ${named(x.title)}: ${x.marks} of ${MARKS.total}, ${x.passed ? 'passed' : 'not passed yet'}.`);

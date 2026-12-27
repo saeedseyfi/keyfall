@@ -14,6 +14,8 @@ interface Props {
   showFingers: boolean;
   /** Writes each note's name by the staff, for players who can't read it yet. */
   letters?: boolean;
+  /** With letters, only the names of the notes up to this beat show yet. */
+  upTo?: number;
   reading?: Reading;
   /** While it returns a beat, the cursor stands there. */
   beat?: () => number | null;
@@ -28,7 +30,7 @@ const ARROWS = 1.6;
 /** The sheet's own padding, above and below, in pixels. */
 const PADDING = 16;
 
-export function TakeSheet({ score, showFingers, letters = false, reading, beat, place, label }: Props) {
+export function TakeSheet({ score, showFingers, letters = false, upTo = Infinity, reading, beat, place, label }: Props) {
   const [wrap, { width }] = useSize<HTMLDivElement>();
   const [page, setPage] = useState(0);
   const cursor = useRef<HTMLDivElement>(null);
@@ -76,9 +78,11 @@ export function TakeSheet({ score, showFingers, letters = false, reading, beat, 
       const sys = systems[i < 0 ? systems.length - 1 : i];
       if (el && sys && b !== null) {
         const { staves, sp, xOf: placeOf } = sys.layout;
-        const top = sys.top + staves[0].top - 1.5 * sp;
+        // Where the staff is drawn, under the sheet's own padding and the lane above the music.
+        const from = PADDING / 2 + sys.top + lane * sp;
+        const top = from + staves[0].top - 1.5 * sp;
         el.style.transform = `translate(${placeOf(Math.min(b, sys.to) - sys.from).toFixed(1)}px, ${top.toFixed(1)}px)`;
-        el.style.height = `${sys.top + staves[staves.length - 1].bottom + 1.5 * sp - top}px`;
+        el.style.height = `${from + staves[staves.length - 1].bottom + 1.5 * sp - top}px`;
         if (i !== shown) {
           shown = i;
           el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -89,7 +93,7 @@ export function TakeSheet({ score, showFingers, letters = false, reading, beat, 
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [following, systems]);
+  }, [following, systems, lane]);
 
   return (
     <div ref={wrap} className="take-sheet sheet" role="img" aria-label={label} style={{ ['--sp' as string]: systems[0]?.layout.sp ?? 8 }}>
@@ -100,7 +104,7 @@ export function TakeSheet({ score, showFingers, letters = false, reading, beat, 
         return (
           <svg key={sys.from} className="sheet-music" width={width} height={height + 2 * pad} viewBox={`0 ${-pad} ${width} ${height + 2 * pad}`}>
             {music}
-            {letters && <Names sys={sys} score={score} />}
+            {letters && <Names sys={sys} score={score} upTo={upTo} />}
             {reading && <Marks sys={sys} score={score} reading={reading} verdicts={verdicts} top={-pad} />}
           </svg>
         );
@@ -120,13 +124,13 @@ function under(sys: System, score: Score, staff: StaffLayout): number {
   return Math.max(staff.bottom, ...heads) + 2.6 * sp;
 }
 
-function Names({ sys, score }: { sys: System; score: Score }) {
+function Names({ sys, score, upTo }: { sys: System; score: Score; upTo: number }) {
   return (
     <>
       {sys.layout.staves.map((staff) => {
         const y = under(sys, score, staff);
         return score.notes
-          .filter((n) => n.hand === staff.hand && inside(sys, n.start))
+          .filter((n) => n.hand === staff.hand && inside(sys, n.start) && n.start <= upTo)
           .map((n) => (
             <text key={n.id} className="note-name" x={xOf(sys, n.start)} y={y}>
               {noteName(n.midi, score.keyFifths)}

@@ -1,11 +1,11 @@
 // What practice has shown: time, skills, recordings, and the part a teacher fills in.
 import { useState } from 'react';
-import { readPiece } from '../content/own';
 import { SKILLS, STRANDS, type Skill, type Strand } from '../content/skills';
 import { FILMED, GOOD_DAYS, GOOD_TIMES, askedOf, lastLook, provenOn, rightOnFilm, skillState, unitStatus, viewsTaught, type SkillState } from '../lib/journey';
+import { scoreOf } from '../lib/music/parse';
 import { named } from '../lib/names';
+import { roundsOf } from '../lib/practice/rounds';
 import {
-  addPiece,
   dayKey,
   finishTeacherLesson,
   markSkill,
@@ -22,7 +22,9 @@ import { useRecordings } from '../lib/takes/library';
 import { filmText, rightText, shortDate, sinceLastLesson, summaryText } from '../lib/teacher';
 import { faultOf } from '../lib/video/checks';
 import { VIEW_NAME, VIEW_TITLE, type Look } from '../lib/video/views';
+import { AddPiece } from '../ui/AddPiece';
 import { CameraIcon, CloseIcon, Dots, FreezeIcon, PlayIcon } from '../ui/Icons';
+import { RoundGrid } from '../ui/RoundGrid';
 import { Segmented } from '../ui/Segmented';
 import { SetPieces } from '../ui/SetPieces';
 import { PracticeWeek } from '../ui/WeekChart';
@@ -206,7 +208,10 @@ function Recordings() {
                   </span>
                   <span className="lesson-text">
                     <span className="lesson-title">{r.kind === 'film' ? VIEW_TITLE[r.view] : named(r.title)}</span>
-                    <span className="muted">{shortDate(dayKey(new Date(r.id)))}</span>
+                    <span className="muted">
+                      {shortDate(dayKey(new Date(r.id)))}
+                      {r.kind === 'take' && r.part && ` · ${r.part}`}
+                    </span>
                   </span>
                   <span className={good ? 'verdict good' : 'verdict muted'}>{r.kind === 'film' ? (good ? 'All right' : 'To change') : good ? 'Good run' : 'Not yet'}</span>
                 </a>
@@ -222,7 +227,6 @@ function Recordings() {
 // For the teacher -------------------------------------------------------------------------
 
 const TEACHER_SKILLS = SKILLS.filter((s) => s.judge === 'teacher');
-const NOTATION = 'https://github.com/saeedseyfi/keyfall#writing-songs';
 
 function ForTeacher() {
   const progress = useProgress();
@@ -245,22 +249,23 @@ function ForTeacher() {
 
       <section className="panel">
         <h2>Pieces</h2>
-        <p className="muted">Music your teacher sets. It is part of each day’s practice until it is learned.</p>
+        <p className="muted">Music your teacher sets, played in rounds every day. Only the first go of the day counts as one, as at the lesson.</p>
         <Pieces progress={progress} />
       </section>
 
-      <SignOffs progress={progress} />
-
       <section className="panel">
-        <h2>For your teacher to check</h2>
-        <p className="muted">Skills an app can’t judge, or not alone.</p>
-        {now.length ? <Marks skills={now} marks={t.marks} looks={progress.looks} /> : <p>These come up as your lessons teach them.</p>}
-        {later.length > 0 && (
-          <details className="later">
-            <summary>Later on</summary>
-            <Marks skills={later} marks={t.marks} looks={progress.looks} />
-          </details>
-        )}
+        <h2>Your teacher’s part</h2>
+        <SignOffs progress={progress} />
+        <details className="later">
+          <summary>Mark what an app can’t judge</summary>
+          {now.length ? <Marks skills={now} marks={t.marks} looks={progress.looks} /> : <p>These come up as your lessons teach them.</p>}
+          {later.length > 0 && (
+            <details className="later">
+              <summary>Later on</summary>
+              <Marks skills={later} marks={t.marks} looks={progress.looks} />
+            </details>
+          )}
+        </details>
       </section>
 
       <section className="panel">
@@ -443,29 +448,15 @@ function Tasks({ tasks }: { tasks: TeacherTask[] }) {
   );
 }
 
-const EXAMPLE = `Hot Cross Buns
-4/4, 80
-R: E4h@3 D4h@2 | C4w@1 | …
-L: C3w@5 | C3w | …`;
-
-/** The music the teacher set, and where more is pasted in as text. */
+/** The music the teacher set, how the latest is going, and where more is put in. */
 function Pieces({ progress }: { progress: State }) {
-  const [text, setText] = useState('');
-  const [added, setAdded] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   /** The piece about to be taken out. */
   const [sure, setSure] = useState<string | null>(null);
-  const add = () => {
-    const read = readPiece(text);
-    setProblem('problem' in read ? read.problem : null);
-    if ('problem' in read) return;
-    addPiece(read.piece);
-    setAdded(read.piece.title);
-    setText('');
-  };
+  const { pieces, next } = progress.teacher;
+  const last = pieces.at(-1);
   return (
     <>
-      {progress.teacher.pieces.length > 0 && (
+      {pieces.length > 0 && (
         <SetPieces
           progress={progress}
           beside={(id, title) =>
@@ -481,41 +472,8 @@ function Pieces({ progress }: { progress: State }) {
           }
         />
       )}
-      <form
-        className="piece-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <label htmlFor="piece-text">Paste a piece’s notes, written as text</label>
-        <textarea
-          id="piece-text"
-          className="text-input"
-          rows={4}
-          value={text}
-          placeholder={EXAMPLE}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          onChange={(e) => {
-            setText(e.target.value);
-            setAdded(null);
-            setProblem(null);
-          }}
-        />
-        <div className="row">
-          <button className="btn" type="submit" disabled={!text.trim()}>
-            Add
-          </button>
-          <a href={NOTATION} target="_blank" rel="noreferrer">
-            How to write them
-          </a>
-        </div>
-        <p aria-live="polite" className={problem ? 'problem' : undefined}>
-          {problem ?? (added && `${added} is in, and comes next in today’s practice.`)}
-        </p>
-      </form>
+      {last && <RoundGrid rounds={roundsOf(scoreOf(last))} log={progress.rounds[last.id]} lesson={next} />}
+      <AddPiece />
     </>
   );
 }
@@ -528,8 +486,8 @@ function SignOffs({ progress }: { progress: State }) {
   });
   if (!open.length) return null;
   return (
-    <section className="panel">
-      <h2>To sign off</h2>
+    <details className="later">
+      <summary>Sign off what was played well</summary>
       <p className="muted">Keyfall counts these as learned after {GOOD_TIMES} good runs, and as proven after good runs on {GOOD_DAYS} days. A teacher who has heard them played well can sign them off.</p>
       <ul className="marks">
         {open.map(({ id, title }) => (
@@ -542,7 +500,7 @@ function SignOffs({ progress }: { progress: State }) {
           </li>
         ))}
       </ul>
-    </section>
+    </details>
   );
 }
 

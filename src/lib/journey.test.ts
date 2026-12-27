@@ -321,6 +321,12 @@ describe('today', () => {
     s = withVisit(s, 'something else', day(0));
     const at = { today: day(0), minutes: 20, film: false };
     expect(ids(planDay(s, at))).toEqual(['prove-white-keys', one, 'lesson-beat']);
+    // Its rounds take their time each day, however often it was played before.
+    const minutesOf = (x: JourneyState) => planDay(x, at).find((b) => b.id === one)!.minutes;
+    const begun = withVisit(again(s, pieces[0].id, day(-1)), 'something else', day(0));
+    expect(minutesOf(begun)).toBe(8);
+    expect(minutesOf({ ...begun, rounds: { [pieces[0].id]: { [day(-1)]: ['first', 'first', 'first'] } } })).toBe(8);
+    expect(minutesOf({ ...begun, rounds: { [pieces[0].id]: { [day(0)]: ['first', 'later', 'first'] } } })).toBe(3);
     // With no time for both, they take turns.
     s = { ...s, teacher: { pieces } };
     const sets = [1, 2, 3].map((set) => ids(planDay(s, { ...at, set })).map((id) => id.replace(/~\d$/, '')));

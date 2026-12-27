@@ -25,35 +25,27 @@ export function keysFor(options: string[]): AnswerKeys {
   return { keys: names.map((n) => KEY[n] ?? null), names };
 }
 
+/** Clear keys are kept this long, until those struck with them are known to be the piano's. */
+const KEPT_MS = 1000;
+
 /**
- * Calls `chosen` with the answer each press gives. Through the microphone that is the lowest
- * clear key of its moment, as a key's partials lie above it. Keys from before `since`, on the
- * clock events use, don't count: the question may still be sounding.
+ * Calls `chosen` with the answer each press gives. Through the microphone that is a key known to
+ * be the piano's, and the lowest clear one of its moment, as a key's partials lie above it. Keys
+ * from before `since`, on the clock events use, don't count: the question may still be sounding.
  */
 export function onChoice(keys: (number | null)[], chosen: (answer: number) => void, since: () => number): () => void {
-  let lowest: number | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const choose = (midi: number) => {
+  let heard: { midi: number; time: number }[] = [];
+  const offKeys = input.subscribe((e) => {
+    if (e.on && e.source === 'mic' && e.clear) heard = [...heard.filter((k) => e.time - k.time < KEPT_MS), e];
+  });
+  const offPresses = input.onPress(({ midi, source, time }) => {
+    if (time < since()) return;
+    if (source === 'mic' && heard.some((k) => k.midi < midi && Math.abs(k.time - time) < MOMENT_MS)) return;
     const k = keys.indexOf(midi % 12);
     if (k >= 0) chosen(k);
-  };
-  const off = input.subscribe((e) => {
-    if (!e.on || e.time < since()) return;
-    if (e.source === 'midi') return choose(e.midi);
-    if (!e.clear) return;
-    if (lowest !== null) {
-      lowest = Math.min(lowest, e.midi);
-      return;
-    }
-    lowest = e.midi;
-    timer = setTimeout(() => {
-      const midi = lowest!;
-      lowest = null;
-      choose(midi);
-    }, MOMENT_MS);
   });
   return () => {
-    off();
-    clearTimeout(timer);
+    offKeys();
+    offPresses();
   };
 }

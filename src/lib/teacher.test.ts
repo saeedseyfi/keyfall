@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readPiece, setOwn } from '../content/own';
+import type { Mark } from './practice/rounds';
 import { EMPTY_PROGRESS, type Progress } from './store';
-import { sinceLastLesson, summaryText } from './teacher';
+import { shortDate, sinceLastLesson, summaryText } from './teacher';
 
 const NOW = new Date('2026-12-21T18:00:00');
 
@@ -68,6 +69,8 @@ describe('since the last lesson', () => {
     });
     expect(sinceLastLesson(p, NOW).learned.map((x) => x.id)).toEqual([piece.id]);
     expect(summaryText(p, NOW)).toContain('Learned: Three notes');
+    const rounds = { [piece.id]: { '2026-12-19': ['first', 'first', 'first'] as Mark[], '2026-12-20': ['first', 'later', 'first'] as Mark[] } };
+    expect(summaryText({ ...p, rounds }, NOW)).toContain(`Three notes, on ${shortDate('2026-12-20')}: 2 of 3 rounds right on the first go.`);
     setOwn([]);
   });
 });
