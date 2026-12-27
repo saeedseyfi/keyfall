@@ -303,6 +303,12 @@ export class PitchDetector {
     return { start, before: attackSpread > 0 && before >= MIN_BEFORE ? before : start };
   }
 
+  /** Whether the sound from `start` on rises over what the frame begins with, up to `before`, as a key must over the room: its noise seldom does. */
+  private standsOut(start: number, before: number): boolean {
+    const after = this.clearEnergy.subarray(start / BLOCK);
+    return after.reduce((sum, e) => sum + e, 0) / after.length > this.tuning.onsetAbove * quantile(this.clearEnergy.subarray(0, before / BLOCK), 0.5);
+  }
+
   /** Remembers an attack at `at` with the scores before it, from the frame with the most audio before it, and forgets those long gone. */
   private remember(at: number, length: number, t: number) {
     const { attackSpread, lateMs } = this.tuning;
@@ -377,18 +383,22 @@ export class PitchDetector {
 
     const grew = (i: number, before: Float32Array) => this.raw[i] > RISE * Math.max(before[i], 1e-9);
     // A key's floor starts at its first score. When the microphone starts, or out of digital
-    // silence, that may be a note's own, which would hide it. So until there is sound before it,
-    // and where a key has just been struck, sounds or waits with its chord, its floor is what
-    // the keys that aren't played score.
-    const played = (i: number) => this.active[i] || this.waited[i] || (fromRest && grew(i, this.beforeRaw));
+    // silence, that may be a note's own, which would hide it. So where a key has just been struck,
+    // its floor is what it scored before, and until there is sound before it, and for as long as
+    // it sounds or waits with its chord, what the keys that aren't played score.
     const opening = this.energy[0] === 0;
     const starts = opening || this.opened;
     this.opened = opening;
     const idle = starts ? quantile(this.raw, 0.25) : 0;
+    const struck = starts && fromRest && this.standsOut(start, attack!.before);
+    const first = (i: number): number => {
+      if (opening || this.active[i] || this.waited[i]) return idle;
+      return struck && grew(i, this.beforeRaw) ? Math.max(idle, this.beforeRaw[i]) : Infinity;
+    };
     for (let i = 0; i < n; i++) {
       const s = this.raw[i];
       const f = this.floor[i];
-      if (starts || f === 0) this.floor[i] = opening || played(i) ? Math.min(s, idle) : s;
+      if (starts || f === 0) this.floor[i] = Math.min(s, first(i));
       else if (s < f) this.floor[i] = f * 0.85 + s * 0.15;
       else this.floor[i] = Math.min(s, f * 1.002);
     }
