@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { scoreOf } from '../lib/music/parse';
 import type { SongDef } from '../lib/music/score';
 import { activityById } from './activities';
-import { isPiece, ownById, readPiece, setOwn } from './own';
+import { isPiece, ownById, pieceText, readPiece, setOwn } from './own';
 
 const TEXT = `Au clair de la lune
 4/4, 90, key C
@@ -105,5 +105,15 @@ describe('the pieces kept', () => {
     expect(isPiece(JSON.parse(JSON.stringify(p)))).toBe(true);
     for (const bad of [null, 'scales', {}, { ...p, title: 3 }, { ...p, bpm: 'fast' }, { ...p, time: 4 }, { ...p, rh: 'X4' }, { ...p, rh: 7, lh: undefined }, { ...p, rh: undefined, lh: undefined }])
       expect(isPiece(bad), JSON.stringify(bad)).toBe(false);
+  });
+});
+
+describe('pieceText', () => {
+  it('is read back as the same piece', () => {
+    for (const text of ['Hot Cross Buns\n4/4, 80\nR: E4h@3 D4h@2 | C4w@1\nL: C3w@5 | C3w', 'Tune\n3/4, 90, key Bb, upbeat 1\nR: D4q | Bb4h. | A4h.', 'Sharp\n2/4, 70, key F#\nR: F#4h | C#4h']) {
+      const read = readPiece(text);
+      if ('problem' in read) throw new Error(read.problem);
+      expect(readPiece(pieceText(read.piece))).toEqual(read);
+    }
   });
 });

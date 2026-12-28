@@ -23,6 +23,7 @@ import { filmText, rightText, shortDate, sinceLastLesson, summaryText } from '..
 import { faultOf } from '../lib/video/checks';
 import { VIEW_NAME, VIEW_TITLE, type Look } from '../lib/video/views';
 import { AddPiece } from '../ui/AddPiece';
+import { CopyPiece } from '../ui/CopyPiece';
 import { CameraIcon, CloseIcon, Dots, FreezeIcon, PlayIcon } from '../ui/Icons';
 import { RoundGrid } from '../ui/RoundGrid';
 import { Segmented } from '../ui/Segmented';
@@ -473,6 +474,7 @@ function Pieces({ progress }: { progress: State }) {
         />
       )}
       {last && <RoundGrid rounds={roundsOf(scoreOf(last))} log={progress.rounds[last.id]} lesson={next} />}
+      <div className="row">{last && <CopyPiece piece={last} />}</div>
       <AddPiece />
     </>
   );
