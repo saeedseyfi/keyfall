@@ -9,6 +9,7 @@ import { allRight, readyOn, roundsLeft, roundsOf } from '../lib/practice/rounds'
 import { dayKey, store, updateTeacher, useSettings, type Progress } from '../lib/store';
 import { shortDate } from '../lib/teacher';
 import { AddPiece } from './AddPiece';
+import { CopyPiece } from './CopyPiece';
 import { PlayIcon } from './Icons';
 import { minutesText } from './plan';
 import { RoundGrid } from './RoundGrid';
@@ -80,6 +81,9 @@ export function WeekCard({ progress, plan }: { progress: Progress; plan: DayPlan
         {left.length === rounds.length ? `Start · ${minutesText(ROUND_MINUTES * rounds.length)}` : left.length ? `Carry on with round ${left[0] + 1}` : 'All of them once more'}
       </a>
       {chords.length > 0 && chords.length <= FEW && <p>Left hand: {chords.join(', ')}.</p>}
+      <div className="row">
+        <CopyPiece piece={piece} />
+      </div>
       <label className="lesson-day">
         Next lesson
         <input

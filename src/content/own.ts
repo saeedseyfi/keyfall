@@ -26,6 +26,19 @@ const DEFAULT_BPM = 80;
 /** How a line of notes begins: with a bar line, a mark, a rest or a note. */
 const NOTES = /^(?:[|!<>()]|r[whqest.~]?(?:\s|$)|[A-G](?:#|b|n)*-?\d)/;
 
+/** A key signature's name, as the major key that has it. */
+function keyName(fifths: number): string {
+  const sharps = fifths > 5 ? 1 : fifths < -1 ? -1 : 0;
+  return 'FCGDAEB'[fifths - 7 * sharps + 1] + ['b', '', '#'][sharps + 1];
+}
+
+/** A piece as text that `readPiece` reads back the same, to send to someone else. */
+export function pieceText({ title, time, bpm, key, pickup, rh = [], lh = [] }: SongDef): string {
+  const head = [`${time[0]}/${time[1]}`, String(bpm), key !== undefined && `key ${keyName(key)}`, pickup && `upbeat ${pickup}`].filter(Boolean).join(', ');
+  const hands = [...[rh].flat().map((notes) => `R: ${notes}`), ...[lh].flat().map((notes) => `L: ${notes}`)];
+  return [title, head, ...hands].join('\n');
+}
+
 /** A hand's notes, without the words a message goes on with after them. */
 function notesOf(part: string): string {
   const lines = part.split('\n').map((l) => l.trim()).filter(Boolean);
